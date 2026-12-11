@@ -1,0 +1,28 @@
+# Personal Claude settings and notes (never shared)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Temporary editable copy used by scripts/context.sh
+.context-wt/
+
+# Claude Code worktrees
+.claude/worktrees/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.keystore
+*.mobileprovision
+
+# OS / editor
+.DS_Store
+node_modules/
+node_modules/
+dist/
+.expo/
+*.tsbuildinfo
+apps/server/data/
