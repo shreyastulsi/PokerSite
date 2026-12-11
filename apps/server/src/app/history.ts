@@ -1,0 +1,106 @@
+import type { Card, HandHistory, HandHistoryEvent, HandHistorySummary, Id, PublicUser, WinnerView } from '@poker/protocol';
+import type { Db } from '../db';
+import { forbidden, notFound } from '../errors';
+import { newToken } from './util';
+
+/** Everything the table records about one finished hand. Hole cards of every player are stored server-side only. */
+export interface HandRecord {
+  handId: Id; tableId: Id; tableName: string; groupId: Id; handNumber: number; game: 'NLH' | 'PLO4';
+  smallBlind: number; bigBlind: number; buttonSeat: number; totalPot: number; boards: Card[][];
+  players: { seat: number; user: PublicUser; startStack: number; net: number; cards: Card[]; shown: boolean; rakeSaved: number }[];
+  events: HandHistoryEvent[]; winners: WinnerView[]; deckCommitment: string; deckReveal: string; playedAt: number;
+}
+
+interface Row {
+  id: string; table_id: string; hand_number: number; game: 'NLH' | 'PLO4'; small_blind: number; big_blind: number; button_seat: number;
+  total_pot: number; boards: Card[][]; players: (HandRecord['players'][number])[]; events: HandHistoryEvent[]; winners: WinnerView[];
+  deck_commitment: string; deck_reveal: string | null; played_at: Date; table_name: string;
+}
+
+export type History = ReturnType<typeof createHistory>;
+
+export function createHistory(deps: { db: Db }) {
+  const { db } = deps;
+
+  async function save(record: HandRecord): Promise<void> {
+    await db.tx(async (tx) => {
+      const inserted = await tx.query(
+        `INSERT INTO hand_record (id, table_id, hand_number, game, small_blind, big_blind, button_seat, total_pot, boards, players, events, winners, deck_commitment, deck_reveal, played_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15) ON CONFLICT (id) DO NOTHING`,
+        [record.handId, record.tableId, record.handNumber, record.game, record.smallBlind, record.bigBlind, record.buttonSeat, record.totalPot,
+          JSON.stringify(record.boards), JSON.stringify(record.players), JSON.stringify(record.events), JSON.stringify(record.winners),
+          record.deckCommitment, record.deckReveal, new Date(record.playedAt)]);
+      if (inserted.rowCount === 0) return;
+      for (const p of record.players) {
+        await tx.query('INSERT INTO hand_player (hand_id, user_id, seat, net, rake_saved, cards, played_at) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7) ON CONFLICT DO NOTHING',
+          [record.handId, p.user.id, p.seat, p.net, p.rakeSaved, JSON.stringify(p.cards), new Date(record.playedAt)]);
+      }
+      await tx.query('UPDATE poker_table SET hands_played = hands_played + 1 WHERE id = $1', [record.tableId]);
+      await tx.query('UPDATE poker_group SET hands_played = hands_played + 1 WHERE id = $1', [record.groupId]);
+    });
+  }
+
+  /** Build the view for one reader: their own cards plus cards shown at the table. Nobody else's. */
+  function toHistory(row: Row, viewerId: Id | null): HandHistory {
+    const mine = row.players.find((p) => p.user.id === viewerId);
+    return {
+      handId: row.id, handNumber: Number(row.hand_number), tableId: row.table_id, tableName: row.table_name, game: row.game,
+      stakes: { smallBlind: Number(row.small_blind), bigBlind: Number(row.big_blind) }, playedAt: row.played_at.getTime(),
+      myCards: mine?.cards ?? [], boards: row.boards, myNet: mine?.net ?? 0, totalPot: Number(row.total_pot), buttonSeat: row.button_seat,
+      players: row.players.map((p) => ({
+        seat: p.seat, user: p.user, startStack: p.startStack, net: p.net, cards: p.shown || p.user.id === viewerId ? p.cards : null,
+      })),
+      events: row.events, winners: row.winners,
+      fairness: { deckCommitment: row.deck_commitment, deckReveal: row.deck_reveal },
+    };
+  }
+
+  const SELECT = `SELECT h.*, (t.config->>'name') AS table_name FROM hand_record h JOIN poker_table t ON t.id = h.table_id`;
+
+  async function listFor(userId: Id, limit = 50): Promise<HandHistorySummary[]> {
+    const r = await db.query<Row>(
+      `${SELECT} JOIN hand_player hp ON hp.hand_id = h.id AND hp.user_id = $1 ORDER BY hp.played_at DESC LIMIT $2`, [userId, limit]);
+    return r.rows.map((row) => {
+      const full = toHistory(row, userId);
+      return {
+        handId: full.handId, handNumber: full.handNumber, tableId: full.tableId, tableName: full.tableName, game: full.game, stakes: full.stakes,
+        playedAt: full.playedAt, myCards: full.myCards, boards: full.boards, myNet: full.myNet, totalPot: full.totalPot,
+      };
+    });
+  }
+
+  async function get(userId: Id, handId: Id): Promise<HandHistory> {
+    const r = await db.query<Row>(`${SELECT} WHERE h.id = $1`, [handId]);
+    const row = r.rows[0];
+    if (!row) throw notFound('Hand');
+    if (!row.players.some((p) => p.user.id === userId)) throw forbidden('You can open only hands you played.');
+    return toHistory(row, userId);
+  }
+
+  async function share(userId: Id, handId: Id): Promise<string> {
+    await get(userId, handId);
+    const existing = await db.query<{ token: string }>('SELECT token FROM hand_share WHERE hand_id = $1 AND shared_by = $2', [handId, userId]);
+    if (existing.rows[0]) return existing.rows[0].token;
+    const token = newToken(12);
+    await db.query('INSERT INTO hand_share (token, hand_id, shared_by) VALUES ($1, $2, $3)', [token, handId, userId]);
+    return token;
+  }
+
+  /** A shared hand is shown from the sharer's point of view: their cards plus shown cards. */
+  async function shared(token: string): Promise<HandHistory> {
+    const s = await db.query<{ hand_id: string; shared_by: string }>('SELECT hand_id, shared_by FROM hand_share WHERE token = $1', [token]);
+    if (!s.rows[0]) throw notFound('Shared hand');
+    const r = await db.query<Row>(`${SELECT} WHERE h.id = $1`, [s.rows[0].hand_id]);
+    if (!r.rows[0]) throw notFound('Shared hand');
+    return toHistory(r.rows[0], s.rows[0].shared_by);
+  }
+
+  /** Lifetime totals for one player. */
+  async function stats(userId: Id): Promise<{ hands: number; rakeSaved: number }> {
+    const r = await db.query<{ hands: number; saved: string | number }>(
+      'SELECT count(*)::int AS hands, COALESCE(sum(rake_saved), 0) AS saved FROM hand_player WHERE user_id = $1', [userId]);
+    return { hands: r.rows[0]?.hands ?? 0, rakeSaved: Number(r.rows[0]?.saved ?? 0) };
+  }
+
+  return { save, listFor, get, share, shared, stats };
+}

@@ -1,0 +1,125 @@
+import type { ClientCommand, ServerEvent } from '@poker/protocol';
+import { WS_URL } from './config';
+import { ApiFailure } from './api';
+import { addChat, getState, notify, setState } from './store';
+
+type Pending = { resolve: () => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
+type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
+export type CommandBody = DistributiveOmit<ClientCommand, 'id'>;
+
+let socket: WebSocket | null = null;
+let wanted = false;
+let attempt = 0;
+let counter = 0;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+const pending = new Map<string, Pending>();
+const tableSubs = new Set<string>();
+const chatSubs = new Set<string>();
+
+function open(): void {
+  const token = getState().token;
+  if (!wanted || !token || socket) return;
+  const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
+  socket = ws;
+  ws.onopen = () => {
+    attempt = 0;
+    setState({ connected: true });
+    // Restore every subscription after a reconnect; the server re-sends full views.
+    tableSubs.forEach((tableId) => void send({ type: 'table.subscribe', tableId }).catch(() => {}));
+    chatSubs.forEach((channel) => void send({ type: 'chat.subscribe', channel }).catch(() => {}));
+  };
+  ws.onmessage = (ev) => {
+    let event: ServerEvent;
+    try { event = JSON.parse(String(ev.data)) as ServerEvent; } catch { return; }
+    handle(event);
+  };
+  ws.onclose = () => {
+    if (socket === ws) socket = null;
+    setState({ connected: false });
+    pending.forEach((p) => { clearTimeout(p.timer); p.reject(new Error('Connection lost.')); });
+    pending.clear();
+    if (wanted) {
+      attempt += 1;
+      const delay = Math.min(8000, 400 * 2 ** Math.min(attempt, 5));
+      reconnectTimer = setTimeout(open, delay);
+    }
+  };
+  ws.onerror = () => { /* onclose follows */ };
+}
+
+function handle(event: ServerEvent): void {
+  switch (event.type) {
+    case 'ack': {
+      const p = pending.get(event.id);
+      if (!p) return;
+      pending.delete(event.id);
+      clearTimeout(p.timer);
+      if (event.ok) p.resolve(); else p.reject(new ApiFailure(event.error));
+      return;
+    }
+    case 'table.view':
+      setState((s) => {
+        const prev = s.tables[event.table.id];
+        if (prev && prev.version > event.table.version) return {};
+        return { tables: { ...s.tables, [event.table.id]: event.table } };
+      });
+      return;
+    case 'table.closed':
+      notify(`Table closed: ${event.reason}`, 'warning');
+      return;
+    case 'table.emote':
+      setState((s) => ({
+        emotes: {
+          ...s.emotes,
+          [event.tableId]: [...(s.emotes[event.tableId] ?? []).slice(-8), { seat: event.seat, emote: event.emote, at: Date.now() }],
+        },
+      }));
+      return;
+    case 'hand.finished':
+      setState((s) => ({ lastHandNet: { ...s.lastHandNet, [event.tableId]: { handId: event.handId, net: event.myNet } } }));
+      return;
+    case 'chat.message': addChat(event.message); return;
+    case 'wallet.balance':
+      setState((s) => (s.me ? { me: { ...s.me, balance: event.balance } } : {}));
+      return;
+    case 'me.changed': setState({ me: event.me }); return;
+    case 'notice': notify(event.text, event.level); return;
+    case 'hello': return;
+  }
+}
+
+export function connect(): void { wanted = true; open(); }
+export function disconnect(): void {
+  wanted = false;
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  tableSubs.clear(); chatSubs.clear();
+  socket?.close();
+  socket = null;
+}
+
+export function send(body: CommandBody): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) { reject(new Error('Not connected. Reconnecting…')); return; }
+    const id = `c${++counter}`;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('The server did not answer.')); }, 10000);
+    pending.set(id, { resolve, reject, timer });
+    socket.send(JSON.stringify({ ...body, id }));
+  });
+}
+
+export function subscribeTable(tableId: string): () => void {
+  tableSubs.add(tableId);
+  void send({ type: 'table.subscribe', tableId }).catch(() => {});
+  return () => {
+    tableSubs.delete(tableId);
+    void send({ type: 'table.unsubscribe', tableId }).catch(() => {});
+  };
+}
+export function subscribeChat(channel: string): () => void {
+  chatSubs.add(channel);
+  void send({ type: 'chat.subscribe', channel }).catch(() => {});
+  return () => {
+    chatSubs.delete(channel);
+    void send({ type: 'chat.unsubscribe', channel }).catch(() => {});
+  };
+}

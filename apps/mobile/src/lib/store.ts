@@ -1,0 +1,50 @@
+import { useSyncExternalStore } from 'react';
+import type { ChatMessage, Id, Me, PlatformConfig, TableView } from '@poker/protocol';
+
+export interface AppState {
+  /** False until the stored session has been checked. */
+  ready: boolean;
+  token: string | null;
+  me: Me | null;
+  config: PlatformConfig | null;
+  connected: boolean;
+  tables: Record<Id, TableView>;
+  chat: Record<string, ChatMessage[]>;
+  emotes: Record<Id, { seat: number; emote: string; at: number }[]>;
+  notice: { text: string; level: 'info' | 'warning'; at: number } | null;
+  lastHandNet: Record<Id, { handId: Id; net: number | null }>;
+}
+
+let state: AppState = {
+  ready: false, token: null, me: null, config: null, connected: false,
+  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {},
+};
+const listeners = new Set<() => void>();
+
+export function getState(): AppState { return state; }
+export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)): void {
+  const next = typeof patch === 'function' ? patch(state) : patch;
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+}
+function subscribe(l: () => void): () => void { listeners.add(l); return () => listeners.delete(l); }
+
+/** The selector must return a value that is stable when the state has not changed. */
+export function useStore<T>(selector: (s: AppState) => T): T {
+  return useSyncExternalStore(subscribe, () => selector(state), () => selector(state));
+}
+
+export function notify(text: string, level: 'info' | 'warning' = 'info'): void {
+  setState({ notice: { text, level, at: Date.now() } });
+}
+
+export function addChat(message: ChatMessage): void {
+  setState((s) => {
+    const list = s.chat[message.channel] ?? [];
+    if (list.some((m) => m.id === message.id)) return {};
+    return { chat: { ...s.chat, [message.channel]: [...list, message].slice(-300) } };
+  });
+}
+export function setChat(channel: string, messages: ChatMessage[]): void {
+  setState((s) => ({ chat: { ...s.chat, [channel]: messages } }));
+}

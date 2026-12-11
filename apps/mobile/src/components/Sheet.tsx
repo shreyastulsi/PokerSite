@@ -1,0 +1,28 @@
+import type { ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Txt } from '@/components/ui';
+import { colors, radius, space } from '@/theme';
+
+/** A bottom sheet for short forms and menus. */
+export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
+      <Pressable style={styles.backdrop} onPress={props.onClose} accessibilityLabel="Close" />
+      <View style={styles.sheet} accessibilityViewIsModal>
+        <View style={styles.header}>
+          <Txt variant="h2" style={{ flex: 1 }}>{props.title}</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={props.onClose} hitSlop={12}>
+            <Txt tone="dim" variant="h2">✕</Txt>
+          </Pressable>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xl }}>{props.children}</ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: colors.overlay },
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, maxHeight: '80%', borderTopWidth: 1, borderColor: colors.border },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: space.md },
+});

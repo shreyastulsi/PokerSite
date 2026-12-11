@@ -1,0 +1,26 @@
+{
+  "name": "poker-app",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "echo \"no build step: packages are consumed as TypeScript source\"",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "server": "npm run dev -w @poker/server",
+    "mobile": "npm run start -w @poker/mobile",
+    "web": "npm run web -w @poker/mobile"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "*",
+    "tsx": "*",
+    "@types/node": "^22"
+  }
+}
