@@ -182,7 +182,7 @@ export function Felt(props: {
                 <Text style={[font.tiny, { color: colors.text, flex: 1 }]} numberOfLines={1}>{seat.user.displayName}</Text>
                 {isButton ? <View style={styles.dealer}><Text style={styles.dealerText}>D</Text></View> : null}
               </View>
-              <Text style={[font.small, styles.plateLine, { color: won ? colors.positive : colors.table.pot, fontWeight: '700' }]} numberOfLines={1}>
+              <Text style={[font.small, styles.plateLine, { color: won ? colors.positive : colors.table.stack, fontWeight: '700' }]} numberOfLines={1}>
                 {won ? `+${money(won)}` : hs?.allIn ? 'All in' : seat.status === 'sittingOut' ? 'Sitting out' : seat.disconnected ? 'Reconnecting…' : money(seat.stack)}
               </Text>
               {/* Always present, even when empty, so the plate keeps its height. */}
@@ -212,20 +212,20 @@ const styles = StyleSheet.create({
   potSlot: { height: 28, alignItems: 'center', justifyContent: 'center' },
   boardSlot: { height: BOARD_SLOT_H, alignItems: 'center', justifyContent: 'center', gap: 6 },
   noteSlot: { height: 30, alignItems: 'center', justifyContent: 'flex-start', gap: 2 },
-  pot: { backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4 },
+  pot: { backgroundColor: colors.table.potPill, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4 },
   board: { flexDirection: 'row', gap: 4 },
   plate: {
     position: 'absolute', width: PLATE_W, height: PLATE_H, marginLeft: -PLATE_W / 2, marginTop: -PLATE_H / 2,
-    backgroundColor: colors.table.plate, borderRadius: radius.md, borderWidth: 2, borderColor: colors.border,
+    backgroundColor: colors.table.plate, borderRadius: radius.md, borderWidth: 2, borderColor: colors.table.plateBorder,
     paddingHorizontal: 6, paddingVertical: 4, alignItems: 'center', justifyContent: 'center',
   },
-  emptyPlate: { borderStyle: 'dashed', backgroundColor: 'rgba(11,13,16,0.6)' },
+  emptyPlate: { borderStyle: 'dashed', backgroundColor: colors.table.plateEmpty },
   plateRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch' },
   seatCards: { position: 'absolute', top: -22 },
   seatCardRow: { flexDirection: 'row', gap: 2 },
   dealer: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.table.dealer, alignItems: 'center', justifyContent: 'center' },
   dealerText: { fontSize: 10, fontWeight: '900', color: colors.bg },
-  bet: { position: 'absolute', marginLeft: -30, marginTop: -11, width: 60, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 1, borderColor: colors.table.chip, alignItems: 'center', justifyContent: 'center' },
+  bet: { position: 'absolute', marginLeft: -30, marginTop: -11, width: 60, height: 22, borderRadius: 11, backgroundColor: colors.table.betPill, borderWidth: 1, borderColor: colors.table.chip, alignItems: 'center', justifyContent: 'center' },
   plateLine: { height: 18, lineHeight: 18 },
   plateNote: { height: 14, lineHeight: 14 },
   // Drawn over the bottom edge of the plate rather than inside its flow, so it adds no height.

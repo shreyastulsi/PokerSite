@@ -79,7 +79,7 @@ export function Button(props: {
         styles.button, props.small && styles.buttonSmall,
         kind === 'primary' && { backgroundColor: pressed ? colors.accentPressed : colors.accent },
         kind === 'secondary' && { backgroundColor: pressed ? colors.border : colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
-        kind === 'danger' && { backgroundColor: pressed ? '#C8373C' : colors.negative },
+        kind === 'danger' && { backgroundColor: pressed ? colors.negativePressed : colors.negative },
         kind === 'ghost' && { backgroundColor: pressed ? colors.surfaceRaised : 'transparent' },
         disabled && { opacity: 0.45 },
         props.style,

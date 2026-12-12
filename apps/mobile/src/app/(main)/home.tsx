@@ -23,7 +23,7 @@ export default function Home() {
         <Txt variant="h1">{APP_NAME}</Txt>
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}
           onPress={() => router.replace('/wallet')}
-          style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: colors.border }}>
+          style={{ backgroundColor: colors.walletPill, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
           <Txt style={{ fontWeight: '700' }}>{formatCents(me.balance)}</Txt>
         </Pressable>
       </Row>
