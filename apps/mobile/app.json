@@ -1,15 +1,14 @@
 {
   "expo": {
-    "name": "Homegame",
-    "slug": "homegame",
+    "name": "Polar Poker",
+    "slug": "polar-poker",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "homegame",
-    "userInterfaceStyle": "dark",
+    "scheme": "polarpoker",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.example.homegame",
+      "bundleIdentifier": "com.example.polarpoker",
       "supportsTablet": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Your location is used to confirm you are in a place where play is available."
@@ -17,7 +16,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#06101A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -33,9 +32,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0A0C10",
+          "backgroundColor": "#EEF3FA",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 96,
+          "dark": {
+            "backgroundColor": "#06101A",
+            "image": "./assets/images/splash-icon.png"
+          }
         }
       ],
       "expo-secure-store",

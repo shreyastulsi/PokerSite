@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   seatCards: { position: 'absolute', top: -22 },
   seatCardRow: { flexDirection: 'row', gap: 2 },
   dealer: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.table.dealer, alignItems: 'center', justifyContent: 'center' },
-  dealerText: { fontSize: 10, fontWeight: '900', color: colors.bg },
+  dealerText: { fontSize: 10, fontWeight: '900', color: colors.table.onDealer },
   bet: { position: 'absolute', marginLeft: -30, marginTop: -11, width: 60, height: 22, borderRadius: 11, backgroundColor: colors.table.betPill, borderWidth: 1, borderColor: colors.table.chip, alignItems: 'center', justifyContent: 'center' },
   plateLine: { height: 18, lineHeight: 18 },
   plateNote: { height: 14, lineHeight: 14 },

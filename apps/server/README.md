@@ -23,7 +23,7 @@ All settings are environment variables. `.env.example` at the repo root lists th
 | `TRUST_PROXY` | `false` | Set `true` only behind a proxy that sets `x-forwarded-for` |
 | `REAL_MONEY_ENABLED` | `false` | Adds the USD wallet. See below |
 | `ALLOW_MOCK_PROCESSOR` | `false` | Lets real-money mode start with the mock processor, outside production only |
-| `APP_NAME` | `Homegame` | Name shown in the client |
+| `APP_NAME` | `Polar Poker` | Name shown in the client |
 | `PLAY_MONEY_GRANT_CENTS` | `100000` | Size of one play-money top-up; five allowed per 24 hours |
 | `MAX_TABLES_PER_PLAYER` | `3` | Tables a player may sit at together |
 | `BETWEEN_HANDS_MS` | `4000` | Pause between hands |

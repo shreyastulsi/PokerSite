@@ -62,7 +62,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error('PHONE_PEPPER and ADMIN_TOKEN must be set in production.');
   }
   return {
-    appName: env.APP_NAME ?? 'Homegame',
+    appName: env.APP_NAME ?? 'Polar Poker',
     port: Number(env.PORT ?? 8787),
     devMode,
     realMoney,

@@ -3,12 +3,13 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { GameType, TableSummary } from '@poker/protocol';
 import { GAME_LABEL, formatCents } from '@poker/protocol';
+import { Logo, Sky } from '@/components/Logo';
 import { TableCard } from '@/components/TableCard';
 import { Banner, Button, Chip, ChipRow, Empty, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
-import { APP_NAME, colors, radius, space } from '@/theme';
+import { colors, radius, space } from '@/theme';
 
 export default function Home() {
   const me = useStore((s) => s.me);
@@ -18,9 +19,9 @@ export default function Home() {
   if (!me) return null;
 
   return (
-    <Screen>
+    <Screen backdrop={<Sky />}>
       <Row between>
-        <Txt variant="h1">{APP_NAME}</Txt>
+        <Logo size={34} />
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}
           onPress={() => router.replace('/wallet')}
           style={{ backgroundColor: colors.walletPill, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>

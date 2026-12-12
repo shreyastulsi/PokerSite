@@ -26,7 +26,7 @@ export function PlayingCard(props: { card: Card | null; width?: number; dimmed?:
   return (
     <View
       accessibilityLabel={`${RANK_NAME[rank] ?? rank} of ${SUIT_NAME[suit] ?? suit}`}
-      style={[base, { backgroundColor: colors.card.face, alignItems: 'center', justifyContent: 'center', opacity: props.dimmed ? 0.45 : 1 }]}>
+      style={[base, { backgroundColor: colors.card.face, borderWidth: 1, borderColor: colors.card.edge, alignItems: 'center', justifyContent: 'center', opacity: props.dimmed ? 0.45 : 1 }]}>
       <Text style={{ color, fontWeight: '800', fontSize: width * 0.46, lineHeight: width * 0.5 }}>{rank === 'T' ? '10' : rank}</Text>
       <Text style={{ color, fontSize: width * 0.4, lineHeight: width * 0.46 }}>{SUIT_GLYPH[suit] ?? '?'}</Text>
     </View>

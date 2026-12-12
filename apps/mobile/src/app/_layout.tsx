@@ -7,7 +7,7 @@ import { Loading } from '@/components/ui';
 import { Toast } from '@/components/Toast';
 import { bootstrap } from '@/lib/session';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme';
+import { colors, themeName } from '@/theme';
 
 const PUBLIC_ROUTES = new Set(['welcome', 'sign-in', 'shared', 'invite']);
 
@@ -30,7 +30,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <StatusBar style="light" />
+        <StatusBar style={themeName === 'light' ? 'dark' : 'light'} />
         {ready
           ? <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }} />
           : <Loading />}

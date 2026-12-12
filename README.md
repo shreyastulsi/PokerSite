@@ -1,8 +1,8 @@
-# Homegame (working title)
+# Polar Poker
 
 A mobile-first, no-rake social poker app: private cash tables for friends and groups, with a wallet, hand history and an admin console. The plans and research are in `planning-docs/`. This README covers the code.
 
-**State of the build.** Everything runs on play money by default. Real money is off and stays off until the legal work in `planning-docs/non-technical/legal/` is done and real payment, identity and location vendors replace the stand-ins. The name, the TypeScript stack and the default numbers in this README are provisional; no founder decision has been recorded for them yet.
+**State of the build.** Everything runs on play money by default. Real money is off and stays off until the legal work in `planning-docs/non-technical/legal/` is done and real payment, identity and location vendors replace the stand-ins. The TypeScript stack and the default numbers in this README are provisional; no founder decision has been recorded for them yet.
 
 ## Run it
 
@@ -92,7 +92,7 @@ What it does not show: the robots play at random, so it says nothing about strat
 | `packages/protocol` | The message and data shapes shared by server and client. |
 | `apps/server` | Accounts, groups, friends, chat, tables, the wallet ledger, hand history and the admin console. See `apps/server/README.md`. |
 | `apps/bots` | The test robots: `npm run bots` to play against them, `npm run bots:check` to let them play alone and check the results. |
-| `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, every colour in `src/theme.ts` (its test, `test/theme.test.ts`, fails if a colour change makes text, the table or the cards hard to read). Table motion (cards dealt, bets and the pot moving) is planned in `src/lib/tableMotion.ts` and drawn in `src/components/table/Motion.tsx`; the table menu switches it between Full, Fast and Off. |
+| `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, every colour in `src/palettes.ts`: a dark theme (Aurora) and a light one (Arctic Horizon), chosen under Me > Appearance or by the phone's setting. `test/theme.test.ts` fails if a colour change makes text, the table or the cards hard to read in either. The logo is `assets/images/logo.svg`; the app icons are rendered from it. Table motion (cards dealt, bets and the pot moving) is planned in `src/lib/tableMotion.ts` and drawn in `src/components/table/Motion.tsx`; the table menu switches it between Full, Fast and Off. |
 
 ## What the app does today
 

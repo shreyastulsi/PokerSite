@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Banner, Button, Card, Chip, ChipRow, Screen, Section, Txt } from '@/components/ui';
+import { LogoMark, Sky } from '@/components/Logo';
 import { loadConfig } from '@/lib/session';
 import { useStore } from '@/lib/store';
 import { APP_NAME, space } from '@/theme';
@@ -19,9 +20,10 @@ export default function Welcome() {
   const visible = showAll ? states : states.filter((s) => s.enabled);
 
   return (
-    <Screen>
+    <Screen backdrop={<Sky height={300} />}>
       <View style={{ marginTop: space.xxl, marginBottom: space.xl }}>
-        <Txt variant="h1">{APP_NAME}</Txt>
+        <LogoMark size={72} />
+        <Txt variant="h1" style={{ marginTop: space.md }}>{APP_NAME}</Txt>
         <Txt tone="dim" style={{ marginTop: space.sm }}>
           Poker with your own groups. Every pot is paid out in full: nothing is taken from the table.
         </Txt>

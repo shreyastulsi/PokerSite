@@ -17,7 +17,7 @@ export default function HandScreen() {
     try {
       const { token } = await api<{ token: string }>('POST', `/hands/${id}/share`);
       setShared(token);
-      await Share.share({ message: `Watch this hand: homegame://shared/${token}` }).catch(() => {});
+      await Share.share({ message: `Watch this hand: polarpoker://shared/${token}` }).catch(() => {});
     } catch (e) { setError(errorText(e)); }
   };
   return (

@@ -10,6 +10,8 @@ import { colors, font, radius, space } from '@/theme';
 
 export function Screen(props: {
   children: ReactNode; title?: string; back?: boolean; right?: ReactNode; scroll?: boolean; padded?: boolean;
+  /** Something drawn behind the top of the screen, such as the sky glow. */
+  backdrop?: ReactNode;
 }) {
   const body = props.scroll === false
     ? <View style={[styles.flex, props.padded !== false && styles.padded]}>{props.children}</View>
@@ -23,6 +25,7 @@ export function Screen(props: {
     );
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      {props.backdrop}
       {(props.title || props.back) && (
         <View style={styles.header}>
           {props.back ? (

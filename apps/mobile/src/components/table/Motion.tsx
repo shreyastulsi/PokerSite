@@ -93,7 +93,7 @@ export function FlightLayer(props: { flights: Flight[]; onDone: (id: string) => 
 
 const styles = StyleSheet.create({
   glow: { position: 'absolute', left: -3, right: -3, top: -3, bottom: -3, borderRadius: 14, borderWidth: 3 },
-  chip: { position: 'absolute', backgroundColor: colors.table.chip, borderWidth: 1, borderColor: colors.onAccent, alignItems: 'center', justifyContent: 'center' },
+  chip: { position: 'absolute', backgroundColor: colors.table.chip, borderWidth: 1, borderColor: colors.table.chipEdge, alignItems: 'center', justifyContent: 'center' },
   chipInner: { width: '55%', height: '55%', borderWidth: 1.5, borderColor: colors.card.face, opacity: 0.85 },
   cardBack: { flex: 1, borderRadius: 3, backgroundColor: colors.card.back, borderWidth: 1.5, borderColor: colors.card.backEdge },
 });

@@ -3,12 +3,13 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Me, PlayerStats } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
-import { Avatar, Banner, Button, Card, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
+import { Avatar, Banner, Button, Card, Chip, ChipRow, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/hooks';
 import { signOut } from '@/lib/session';
 import { setState, useStore } from '@/lib/store';
-import { colors, space } from '@/theme';
+import { chooseTheme } from '@/lib/themeChoice';
+import { colors, space, themeChoice } from '@/theme';
 
 const IDENTITY_LABEL: Record<Me['identity'], string> = {
   none: 'Not verified', pending: 'Being checked', verified: 'Verified', failed: 'Could not be verified',
@@ -53,6 +54,18 @@ export default function Profile() {
             disabled={name.trim().length < 2 || name === me.user.displayName} />
         </View>
       </Card>
+
+      <Section title="Appearance">
+        <Card>
+          <ChipRow>
+            {(['system', 'dark', 'light'] as const).map((choice) => (
+              <Chip key={choice} testID={`theme-${choice}`} selected={themeChoice === choice}
+                label={choice === 'system' ? 'Match phone' : choice === 'dark' ? 'Aurora (dark)' : 'Arctic Horizon (light)'}
+                onPress={() => { if (choice !== themeChoice) void chooseTheme(choice); }} />
+            ))}
+          </ChipRow>
+        </Card>
+      </Section>
 
       <Section title="Account checks">
         <Card onPress={() => router.push('/verify')} style={{ marginBottom: space.sm }}>
