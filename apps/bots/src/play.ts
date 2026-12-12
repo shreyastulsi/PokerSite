@@ -37,7 +37,9 @@ async function session(): Promise<void> {
   const current = new Crew({
     // With nobody watching, the robots take three times as long, so an idle server is not kept busy.
     url, mode: 'play', thinkMs, idleThinkMs: [thinkMs[0] * 3, thinkMs[1] * 3], tickMs: 1000, actionSeconds: 20,
-    sleepyOneIn: 40, wanderOneIn: 1_000_000, chatOneIn: 6, log: (line) => console.log(line),
+    // Nobody lets a clock run out here: to a person at the table it looks like the game has frozen.
+    // The hands-off check still does it, to exercise the timeout rules.
+    sleepyOneIn: Number.POSITIVE_INFINITY, wanderOneIn: 1_000_000, chatOneIn: 6, log: (line) => console.log(line),
   });
   crew = current;
   current.monitor.onProblem = (text) => console.log(`PROBLEM: ${text}`);
