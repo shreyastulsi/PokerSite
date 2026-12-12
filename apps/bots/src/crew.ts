@@ -1,8 +1,8 @@
-import { EMOTES, type GroupSummary, type Id, type Me, type PlatformConfig, type TableConfig, type TableSummary, type TableView, type WalletView } from '@poker/protocol';
+import { EMOTES, type AdminUserRow, type GroupDetail, type GroupSummary, type Id, type Me, type PlatformConfig, type TableConfig, type TableSummary, type TableView, type WalletView } from '@poker/protocol';
 import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
-import { TABLES, botPhone, type BotSpec, type TableSpec } from './tables';
+import { GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, type BotSpec, type TableSpec } from './tables';
 
 export interface CrewOptions {
   /** The server, for example http://localhost:8787. */
@@ -23,6 +23,13 @@ export interface CrewOptions {
   wanderOneIn: number;
   /** A robot that wins a hand says something on one win in this many. */
   chatOneIn: number;
+  /**
+   * The server's admin token. With it (play mode only), the friendly robots are made friends of every person
+   * who signs up, so a new account opens to a friends list with people at tables. Left out: nobody is befriended.
+   */
+  adminToken?: string;
+  /** Roughly how often a robot says something in a group's chat, in milliseconds (play mode only). Left out: never. */
+  groupChatEveryMs?: number;
   rng?: Rng;
   log: (line: string) => void;
 }
@@ -32,6 +39,8 @@ interface Agent {
   table: TableSpec;
   client: BotClient;
   tableId: Id;
+  /** What this robot sits down with: more big blinds at the small tables, fewer at the big ones. */
+  buyIn: number;
   /** A turn is being thought about or sent. */
   busy: boolean;
   /**
@@ -53,6 +62,10 @@ interface Agent {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const LINES = ['gg', 'nice hand', 'wow', 'I had it the whole way', 'unlucky', 'ship it'];
+const GROUP_LINES = [
+  'Seat open at my table if anyone wants in.', 'Anyone up for Omaha?', 'Good game tonight.', 'Who is starting the next table?',
+  'Running it twice again, apparently.', 'Back in five.', 'That river card. Unreal.', 'Room for one more here.',
+];
 
 /**
  * Identifies one decision. Whenever the turn comes back to the same player, at least one of these has changed:
@@ -88,8 +101,16 @@ export class Crew {
   private timer: NodeJS.Timeout | null = null;
   private stopping = false;
   private lost = false;
-  private buyIn = 0;
   private grantSize = 0;
+  /** Robots that never sit: signed in so that friends lists show people online and offline. */
+  private readonly loungers: BotClient[] = [];
+  private readonly groupIds = new Map<string, Id>();
+  private readonly friendIds: Id[] = [];
+  private readonly befriended = new Set<Id>();
+  private befriending = false;
+  private friendsOff = false;
+  private ticks = 0;
+  private nextGroupChat = 0;
   private outOfPlayMoney = false;
 
   constructor(private readonly options: CrewOptions) {
@@ -103,9 +124,17 @@ export class Crew {
     const { url, mode, log } = this.options;
     const platform = await callApi<PlatformConfig>(url, 'GET', '/config');
     if (platform.realMoney) throw new Error('Robots only run on a play-money server. This one has real money switched on.');
-    const stake = platform.stakes[0];
-    if (!stake) throw new Error('The server offers no stakes.');
-    this.buyIn = stake.bigBlind * platform.buyIn.defaultBigBlinds;
+    if (platform.stakes.length === 0) throw new Error('The server offers no stakes.');
+    const stakeOf = (table: TableSpec) => platform.stakes[Math.min(table.stake ?? 0, platform.stakes.length - 1)]!;
+    // A full 100 big blinds at the small tables; at the big ones a short buy-in, so play money lasts.
+    const buyInOf = (table: TableSpec): number => {
+      const stake = stakeOf(table);
+      return stake.bigBlind * (stake.bigBlind >= 100 ? Math.max(platform.buyIn.minBigBlinds, 50) : platform.buyIn.defaultBigBlinds);
+    };
+    const introduce = async (client: BotClient, username: string, index: number): Promise<void> => {
+      const displayName = botDisplayName(username);
+      if (client.me.user.displayName !== displayName) await client.api('POST', '/me/profile', { displayName, avatar: index % 8 });
+    };
 
     // Sign in, pass the location check, and make sure each robot has play money.
     let index = 0;
@@ -114,11 +143,13 @@ export class Crew {
         index += 1; // counted even when skipped, so a robot keeps the same phone number in both modes
         if (spec.checkOnly && mode !== 'check') continue;
         const client = await BotClient.signIn(url, botPhone(index), spec.name);
+        await introduce(client, spec.name, index);
         const me = await client.api<Me>('POST', '/me/location', { latitude: 36.78, longitude: -119.42, accuracyMeters: 10, devState: 'CA' });
         if (!me.eligibility.canPlay) throw new Error(`${spec.name} may not play: ${me.eligibility.reason ?? 'the server refused its location'}`);
+        const buyIn = buyInOf(table);
         const wallet = await client.api<WalletView>('GET', '/wallet');
         this.startingMoney += wallet.balance + wallet.inPlay;
-        if (wallet.balance + wallet.inPlay < this.buyIn * 5) {
+        if (wallet.balance + wallet.inPlay < buyIn * 5) {
           const after = await client.api<WalletView>('POST', '/wallet/grant');
           this.grantSize = after.balance - wallet.balance;
           this.granted += this.grantSize;
@@ -126,43 +157,126 @@ export class Crew {
         await client.connect();
         client.onLost = () => this.connectionLost();
         this.botIds.add(client.id);
+        if (spec.friend) this.friendIds.push(client.id);
         this.agents.push({
-          spec, table, client, tableId: '', busy: false, handled: null, ritAnswered: new Set(), chattedHand: null,
+          spec, table, client, tableId: '', buyIn, busy: false, handled: null, ritAnswered: new Set(), chattedHand: null,
           tending: false, awayUntil: 0, straddleAsked: false, leaving: false,
         });
       }
     }
+    // The robots that never sit. Only where people are expected: the hands-off check has no use for them.
+    if (mode === 'play') {
+      for (const lounger of LOUNGERS) {
+        index += 1;
+        const client = await BotClient.signIn(url, botPhone(index), lounger.name);
+        await introduce(client, lounger.name, index);
+        if (lounger.online) { await client.connect(); client.onLost = () => this.connectionLost(); }
+        this.botIds.add(client.id);
+        this.friendIds.push(client.id);
+        this.loungers.push(client);
+      }
+    }
 
-    // Find each ready-made table in the main room, or create it.
     const first = this.agents[0];
     if (!first) throw new Error('No robots are defined.');
-    const groups = await first.client.api<{ mine: GroupSummary[] }>('GET', '/groups');
-    const mainRoom = groups.mine.find((group) => group.isDefault);
+    const mainRoom = (await first.client.api<{ mine: GroupSummary[] }>('GET', '/groups')).mine.find((group) => group.isDefault);
     if (!mainRoom) throw new Error('The server has no main room.');
-    const lobby = await first.client.api<TableSummary[]>('GET', '/tables');
+
+    // Find each of the robots' public groups, or create it, and have the robots who play there join.
+    for (const group of GROUPS) {
+      const members = this.agents.filter((agent) => agent.table.group === group.name);
+      const owner = members[0];
+      if (!owner) continue;
+      const known = await owner.client.api<{ mine: GroupSummary[]; discover: GroupSummary[] }>('GET', '/groups');
+      let id = [...known.mine, ...known.discover].find((g) => g.name === group.name)?.id;
+      if (!id) {
+        id = (await owner.client.api<GroupDetail>('POST', '/groups', { name: group.name, description: group.description, rules: 'Robots play here. Sit down any time.', privacy: 'public' })).id;
+      }
+      this.groupIds.set(group.name, id);
+      for (const agent of members) await agent.client.api('POST', `/groups/${id}/join`, {});
+    }
+
+    // Find each ready-made table in its group, or create it.
     for (const table of TABLES) {
       const seated = this.agents.filter((agent) => agent.table === table);
       const owner = seated[0];
       if (!owner) continue;
-      let id = lobby.find((t) => t.config.name === table.name && t.status === 'open')?.id;
+      const groupId = table.group ? this.groupIds.get(table.group) : mainRoom.id;
+      if (!groupId) throw new Error(`${table.name} belongs to a group that is not defined: ${table.group}`);
+      const lobby = await owner.client.api<TableSummary[]>('GET', '/tables');
+      let id = lobby.find((t) => t.config.name === table.name && t.groupId === groupId && t.status === 'open')?.id;
       if (!id) {
+        const stake = stakeOf(table);
         const config: TableConfig = {
           ...platform.defaults, ...table.settings, name: table.name, smallBlind: stake.smallBlind, bigBlind: stake.bigBlind,
           minBuyIn: stake.bigBlind * platform.buyIn.minBigBlinds, maxBuyIn: stake.bigBlind * platform.buyIn.maxBigBlinds,
           actionSeconds: this.options.actionSeconds,
         };
-        id = (await owner.client.api<TableSummary>('POST', `/groups/${mainRoom.id}/tables`, config)).id;
+        id = (await owner.client.api<TableSummary>('POST', `/groups/${groupId}/tables`, config)).id;
       }
       for (const agent of seated) {
         agent.tableId = id;
         agent.client.onView = (view) => this.handleView(agent, view);
         await agent.client.send({ type: 'table.subscribe', tableId: id });
       }
-      log(`  ${table.name}: ${seated.length} robot${seated.length === 1 ? '' : 's'} (${table.purpose})`);
+      log(`  ${table.name}${table.group ? ` (${table.group})` : ''}: ${seated.length} robot${seated.length === 1 ? '' : 's'} (${table.purpose})`);
     }
 
-    this.timer = setInterval(() => { for (const agent of this.agents) void this.tend(agent); this.watchForStalls(); }, this.options.tickMs);
+    this.nextGroupChat = Date.now() + (this.options.groupChatEveryMs ?? 0);
+    this.timer = setInterval(() => {
+      for (const agent of this.agents) void this.tend(agent);
+      this.watchForStalls();
+      this.ticks += 1;
+      if (this.options.mode === 'play') {
+        if (this.ticks % 5 === 0) void this.befriendPeople();
+        void this.chatInAGroup();
+      }
+    }, this.options.tickMs);
     for (const agent of this.agents) void this.tend(agent);
+    if (this.options.mode === 'play') void this.befriendPeople();
+  }
+
+  /**
+   * Makes the friendly robots friends of every person on the server, so a new account has friends to watch.
+   * Uses the server's set-up route, which exists only on play-money servers and needs the admin token.
+   */
+  private async befriendPeople(): Promise<void> {
+    const token = this.options.adminToken;
+    if (!token || this.befriending || this.friendsOff || this.stopping || this.lost) return;
+    this.befriending = true;
+    try {
+      const admin = { 'x-admin-token': token };
+      const users = await callApi<AdminUserRow[]>(this.options.url, 'GET', '/admin/api/users?q=', undefined, admin);
+      for (const row of users) {
+        const person = row.user;
+        if (this.botIds.has(person.id) || person.username.startsWith('bot_') || this.befriended.has(person.id)) continue;
+        for (const friendId of this.friendIds) {
+          await callApi(this.options.url, 'POST', '/admin/api/dev/friendships', { userId: person.id, friendId }, admin);
+        }
+        this.befriended.add(person.id);
+        this.options.log(`  ${person.username} now has ${this.friendIds.length} robot friends.`);
+      }
+    } catch (error) {
+      if (this.stopping || this.lost) return;
+      this.friendsOff = true;
+      this.options.log(`The robots could not add themselves as friends (${(error as Error).message}). Set ADMIN_TOKEN to the server's admin token to turn this on.`);
+    } finally {
+      this.befriending = false;
+    }
+  }
+
+  /** Now and then one robot says something in a group it plays in, so group chats are not empty. */
+  private async chatInAGroup(): Promise<void> {
+    const every = this.options.groupChatEveryMs;
+    if (!every || this.stopping || this.lost || Date.now() < this.nextGroupChat) return;
+    this.nextGroupChat = Date.now() + every * (0.5 + this.rng());
+    const agent = this.agents[Math.floor(this.rng() * this.agents.length)];
+    if (!agent) return;
+    const groupId = agent.table.group ? this.groupIds.get(agent.table.group) : null;
+    if (!groupId) return;
+    try {
+      await agent.client.send({ type: 'chat.send', channel: `group:${groupId}`, text: GROUP_LINES[Math.floor(this.rng() * GROUP_LINES.length)]! });
+    } catch { /* chat is decoration: a refused line is not a fault in the game */ }
   }
 
   /** Everyone gets up. Resolves once no robot has chips left at a table (or after half a minute). */
@@ -190,6 +304,7 @@ export class Crew {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     for (const agent of this.agents) agent.client.close();
+    for (const lounger of this.loungers) lounger.close();
   }
 
   private connectionLost(): void {
@@ -321,7 +436,7 @@ export class Crew {
         const pick = empty[Math.floor(this.rng() * empty.length)]!;
         try {
           agent.leaving = false;
-          await client.send({ type: 'table.sit', tableId, seat: pick.seat, buyIn: this.buyIn });
+          await client.send({ type: 'table.sit', tableId, seat: pick.seat, buyIn: agent.buyIn });
           agent.straddleAsked = false;
         } catch (error) {
           if (!(error instanceof Refused) || !HARMLESS_WHEN_SITTING.has(error.code)) throw error;
@@ -334,7 +449,7 @@ export class Crew {
       if (seat.stack === 0) {
         // Out of chips: buy back in and sit back down.
         if (!(await this.hasMoneyFor(agent)) || this.stopping) return;
-        await client.send({ type: 'table.topUp', tableId, amount: this.buyIn });
+        await client.send({ type: 'table.topUp', tableId, amount: agent.buyIn });
         await client.send({ type: 'table.sitOut', tableId, sitOut: false });
         this.monitor.stats.rebuys += 1;
         return;
@@ -345,7 +460,7 @@ export class Crew {
         return;
       }
       const wandering = spec.wanders === true && this.rng() < 1 / this.options.wanderOneIn;
-      if (seat.stack >= this.buyIn * 3 || wandering) {
+      if (seat.stack >= agent.buyIn * 3 || wandering) {
         // Take winnings off the table (or just stretch its legs) and come back with a fresh buy-in.
         agent.leaving = true;
         try { await client.send({ type: 'table.leave', tableId }); }
@@ -371,7 +486,7 @@ export class Crew {
   /** True when the robot's wallet covers a buy-in, asking for more play money if it does not. */
   private async hasMoneyFor(agent: Agent): Promise<boolean> {
     const wallet = await agent.client.api<WalletView>('GET', '/wallet');
-    if (wallet.balance >= this.buyIn) return true;
+    if (wallet.balance >= agent.buyIn) return true;
     try {
       await agent.client.api<WalletView>('POST', '/wallet/grant');
       this.granted += this.grantSize;

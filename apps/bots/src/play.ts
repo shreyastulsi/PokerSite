@@ -10,6 +10,7 @@ import { Crew } from './crew';
  *
  *   BOTS_URL=http://localhost:8787   the server to join (this is the default)
  *   BOTS_THINK_MS=250-700            how long a robot takes over a move, in milliseconds (this is the default)
+ *   ADMIN_TOKEN=dev-admin-token      the server's admin token, used to make some robots friends of each person who signs up
  */
 const url = (process.env.BOTS_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,13 +41,15 @@ async function session(): Promise<void> {
     // Nobody lets a clock run out here: to a person at the table it looks like the game has frozen.
     // The hands-off check still does it, to exercise the timeout rules.
     sleepyOneIn: Number.POSITIVE_INFINITY, wanderOneIn: 1_000_000, chatOneIn: 6, log: (line) => console.log(line),
+    adminToken: process.env.ADMIN_TOKEN ?? 'dev-admin-token', groupChatEveryMs: 60_000,
   });
   crew = current;
   current.monitor.onProblem = (text) => console.log(`PROBLEM: ${text}`);
   console.log('Seating the robots:');
   await current.start();
   console.log('');
-  console.log('The robots are playing. Open the app and sit down at any "Bots:" table.');
+  console.log('The robots are playing. Open the app: they are at tables in the main room and in three groups you can join,');
+  console.log('and some of them are already your friends.');
   console.log(`They take ${thinkMs[0] / 1000} to ${thinkMs[1] / 1000} seconds over a move, and three times that while no person is seated.`);
   console.log('Press Ctrl+C to send them home.');
 

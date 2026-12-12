@@ -36,20 +36,29 @@ The admin console is at `http://localhost:8787/admin`. The development token is 
 
 ## Play against robots
 
-With the server running, fill the lobby with four ready-made tables of robots:
+With the server running, fill the app with robots: eleven tables at five blind levels, three public groups, and a ready-made friends list.
 
 ```bash
 npm run bots
 ```
 
-| Table | Robots | What it is for |
-|---|---|---|
-| Bots: Hold'em | 4 of 6 seats | Ordinary six-handed play |
-| Bots: Heads-up | 1 of 2 seats | You against one robot |
-| Bots: Omaha | 3 of 6 seats | Four-card hands and pot-limit bet sizes |
-| Bots: Action | 4 of 6 seats | Aggressive robots with straddles, a bomb pot every fifth hand and run it twice: all-ins, side pots, busting and rebuying |
+| Group | Table | Game and blinds | Robots |
+|---|---|---|---|
+| Main Room | Bots: Hold'em | Hold'em $0.05/$0.10 | 4 of 6 seats |
+| Main Room | Bots: Heads-up | Hold'em $0.05/$0.10 | 1 of 2 seats |
+| Main Room | Bots: Omaha | Omaha $0.05/$0.10 | 3 of 6 seats |
+| Main Room | Bots: Action | Hold'em $0.05/$0.10 with straddles, bomb pots and run it twice | 4 of 6 seats |
+| Main Room | Bots: Quarter game | Hold'em $0.25/$0.50 | 3 of 6 seats |
+| Night Owls | Owls: Hold'em | Hold'em $0.10/$0.20 | 3 of 6 seats |
+| Night Owls | Owls: Omaha | Omaha $0.10/$0.20 | 3 of 6 seats |
+| Omaha Club | Club: Pot-Limit | Omaha $0.25/$0.50 | 3 of 6 seats |
+| Omaha Club | Club: Heads-up | Omaha $0.50/$1 | 2 of 2 seats (always full) |
+| High Tide | Tide: Full ring | Hold'em $0.50/$1 | 5 of 9 seats |
+| High Tide | Tide: Deep | Hold'em $1/$2 with straddles | 3 of 6 seats |
 
-All four are at $0.05/$0.10 in the Main Room. Open the client, sign in and sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
+Open the client and sign in. Within a few seconds fourteen robots are your friends: ten at tables across the four groups, two online and not playing, two offline, so the friends row on the home screen shows every state. The home screen lists the Main Room tables; join Night Owls, Omaha Club or High Tide from the Social tab to see theirs. Sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
+
+The friends are added through a set-up route on the server (`POST /admin/api/dev/friendships`) that needs the admin token and is refused while real money is on. `ADMIN_TOKEN` tells the robots the token (default: the development one). Robots show as "Ada (bot)", "Bo (bot)" and so on, and say something in their group's chat about once a minute.
 
 The robots sign in, hold a wallet and send table messages exactly as a phone does; there is no back door for them. They do not look at their cards and pick among the moves the server offers at random, each with a temperament (mostly calls, mixed, or shoves often). They take a quarter to three quarters of a second over a move, three times that while no person is seated, buy back in when they bust and occasionally chat. Ctrl+C sends them home and returns their chips. They refuse to start against a server with real money switched on, and they are not started by `npm run server`.
 
@@ -91,8 +100,8 @@ What it does not show: the robots play at random, so it says nothing about strat
 | `packages/engine` | The rules of a hand as pure functions: No-Limit Hold'em and Pot-Limit Omaha, blinds, antes, straddle, bomb pots, side pots, run it twice, showdown, and the per-player view that hides other players' cards. No network, no database, no clock. See its README for the rule choices. |
 | `packages/protocol` | The message and data shapes shared by server and client. |
 | `apps/server` | Accounts, groups, friends, chat, tables, the wallet ledger, hand history and the admin console. See `apps/server/README.md`. |
-| `apps/bots` | The test robots: `npm run bots` to play against them, `npm run bots:check` to let them play alone and check the results. |
-| `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, every colour in `src/palettes.ts`: a dark theme (Aurora) and a light one (Arctic Horizon), chosen under Me > Appearance or by the phone's setting. `test/theme.test.ts` fails if a colour change makes text, the table or the cards hard to read in either. The logo is `assets/images/logo.svg`; the app icons are rendered from it. Table motion (cards dealt, bets and the pot moving) is planned in `src/lib/tableMotion.ts` and drawn in `src/components/table/Motion.tsx`; the table menu switches it between Full, Fast and Off. |
+| `apps/bots` | The test robots: `npm run bots` to play against them, `npm run bots:check` to let them play alone and check the results. Their groups, tables and friendly robots are listed in `src/tables.ts`. |
+| `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, the home screen (friends who are playing, then open tables with filters) in `src/app/(main)/home.tsx`, friends and groups together in `src/app/(main)/social.tsx`, the filter and ordering rules in `src/lib/lobby.ts`, every colour in `src/palettes.ts`: a dark theme (Aurora) and a light one (Arctic Horizon), chosen under Me > Appearance or by the phone's setting. `test/theme.test.ts` fails if a colour change makes text, the table or the cards hard to read in either. The logo is `assets/images/logo.svg`; the app icons are rendered from it. Table motion (cards dealt, bets and the pot moving) is planned in `src/lib/tableMotion.ts` and drawn in `src/components/table/Motion.tsx`; the table menu switches it between Full, Fast and Off. |
 
 ## What the app does today
 
