@@ -36,6 +36,7 @@ function fastConfig(): ServerConfig {
   return {
     ...base,
     betweenHandsMs: 30,
+    runOut: { revealMs: 0, streetMs: 0 },
     runItTwiceMs: 2000,
     actionSecondsOptions: [2, ...base.actionSecondsOptions],
     timeBank: { initialSeconds: 0, refillEveryHands: 1000, refillSeconds: 0, maxSeconds: 0 },

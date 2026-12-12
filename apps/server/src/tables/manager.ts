@@ -6,7 +6,7 @@ import {
   type SeatInput, type StepResult, type TableSeat,
 } from '@poker/engine';
 import {
-  EMOTES,
+  EMOTES, runOutDurationMs,
   type Card, type Cents, type ClientCommand, type GameType, type HandHistoryEvent, type HandSeatView, type HandView, type Id,
   type LegalActions, type PlayerAction, type PublicUser, type SeatView, type TableConfig, type TableSummary, type TableView,
   type WinnerView,
@@ -470,8 +470,24 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
     for (const seat of occupied(table)) {
       if (seat.leaving !== null) await giveUpSeat(table, seat).catch((error) => log(`table ${table.id}: cash-out failed`, error));
     }
-    const pause = config.betweenHandsMs + (result.endedBy === 'showdown' ? Math.min(config.betweenHandsMs, 1500) * result.boards.length : 0);
+    const pause = config.betweenHandsMs
+      + (result.endedBy === 'showdown' ? Math.min(config.betweenHandsMs, 1500) * result.boards.length : 0)
+      + runOutDurationMs(streetsRunOut(hand.log), config.runOut);
     scheduleNext(table, pause);
+  }
+
+  /**
+   * Streets dealt after the last decision of the hand: the part of the board that was run out with players
+   * all-in. Clients show those one at a time, so the next hand waits for them.
+   */
+  function streetsRunOut(events: HandHistoryEvent[]): number {
+    let streets = 0;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const event = events[i]!;
+      if (event.kind === 'action') break;
+      if (event.kind === 'street') streets += 1;
+    }
+    return streets;
   }
 
   function scheduleNext(table: Table, delayMs: number): void {

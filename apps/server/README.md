@@ -28,6 +28,8 @@ All settings are environment variables. `.env.example` at the repo root lists th
 | `MAX_TABLES_PER_PLAYER` | `3` | Tables a player may sit at together |
 | `BETWEEN_HANDS_MS` | `4000` | Pause between hands |
 | `RUN_IT_TWICE_MS` | `10000` | Time to answer the run-it-twice prompt |
+| `RUN_OUT_REVEAL_MS` | `1000` | All-in boards: how long the face-up hands are shown before the first new street. Clients read this from `/config` |
+| `RUN_OUT_STREET_MS` | `1100` | All-in boards: how long each new street is shown. The next hand is held back by the reveal time plus this for every street run out |
 | `DISCONNECT_GRACE_MS` | `60000` | Time a dropped player keeps their turn rights before sitting out |
 | `SIT_OUT_MAX_MS` | `600000` | Time a player may sit out before the seat is given up |
 | `REBUY_PAUSE_MS` | `60000` | Time a busted player has to rebuy |

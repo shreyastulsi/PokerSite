@@ -1,4 +1,4 @@
-import type { FeeSchedule, PlatformConfig, Stake, StateRule, TableConfig } from '@poker/protocol';
+import { DEFAULT_RUN_OUT, type FeeSchedule, type PlatformConfig, type RunOutTiming, type Stake, type StateRule, type TableConfig } from '@poker/protocol';
 
 /** Server settings. Everything has a safe default for local play-money development. */
 export interface ServerConfig {
@@ -34,6 +34,11 @@ export interface ServerConfig {
   /** Pause between hands so players can read the result. */
   betweenHandsMs: number;
   runItTwiceMs: number;
+  /**
+   * How clients pace an all-in board: face-up hands first, then one street at a time. The next hand is held
+   * back for that long on top of the usual pause, so the result is still on screen when the last card lands.
+   */
+  runOut: RunOutTiming;
   /**
    * What "rake saved" is measured against: a typical raked site taking this share of every pot
    * that sees a flop, up to a cap. Shown to players as an estimate, with these numbers.
@@ -79,6 +84,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rebuyPauseMs: Number(env.REBUY_PAUSE_MS ?? 60_000),
     betweenHandsMs: Number(env.BETWEEN_HANDS_MS ?? 4000),
     runItTwiceMs: Number(env.RUN_IT_TWICE_MS ?? 10_000),
+    runOut: {
+      revealMs: Number(env.RUN_OUT_REVEAL_MS ?? DEFAULT_RUN_OUT.revealMs),
+      streetMs: Number(env.RUN_OUT_STREET_MS ?? DEFAULT_RUN_OUT.streetMs),
+    },
     rakeComparison: { percentBps: 500, capCents: 3_00 },
     signInCodesPerWindow: devMode ? Number(env.DEV_SIGN_IN_CODES ?? 200) : 5,
     playMoneyGrant: Number(env.PLAY_MONEY_GRANT_CENTS ?? 1000_00),
@@ -101,7 +110,7 @@ export function platformConfig(config: ServerConfig, states: StateRule[], fees: 
     appName: config.appName, realMoney: config.realMoney, stakes: config.stakes, games: ['NLH', 'PLO4'],
     seatOptions: config.seatOptions, maxTablesPerPlayer: config.maxTablesPerPlayer, buyIn: config.buyIn,
     actionSecondsOptions: config.actionSecondsOptions, defaults: defaultTableConfig(config), fees, states,
-    rakeComparison: config.rakeComparison,
+    rakeComparison: config.rakeComparison, runOut: config.runOut,
   };
 }
 

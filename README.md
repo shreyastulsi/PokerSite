@@ -44,7 +44,7 @@ npm run bots
 
 | Table | Robots | What it is for |
 |---|---|---|
-| Bots: Hold'em | 4 of 6 seats | Ordinary play. One robot now and then lets its clock run out |
+| Bots: Hold'em | 4 of 6 seats | Ordinary six-handed play |
 | Bots: Heads-up | 1 of 2 seats | You against one robot |
 | Bots: Omaha | 3 of 6 seats | Four-card hands and pot-limit bet sizes |
 | Bots: Action | 4 of 6 seats | Aggressive robots with straddles, a bomb pot every fifth hand and run it twice: all-ins, side pots, busting and rebuying |

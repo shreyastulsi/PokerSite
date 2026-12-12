@@ -44,7 +44,7 @@ let phoneCounter = 2_000_000_000 + Math.floor(Math.random() * 1_000_000) * 100;
 export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
   const base = loadConfig({});
   return {
-    ...base, trustProxy: true, betweenHandsMs: 40, runItTwiceMs: 1500, actionSecondsOptions: [1, ...base.actionSecondsOptions],
+    ...base, trustProxy: true, betweenHandsMs: 40, runOut: { revealMs: 0, streetMs: 0 }, runItTwiceMs: 1500, actionSecondsOptions: [1, ...base.actionSecondsOptions],
     timeBank: { ...base.timeBank, initialSeconds: 0 }, ...overrides,
   };
 }

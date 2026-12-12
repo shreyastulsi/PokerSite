@@ -12,6 +12,7 @@ import { Felt } from '@/components/table/Felt';
 import { Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useLoad, useNow } from '@/lib/hooks';
+import { useRunOut } from '@/lib/runOut';
 import { send, subscribeTable } from '@/lib/socket';
 import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
@@ -21,12 +22,14 @@ const NO_EMOTES: { seat: number; emote: string; at: number }[] = [];
 export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const tableId = id ?? '';
-  const table = useStore((s) => s.tables[tableId]) as TableView | undefined;
+  const liveTable = useStore((s) => s.tables[tableId]) as TableView | undefined;
   const allTables = useStore((s) => s.tables);
   const emotes = useStore((s) => s.emotes[tableId] ?? NO_EMOTES);
   const connected = useStore((s) => s.connected);
   const me = useStore((s) => s.me);
   const config = useStore((s) => s.config);
+  // What is drawn: the live table, except that an all-in board is shown a street at a time.
+  const table = useRunOut(liveTable, config?.runOut);
   const mine = useLoad(() => api<TableSummary[]>('GET', '/tables/mine'), [tableId]);
   const myNet = useStore((s) => s.lastHandNet[tableId]?.net ?? null);
 
@@ -41,7 +44,7 @@ export default function TableScreen() {
 
   // Server clock minus device clock, refreshed with every view, so timers are right on any phone.
   const skew = useRef(0);
-  useEffect(() => { if (table) skew.current = table.serverTime - Date.now(); }, [table?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (liveTable) skew.current = liveTable.serverTime - Date.now(); }, [liveTable?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = useNow(200) + skew.current;
 
   useEffect(() => subscribeTable(tableId), [tableId]);
@@ -127,20 +130,24 @@ export default function TableScreen() {
         </ScrollView>
       ) : null}
 
-      {!connected ? <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /></View> : null}
-      {error ? <View style={{ paddingHorizontal: space.md }}><Banner tone="negative" text={error} action={{ label: 'OK', onPress: () => setError(null) }} /></View> : null}
-      {table.status === 'closed' ? <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" text="This table has closed. Your chips are back in your wallet." /></View> : null}
-
-      <Felt table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} />
+      <View style={{ flex: 1 }}>
+        <Felt table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} />
+        {/* Messages lie over the top of the table instead of pushing it down. */}
+        <View style={styles.banners} pointerEvents="box-none">
+          {!connected ? <Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /> : null}
+          {error ? <Banner tone="negative" text={error} action={{ label: 'OK', onPress: () => setError(null) }} /> : null}
+          {table.status === 'closed' ? <Banner tone="warning" text="This table has closed. Your chips are back in your wallet." /> : null}
+        </View>
+      </View>
 
       <View style={styles.bottom}>
         {my ? (
           <>
-            <Row between style={{ marginBottom: space.sm }}>
+            <Row between style={styles.myCards}>
               <Row gap={4} >
                 {my.holeCards.length > 0
                   ? my.holeCards.map((c) => <PlayingCard key={c} card={c} width={my.holeCards.length > 2 ? 40 : 48} />)
-                  : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting for the next hand' : 'No cards this hand'}</Txt>}
+                  : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting to be dealt in' : 'No cards this hand'}</Txt>}
               </Row>
               <View style={{ alignItems: 'flex-end', flex: 1 }}>
                 {my.handStrength ? <Txt testID="hand-strength" tone="accent" style={{ fontWeight: '700' }} numberOfLines={1}>{my.handStrength}</Txt> : null}
@@ -150,6 +157,7 @@ export default function TableScreen() {
                 ) : null}
               </View>
             </Row>
+            <View style={styles.actions}>
             {mustAnswerRit && hand ? (
               <View>
                 <Txt center style={{ marginBottom: space.sm }}>Everyone is all-in. Run the rest of the board once or twice?</Txt>
@@ -164,14 +172,22 @@ export default function TableScreen() {
               <Button testID="sit-in" label="I'm back: deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} />
             ) : (
               <Txt tone="dim" center style={{ paddingVertical: space.md }}>
-                {hand?.actingSeat != null ? 'Waiting for the other players…' : hand?.winners ? 'Next hand starting…' : 'Waiting for another player to sit down.'}
+                {mySeatView?.waiting ? 'New players are dealt in when the big blind reaches their seat.'
+                  : hand?.actingSeat != null ? 'Waiting for the other players…'
+                    : hand?.winners ? 'Next hand starting…'
+                      : rit ? 'The all-in players are choosing: run the board once or twice.'
+                        : hand ? 'All in. Dealing the rest of the board…'
+                          : 'Waiting for another player to sit down.'}
               </Txt>
             )}
+            </View>
           </>
         ) : (
-          <Txt tone="dim" center style={{ paddingVertical: space.md }}>
-            You are watching. Tap an empty seat to sit down (buy-in {formatCents(table.config.minBuyIn)} to {formatCents(table.config.maxBuyIn)}).
-          </Txt>
+          <View style={styles.watching}>
+            <Txt tone="dim" center style={{ paddingVertical: space.md }}>
+              You are watching. Tap an empty seat to sit down (buy-in {formatCents(table.config.minBuyIn)} to {formatCents(table.config.maxBuyIn)}).
+            </Txt>
+          </View>
         )}
       </View>
 
@@ -244,5 +260,11 @@ const styles = StyleSheet.create({
   iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   switcher: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', gap: 2, minWidth: 70 },
   bottom: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  // The bottom panel keeps one height whether it holds the betting controls, a question or a line of
+  // text. Otherwise the table above it would resize every time the turn passes.
+  myCards: { marginBottom: space.sm, minHeight: 68 },
+  actions: { minHeight: 146, justifyContent: 'center' },
+  watching: { minHeight: 68 + space.sm + 146, justifyContent: 'center' },
+  banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },
 });

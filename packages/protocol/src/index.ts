@@ -197,6 +197,8 @@ export interface PlatformConfig {
   states: StateRule[];
   /** The assumption behind the "rake saved" figure: this share of each pot that sees a flop, up to the cap. */
   rakeComparison: { percentBps: number; capCents: Cents };
+  /** How an all-in board is paced on screen. The server holds the next hand back for the same length of time. */
+  runOut: RunOutTiming;
 }
 
 export interface PlayerStats {
@@ -526,4 +528,54 @@ export function formatCents(cents: Cents, opts: { sign?: boolean } = {}): string
 
 export function dmChannel(a: Id, b: Id): string {
   return a < b ? `dm:${a}:${b}` : `dm:${b}:${a}`;
+}
+
+// ---------------------------------------------------------------------------
+// Showing an all-in board being run out
+// ---------------------------------------------------------------------------
+
+/**
+ * When the betting ends with players all-in, the server deals the rest of the board and settles the hand in
+ * one step, and sends the finished result. Clients do not show that result at once: they turn the hands face
+ * up, then show the remaining streets one at a time, then the winners. These are the timings for that.
+ */
+export interface RunOutTiming {
+  /** How long the face-up hands are shown before the first new street. */
+  revealMs: Millis;
+  /** How long each new street (flop, turn or river) is shown before the next thing happens. */
+  streetMs: Millis;
+}
+
+export const DEFAULT_RUN_OUT: RunOutTiming = { revealMs: 1000, streetMs: 1100 };
+
+/**
+ * The boards to show, one entry per moment, when a hand goes from `before` (the board while betting was still
+ * open) to `after` (the finished boards). The first entry is the starting position and the last equals `after`;
+ * each entry in between adds one street to one board. Two boards from running it twice are filled one after the
+ * other, both starting from the cards they share. Returns an empty list when there is nothing to pace:
+ * no new cards, or boards that do not continue from `before`.
+ */
+export function runOutSteps(before: Card[][], after: Card[][]): Card[][][] {
+  const shared = before[0] ?? [];
+  if (before.length > 1 || after.length === 0) return [];
+  for (const board of after) {
+    if (board.length < shared.length || shared.some((card, i) => board[i] !== card)) return [];
+  }
+  if (after.every((board) => board.length === shared.length)) return [];
+  const current = after.map(() => [...shared]);
+  const steps: Card[][][] = [current.map((board) => [...board])];
+  after.forEach((board, b) => {
+    let shown = shared.length;
+    while (shown < board.length) {
+      shown = shown < 3 ? Math.min(3, board.length) : shown + 1;
+      current[b] = board.slice(0, shown);
+      steps.push(current.map((cards) => [...cards]));
+    }
+  });
+  return steps;
+}
+
+/** How long a run-out of this many streets takes to show. Zero streets take no time. */
+export function runOutDurationMs(streets: number, timing: RunOutTiming): Millis {
+  return streets > 0 ? timing.revealMs + streets * timing.streetMs : 0;
 }
