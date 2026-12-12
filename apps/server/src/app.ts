@@ -57,6 +57,7 @@ export async function createApp(deps: AppDeps): Promise<App> {
   const social = createSocial({
     db, groups, isOnline: gateway.isOnline,
     playingTable: (userId) => tables.playingTable(userId), tableGroup: (tableId) => tables.groupOf(tableId),
+    tableSummary: (tableId) => tables.summaryOf(tableId),
   });
 
   await accounts.seedStates();

@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import type { Friend, TableSummary } from '@poker/protocol';
+import { NO_FILTERS, activeFilterCount, filterTables, friendStatus, friendsByTable, sortFriends, stakeKey } from '../src/lib/lobby';
+
+const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, verified: false });
+function table(id: string, over: { game?: 'NLH' | 'PLO4'; sb?: number; bb?: number; seats?: number; seated?: number; group?: string } = {}): TableSummary {
+  return {
+    id, groupId: 'g', groupName: over.group ?? 'Main Room', seated: over.seated ?? 0, createdBy: user('host'), handsPlayed: 0, status: 'open',
+    config: {
+      name: id, game: over.game ?? 'NLH', smallBlind: over.sb ?? 5, bigBlind: over.bb ?? 10, ante: 0, minBuyIn: 400, maxBuyIn: 2000, seats: over.seats ?? 6,
+      straddle: false, bombPot: { enabled: false, everyHands: 10, anteBigBlinds: 5 }, runItTwice: 'off', actionSeconds: 20, timeBankSeconds: 30,
+    },
+  };
+}
+function friend(name: string, at: TableSummary | null, online = true, state: Friend['state'] = 'friends'): Friend {
+  return {
+    user: user(name), state, online, playingTableId: at?.id ?? null,
+    playing: at ? { tableId: at.id, name: at.config.name, game: at.config.game, smallBlind: at.config.smallBlind, bigBlind: at.config.bigBlind, seats: at.config.seats, seated: at.seated, groupId: at.groupId, groupName: at.groupName, member: true } : null,
+  };
+}
+
+const micro = table('micro', { seated: 3 });
+const omaha = table('omaha', { game: 'PLO4', sb: 25, bb: 50, seated: 4 });
+const duel = table('duel', { seats: 2, seated: 2, sb: 50, bb: 100 });
+const empty = table('empty', { sb: 10, bb: 20, group: 'Night Owls' });
+const all = [empty, duel, omaha, micro];
+const ids = (tables: TableSummary[]): string[] => tables.map((t) => t.id);
+
+describe('lobby filters', () => {
+  it('with no filters shows every table: busiest open tables first, full tables last', () => {
+    expect(ids(filterTables(all, NO_FILTERS))).toEqual(['omaha', 'micro', 'empty', 'duel']);
+  });
+
+  it('filters by game, blinds, table size and open seats', () => {
+    expect(ids(filterTables(all, { ...NO_FILTERS, game: 'PLO4' }))).toEqual(['omaha']);
+    expect(ids(filterTables(all, { ...NO_FILTERS, stakes: [stakeKey(micro.config), stakeKey(empty.config)] }))).toEqual(['micro', 'empty']);
+    expect(ids(filterTables(all, { ...NO_FILTERS, seats: 2 }))).toEqual(['duel']);
+    expect(ids(filterTables(all, { ...NO_FILTERS, openOnly: true }))).toEqual(['omaha', 'micro', 'empty']);
+    expect(ids(filterTables(all, { ...NO_FILTERS, game: 'NLH', seats: 6, stakes: [stakeKey(micro.config)] }))).toEqual(['micro']);
+    expect(filterTables(all, { ...NO_FILTERS, game: 'PLO4', seats: 2 })).toEqual([]);
+  });
+
+  it('searches table and group names, ignoring case and spaces at the ends', () => {
+    expect(ids(filterTables(all, { ...NO_FILTERS, query: '  OMA ' }))).toEqual(['omaha']);
+    expect(ids(filterTables(all, { ...NO_FILTERS, query: 'night' }))).toEqual(['empty']);
+    expect(filterTables(all, { ...NO_FILTERS, query: 'zzz' })).toEqual([]);
+  });
+
+  it('puts tables with friends first and can show only those', () => {
+    const friends = [friend('ada', empty), friend('bo', empty), friend('cy', micro), friend('pending', omaha, true, 'outgoing')];
+    const at = friendsByTable(friends);
+    expect(at.get('empty')?.map((f) => f.user.username)).toEqual(['ada', 'bo']);
+    expect(at.has('omaha')).toBe(false);     // not a friend yet
+    expect(ids(filterTables(all, NO_FILTERS, at))).toEqual(['empty', 'micro', 'omaha', 'duel']);
+    expect(ids(filterTables(all, { ...NO_FILTERS, friendsOnly: true }, at))).toEqual(['empty', 'micro']);
+  });
+
+  it('counts the filters behind the Filters button', () => {
+    expect(activeFilterCount(NO_FILTERS)).toBe(0);
+    expect(activeFilterCount({ ...NO_FILTERS, game: 'NLH', query: 'x' })).toBe(0);
+    expect(activeFilterCount({ ...NO_FILTERS, stakes: ['5/10', '10/20'], seats: 6, openOnly: true, friendsOnly: true })).toBe(5);
+  });
+});
+
+describe('friends list order', () => {
+  it('lists friends at a table first, then online, then offline, and leaves out requests', () => {
+    const friends = [friend('zoe', null, false), friend('yan', null, true), friend('xia', micro), friend('amy', null, false), friend('req', null, true, 'incoming')];
+    expect(sortFriends(friends).map((f) => f.user.username)).toEqual(['xia', 'yan', 'amy', 'zoe']);
+  });
+
+  it('describes what a friend is doing', () => {
+    expect(friendStatus(friend('a', omaha))).toBe('PLO4 $0.25/$0.50');
+    expect(friendStatus(friend('a', null, true))).toBe('Online');
+    expect(friendStatus(friend('a', null, false))).toBe('Offline');
+  });
+});

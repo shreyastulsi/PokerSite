@@ -19,6 +19,8 @@ export interface TableManager {
   tablesInGroup(groupId: Id): TableSummary[];
   listAll(): TableSummary[];
   groupOf(tableId: Id): Id | null;
+  /** The lobby summary of one table, or null when there is no such table. */
+  summaryOf(tableId: Id): TableSummary | null;
   playingTable(userId: Id): Id | null;
   subscribe(sub: Subscriber, tableId: Id): Promise<void>;
   unsubscribe(sub: Subscriber, tableId: Id): void;

@@ -1,0 +1,45 @@
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter';
+
+/** Small line icons, drawn here so the app needs no icon font. */
+export function Icon(props: { name: IconName; size?: number; color: string; strokeWidth?: number }) {
+  const size = props.size ?? 24;
+  const stroke = { stroke: props.color, strokeWidth: props.strokeWidth ?? 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {props.name === 'play' ? (
+        <Path d="M12 3 C12 3 4.5 9.5 4.5 14 C4.5 16.6 6.5 18.3 8.8 18.3 C10 18.3 11 17.8 11.6 17 C11.4 18.7 10.7 20 9.4 21 L14.6 21 C13.3 20 12.6 18.7 12.4 17 C13 17.8 14 18.3 15.2 18.3 C17.5 18.3 19.5 16.6 19.5 14 C19.5 9.5 12 3 12 3 Z" {...stroke} />
+      ) : null}
+      {props.name === 'social' ? (
+        <>
+          <Circle cx="9" cy="8.5" r="3.2" {...stroke} />
+          <Path d="M2.8 19.5 C3.3 16 5.8 14.2 9 14.2 C12.2 14.2 14.7 16 15.2 19.5" {...stroke} />
+          <Path d="M15.5 5.6 C17.1 5.8 18.3 7.1 18.3 8.7 C18.3 10.3 17.1 11.6 15.5 11.8" {...stroke} />
+          <Path d="M17.6 14.6 C19.6 15.2 20.9 16.9 21.2 19.5" {...stroke} />
+        </>
+      ) : null}
+      {props.name === 'wallet' ? (
+        <>
+          <Rect x="3" y="6" width="18" height="13" rx="3" {...stroke} />
+          <Path d="M3 10 L21 10" {...stroke} />
+          <Circle cx="16.5" cy="14.5" r="1" fill={props.color} />
+        </>
+      ) : null}
+      {props.name === 'me' ? (
+        <>
+          <Circle cx="12" cy="8.5" r="3.6" {...stroke} />
+          <Path d="M4.8 20 C5.4 16.2 8.3 14.4 12 14.4 C15.7 14.4 18.6 16.2 19.2 20" {...stroke} />
+        </>
+      ) : null}
+      {props.name === 'plus' ? <Path d="M12 5 L12 19 M5 12 L19 12" {...stroke} /> : null}
+      {props.name === 'search' ? (
+        <>
+          <Circle cx="11" cy="11" r="6" {...stroke} />
+          <Path d="M15.6 15.6 L20 20" {...stroke} />
+        </>
+      ) : null}
+      {props.name === 'filter' ? <Path d="M4 7 L20 7 M7 12 L17 12 M10 17 L14 17" {...stroke} /> : null}
+    </Svg>
+  );
+}

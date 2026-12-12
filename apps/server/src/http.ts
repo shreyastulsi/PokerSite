@@ -155,6 +155,8 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
     await social.requestFriend(id, target.id);
     return { ok: true };
   });
+  app.get('/people/search', async (req) => social.searchPeople(await user(req), String((req.query as { q?: string }).q ?? '')));
+  app.get('/people/suggested', async (req) => social.suggestedPeople(await user(req)));
   app.post('/friends/:userId/accept', async (req) => { await social.acceptFriend(await user(req), param(req, 'userId')); return { ok: true }; });
   app.delete('/friends/:userId', async (req) => { await social.removeFriend(await user(req), param(req, 'userId')); return { ok: true }; });
 
@@ -299,6 +301,18 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
     const actor = await admin(req);
     await groups.adminReopen(param(req, 'id'));
     await wallet.audit(actor, 'group.reopen', `group:${param(req, 'id')}`, '');
+    return { ok: true };
+  });
+  // Set-up for demos and tests: make two accounts friends without a request. Play-money servers only.
+  app.post('/admin/api/dev/friendships', async (req) => {
+    await admin(req);
+    if (config.realMoney) throw forbidden('Not available while real money is on.');
+    const { userId, friendId } = body<{ userId: string; friendId: string }>(req);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (typeof userId !== 'string' || typeof friendId !== 'string' || !uuid.test(userId) || !uuid.test(friendId)) throw invalid('Two account ids are needed.');
+    await accounts.userRow(userId);
+    await accounts.userRow(friendId);
+    await social.linkFriends(userId, friendId);
     return { ok: true };
   });
   app.get('/admin/api/audit', async (req) => { await admin(req); return wallet.adminAudit(200); });

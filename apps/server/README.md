@@ -81,4 +81,5 @@ npm test -w @poker/server
 - `test/wallet`, `test/db`: the ledger and database on their own.
 - `test/app/table.test.ts`: full hands over the real WebSocket, run once against the real ledger and once against an in-memory wallet.
 - `test/app/api.test.ts`: sign-up, groups, friends, chat, history, the admin console including closing tables and groups.
+- `test/app/social.test.ts`: which table a friend is at (and that a private game is not shown to outsiders), people search, suggestions, and the set-up route that makes two accounts friends.
 - `test/app/cashier.test.ts`: the real-money sandbox: eligibility, deposits, limits, exclusion, withdrawals.

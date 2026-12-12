@@ -1,22 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import type { GameType, TableSummary } from '@poker/protocol';
-import { GAME_LABEL, formatCents } from '@poker/protocol';
+import type { Friend, TableSummary } from '@poker/protocol';
+import { formatCents } from '@poker/protocol';
+import { FriendsStrip } from '@/components/FriendsStrip';
+import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
 import { TableCard } from '@/components/TableCard';
-import { Banner, Button, Chip, ChipRow, Empty, Row, Screen, Section, Txt } from '@/components/ui';
+import { Banner, Button, Card, Chip, ChipRow, Empty, Input, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useLoad } from '@/lib/hooks';
+import { useLoad, usePoll } from '@/lib/hooks';
+import { NO_FILTERS, activeFilterCount, filterTables, friendsByTable, seatsLabel, stakeKey, stakeLabel, type LobbyFilters } from '@/lib/lobby';
+import { getItem, setItem } from '@/lib/storage';
 import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
+const SAVED_FILTERS = 'lobbyFilters';
+
 export default function Home() {
   const me = useStore((s) => s.me);
-  const [game, setGame] = useState<GameType | null>(null);
-  const tables = useLoad(() => api<TableSummary[]>('GET', `/tables${game ? `?game=${game}` : ''}`), [game]);
+  const config = useStore((s) => s.config);
+  const [filters, setFilters] = useState<LobbyFilters>(NO_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+  const tables = useLoad(() => api<TableSummary[]>('GET', '/tables'), []);
   const mine = useLoad(() => api<TableSummary[]>('GET', '/tables/mine'), []);
+  const friends = useLoad(() => api<Friend[]>('GET', '/friends'), []);
+  // Friends sit down and get up, and tables fill, without this screen doing anything.
+  usePoll(() => { void friends.reload(); void tables.reload(); }, 8000);
+
+  // The blinds, table size and seat filters are a standing preference, so they are remembered. The search box is not.
+  useEffect(() => {
+    void getItem(SAVED_FILTERS).then((raw) => {
+      if (!raw) return;
+      try { setFilters({ ...NO_FILTERS, ...(JSON.parse(raw) as Partial<LobbyFilters>), query: '' }); } catch { /* an old or damaged value */ }
+    });
+  }, []);
+  const change = (patch: Partial<LobbyFilters>) => {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    void setItem(SAVED_FILTERS, JSON.stringify({ ...next, query: '' }));
+  };
+
+  const friendsAt = useMemo(() => friendsByTable(friends.data ?? []), [friends.data]);
+  const shown = useMemo(() => filterTables(tables.data ?? [], filters, friendsAt), [tables.data, filters, friendsAt]);
   if (!me) return null;
+
+  const total = tables.data?.length ?? 0;
+  const filterCount = activeFilterCount(filters);
+  const narrowed = filterCount > 0 || filters.game !== null || filters.query.trim() !== '';
+  const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
 
   return (
     <Screen backdrop={<Sky />}>
@@ -29,39 +61,96 @@ export default function Home() {
         </Pressable>
       </Row>
 
-      <View style={{ marginTop: space.lg }}>
-        {me.restrictions.suspended ? (
-          <Banner tone="negative" text={`Your account is suspended. ${me.restrictions.suspensionReason ?? ''} You can still view your wallet and contact support.`} />
-        ) : null}
-        {!me.eligibility.canPlay && !me.restrictions.suspended ? (
-          <Banner tone="warning" text={me.eligibility.reason ?? 'Confirm your location to sit at a table.'}
-            action={{ label: 'Check', onPress: () => router.push('/location') }} />
-        ) : null}
-      </View>
+      {me.restrictions.suspended || !me.eligibility.canPlay ? (
+        <View style={{ marginTop: space.lg }}>
+          {me.restrictions.suspended ? (
+            <Banner tone="negative" text={`Your account is suspended. ${me.restrictions.suspensionReason ?? ''} You can still view your wallet and contact support.`} />
+          ) : (
+            <Banner tone="warning" text={me.eligibility.reason ?? 'Confirm your location to sit at a table.'}
+              action={{ label: 'Check', onPress: () => router.push('/location') }} />
+          )}
+        </View>
+      ) : null}
+
+      <FriendsStrip friends={friends.data ?? []} />
 
       {mine.data && mine.data.length > 0 ? (
         <Section title="Your tables">
-          {mine.data.map((t) => <TableCard key={t.id} table={t} />)}
+          {mine.data.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} />)}
         </Section>
       ) : null}
 
-      <Section title="Open tables" right={<Button small kind="secondary" testID="new-table" label="Start a table" onPress={() => router.push('/new-table')} />}>
+      <Section title="Open tables" right={<Txt variant="small" tone="dim">{narrowed ? `${shown.length} of ${total}` : `${total}`}</Txt>}>
+        <Row style={{ alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>
+            <Input testID="table-search" value={filters.query} onChangeText={(query) => setFilters({ ...filters, query })}
+              placeholder="Search tables or groups" autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
+          </View>
+          <Pressable testID="filters-toggle" accessibilityRole="button" accessibilityState={{ expanded: showFilters }}
+            accessibilityLabel={filterCount > 0 ? `Filters, ${filterCount} on` : 'Filters'} onPress={() => setShowFilters(!showFilters)}
+            style={{
+              minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs,
+              borderColor: filterCount > 0 || showFilters ? colors.accent : colors.border, backgroundColor: colors.surface,
+            }}>
+            <Icon name="filter" size={18} color={filterCount > 0 || showFilters ? colors.accent : colors.text} />
+            <Txt variant="small" tone={filterCount > 0 || showFilters ? 'accent' : 'default'} style={{ fontWeight: '700' }}>
+              {filterCount > 0 ? `Filters · ${filterCount}` : 'Filters'}
+            </Txt>
+          </Pressable>
+        </Row>
+
         <ChipRow>
-          <Chip label="All" selected={game === null} onPress={() => setGame(null)} />
-          <Chip label={GAME_LABEL.NLH} selected={game === 'NLH'} onPress={() => setGame('NLH')} />
-          <Chip label={GAME_LABEL.PLO4} selected={game === 'PLO4'} onPress={() => setGame('PLO4')} />
+          <Chip testID="game-all" label="All" selected={filters.game === null} onPress={() => change({ game: null })} />
+          <Chip testID="game-NLH" label="Hold'em" selected={filters.game === 'NLH'} onPress={() => change({ game: 'NLH' })} />
+          <Chip testID="game-PLO4" label="Omaha" selected={filters.game === 'PLO4'} onPress={() => change({ game: 'PLO4' })} />
         </ChipRow>
+
+        {showFilters ? (
+          <Card testID="filters-panel" style={{ marginTop: space.md }}>
+            <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>Blinds</Txt>
+            <ChipRow>
+              <Chip testID="stake-any" label="Any" selected={filters.stakes.length === 0} onPress={() => change({ stakes: [] })} />
+              {(config?.stakes ?? []).map((stake) => (
+                <Chip key={stakeKey(stake)} testID={`stake-${stakeKey(stake)}`} label={stakeLabel(stake)}
+                  selected={filters.stakes.includes(stakeKey(stake))} onPress={() => toggleStake(stakeKey(stake))} />
+              ))}
+            </ChipRow>
+            <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Table size</Txt>
+            <ChipRow>
+              <Chip testID="seats-any" label="Any" selected={filters.seats === null} onPress={() => change({ seats: null })} />
+              {(config?.seatOptions ?? []).map((seats) => (
+                <Chip key={seats} testID={`seats-${seats}`} label={seatsLabel(seats)} selected={filters.seats === seats} onPress={() => change({ seats })} />
+              ))}
+            </ChipRow>
+            <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Show only</Txt>
+            <ChipRow>
+              <Chip testID="open-only" label="Open seats" selected={filters.openOnly} onPress={() => change({ openOnly: !filters.openOnly })} />
+              <Chip testID="friends-only" label="Friends playing" selected={filters.friendsOnly} onPress={() => change({ friendsOnly: !filters.friendsOnly })} />
+            </ChipRow>
+            {filterCount > 0 ? (
+              <Button small kind="ghost" testID="filters-clear" label="Clear filters" style={{ marginTop: space.sm, alignSelf: 'flex-start' }}
+                onPress={() => change({ stakes: [], seats: null, openOnly: false, friendsOnly: false })} />
+            ) : null}
+          </Card>
+        ) : null}
+
         <View style={{ marginTop: space.md }}>
           {tables.error ? <Banner tone="negative" text={tables.error} action={{ label: 'Retry', onPress: () => void tables.reload() }} /> : null}
-          {tables.data?.length === 0 ? <Empty text="No open tables right now. Start one and invite your group." /> : null}
-          {tables.data?.map((t) => <TableCard key={t.id} table={t} />)}
+          {tables.data && total === 0 ? <Empty text="No open tables right now. Start one with the + button below and invite your group." /> : null}
+          {tables.data && total > 0 && shown.length === 0 ? (
+            <View style={{ alignItems: 'center' }}>
+              <Empty text="No tables match. Try other blinds or another game." />
+              <Button small kind="secondary" label="Show all tables" onPress={() => { setFilters(NO_FILTERS); void setItem(SAVED_FILTERS, null); }} />
+            </View>
+          ) : null}
+          {shown.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} />)}
         </View>
       </Section>
 
       <Section title="More">
         <Row gap={space.sm} wrap>
           <Button small kind="secondary" label="Hand history" onPress={() => router.push('/hands')} />
-          <Button small kind="secondary" label="Friends" onPress={() => router.push('/friends')} />
+          <Button small kind="secondary" label="Find groups" onPress={() => router.replace('/social?tab=groups')} />
         </Row>
       </Section>
     </Screen>

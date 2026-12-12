@@ -147,12 +147,17 @@ export function Avatar(props: { user: Pick<PublicUser, 'displayName' | 'avatar'>
   const user = props.user;
   const bg = user ? colors.avatars[user.avatar % colors.avatars.length] : colors.surfaceRaised;
   const initial = user ? (user.displayName.trim()[0] ?? '?').toUpperCase() : '';
-  return (
-    <View style={{
-      width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center',
-      borderWidth: props.ring ? 2 : 0, borderColor: props.ring,
-    }}>
+  // A ring sits outside a thin gap, so it shows even when the avatar is the same colour as the ring.
+  const inner = props.ring ? size - 8 : size;
+  const face = (
+    <View style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: colors.onAccent, fontWeight: '800', fontSize: size * 0.42 }}>{initial}</Text>
+    </View>
+  );
+  if (!props.ring) return face;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: props.ring, alignItems: 'center', justifyContent: 'center' }}>
+      {face}
     </View>
   );
 }

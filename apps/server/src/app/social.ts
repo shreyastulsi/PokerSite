@@ -1,4 +1,4 @@
-import type { ChatMessage, Friend, Id } from '@poker/protocol';
+import type { ChatMessage, Friend, FriendState, FriendTable, Id, Person, TableSummary } from '@poker/protocol';
 import { MAX_CHAT_LENGTH } from '@poker/protocol';
 import type { Db } from '../db';
 import { AppError, forbidden, invalid, notFound } from '../errors';
@@ -11,11 +11,14 @@ export function createSocial(deps: {
   db: Db; groups: Groups;
   isOnline: (userId: Id) => boolean;
   playingTable: (userId: Id) => Id | null;
+  /** The lobby summary of an open table, or null. */
+  tableSummary: (tableId: Id) => TableSummary | null;
   /** Which group a table belongs to, for table-chat permission checks. */
   tableGroup: (tableId: Id) => Id | null;
 }) {
   const { db } = deps;
   const chatLimiter = new RateLimiter(6, 5000);
+  const searchLimiter = new RateLimiter(30, 10_000);
 
   const pair = (a: Id, b: Id): [Id, Id] => (a < b ? [a, b] : [b, a]);
 
@@ -73,19 +76,96 @@ export function createSocial(deps: {
     return toMessage(full.rows[0]!);
   }
 
+  /**
+   * What the viewer may know about the table a friend is at: everything when they share the group, the same
+   * plus "join first" when the group is public, and nothing when it is a private group the viewer is not in.
+   */
+  async function visibleTables(userId: Id, tableIds: Id[]): Promise<Map<Id, FriendTable>> {
+    const out = new Map<Id, FriendTable>();
+    const summaries = tableIds.map((id) => deps.tableSummary(id)).filter((t): t is TableSummary => t !== null && t.status === 'open');
+    if (summaries.length === 0) return out;
+    const groupIds = [...new Set(summaries.map((t) => t.groupId))];
+    const r = await db.query<{ id: string; privacy: string; member: boolean }>(
+      `SELECT g.id, g.privacy, EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = g.id AND m.user_id = $1) AS member
+       FROM poker_group g WHERE g.id = ANY($2) AND g.closed_at IS NULL`, [userId, groupIds]);
+    const groups = new Map(r.rows.map((g) => [g.id, g]));
+    for (const t of summaries) {
+      const group = groups.get(t.groupId);
+      if (!group || (!group.member && group.privacy !== 'public')) continue;
+      out.set(t.id, {
+        tableId: t.id, name: t.config.name, game: t.config.game, smallBlind: t.config.smallBlind, bigBlind: t.config.bigBlind,
+        seats: t.config.seats, seated: t.seated, groupId: t.groupId, groupName: t.groupName, member: group.member,
+      });
+    }
+    return out;
+  }
+
   async function friends(userId: Id): Promise<Friend[]> {
     const r = await db.query<Record<string, unknown>>(
       `SELECT f.status, f.requested_by, ${userCols('u', 'u_')}
        FROM friendship f JOIN app_user u ON u.id = CASE WHEN f.user_a = $1 THEN f.user_b ELSE f.user_a END
        WHERE f.user_a = $1 OR f.user_b = $1 ORDER BY u.display_name`, [userId]);
-    return r.rows.map((row) => {
+    const rows = r.rows.map((row) => {
       const user = publicUserFrom(row, 'u_');
       const accepted = row.status === 'accepted';
-      return {
-        user, state: accepted ? 'friends' : row.requested_by === userId ? 'outgoing' : 'incoming',
-        online: accepted && deps.isOnline(user.id), playingTableId: accepted ? deps.playingTable(user.id) : null,
-      } satisfies Friend;
+      const state: FriendState = accepted ? 'friends' : row.requested_by === userId ? 'outgoing' : 'incoming';
+      return { user, state, online: accepted && deps.isOnline(user.id), tableId: accepted ? deps.playingTable(user.id) : null };
     });
+    const tables = await visibleTables(userId, rows.map((row) => row.tableId).filter((id): id is Id => id !== null));
+    return rows.map((row): Friend => {
+      const playing = row.tableId ? tables.get(row.tableId) ?? null : null;
+      return { user: row.user, state: row.state, online: row.online, playingTableId: playing?.tableId ?? null, playing };
+    });
+  }
+
+  function toPerson(userId: Id, row: Record<string, unknown>): Person {
+    const user = publicUserFrom(row, 'u_');
+    const status = row.f_status as string | null;
+    const relation: Person['relation'] = status === 'accepted' ? 'friends' : status === 'pending' ? (row.f_requested_by === userId ? 'outgoing' : 'incoming') : 'none';
+    return { user, relation, online: relation === 'friends' && deps.isOnline(user.id), sharedGroups: Number(row.shared ?? 0) };
+  }
+  /** Columns and joins shared by the two people queries: the friendship with the viewer ($1) and the groups in common. */
+  const PERSON_SELECT = `
+    SELECT ${userCols('u', 'u_')}, f.status AS f_status, f.requested_by AS f_requested_by,
+           (SELECT count(*)::int FROM group_member a JOIN group_member b ON b.group_id = a.group_id
+            JOIN poker_group g ON g.id = a.group_id AND g.closed_at IS NULL
+            WHERE a.user_id = $1 AND b.user_id = u.id) AS shared
+    FROM app_user u
+    LEFT JOIN friendship f ON f.user_a = LEAST($1::uuid, u.id) AND f.user_b = GREATEST($1::uuid, u.id)`;
+
+  /** Find people by the start of their username or any part of their display name. */
+  async function searchPeople(userId: Id, query: string): Promise<Person[]> {
+    const q = query.trim().replace(/^@/, '').toLowerCase();
+    if (q.length < 2) return [];
+    if (q.length > 40) throw invalid('That search is too long.');
+    if (!searchLimiter.allow(userId)) throw new AppError('rateLimited', 'Slow down a little.');
+    const like = q.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const r = await db.query<Record<string, unknown>>(
+      `${PERSON_SELECT}
+       WHERE u.id <> $1 AND u.status = 'active' AND (u.username_lower LIKE $2 OR lower(u.display_name) LIKE $3)
+       ORDER BY (u.username_lower = $4) DESC, shared DESC, u.username_lower LIMIT 20`, [userId, `${like}%`, `%${like}%`, q]);
+    return r.rows.map((row) => toPerson(userId, row));
+  }
+
+  /** People from the viewer's groups who are not friends yet and have no request either way. */
+  async function suggestedPeople(userId: Id, limit = 12): Promise<Person[]> {
+    const r = await db.query<Record<string, unknown>>(
+      `${PERSON_SELECT}
+       WHERE u.id <> $1 AND u.status = 'active' AND f.status IS NULL
+         AND EXISTS (SELECT 1 FROM group_member a JOIN group_member b ON b.group_id = a.group_id WHERE a.user_id = $1 AND b.user_id = u.id)
+       ORDER BY shared DESC, u.created_at DESC LIMIT 60`, [userId]);
+    // People who are around right now come first; the viewer cannot tell more than that from the order.
+    const people = r.rows.map((row) => ({ person: toPerson(userId, row), here: deps.isOnline(row.u_id as string) }));
+    return people.sort((a, b) => Number(b.here) - Number(a.here)).slice(0, limit).map((p) => p.person);
+  }
+
+  /** Makes two accounts friends without a request. Set-up only: the caller decides who may use it. */
+  async function linkFriends(first: Id, second: Id): Promise<void> {
+    if (first === second) throw invalid('Two different accounts are needed.');
+    const [a, b] = pair(first, second);
+    await db.query(
+      `INSERT INTO friendship (user_a, user_b, requested_by, status) VALUES ($1, $2, $3, 'accepted')
+       ON CONFLICT (user_a, user_b) DO UPDATE SET status = 'accepted'`, [a, b, first]);
   }
 
   async function requestFriend(userId: Id, targetId: Id): Promise<void> {
@@ -112,5 +192,5 @@ export function createSocial(deps: {
     await db.query('DELETE FROM friendship WHERE user_a = $1 AND user_b = $2', [a, b]);
   }
 
-  return { assertChannel, history, post, friends, requestFriend, acceptFriend, removeFriend, areFriends };
+  return { assertChannel, history, post, friends, requestFriend, acceptFriend, removeFriend, areFriends, searchPeople, suggestedPeople, linkFriends };
 }

@@ -24,6 +24,16 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading, reload, setData };
 }
 
+/** Call `reload` every so often while the screen is in front, so lists that change on their own (friends, tables) stay fresh. */
+export function usePoll(reload: () => unknown, intervalMs: number): void {
+  const latest = useRef(reload);
+  latest.current = reload;
+  useFocusEffect(useCallback(() => {
+    const timer = setInterval(() => { void latest.current(); }, intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]));
+}
+
 /** Run an action with a busy flag and an error message. */
 export function useAction() {
   const [busy, setBusy] = useState(false);

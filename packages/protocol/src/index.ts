@@ -433,7 +433,30 @@ export type ExclusionPeriod = '24h' | '7d' | '30d' | '6m' | '1y' | 'permanent';
 // ---------------------------------------------------------------- friends
 
 export type FriendState = 'friends' | 'incoming' | 'outgoing';
-export interface Friend { user: PublicUser; state: FriendState; online: boolean; playingTableId: Id | null }
+/** The table a friend is at, as far as the viewer may see it. */
+export interface FriendTable {
+  tableId: Id; name: string; game: GameType; smallBlind: Cents; bigBlind: Cents; seats: number; seated: number;
+  groupId: Id; groupName: string;
+  /** False when the table is in a public group the viewer has not joined yet. */
+  member: boolean;
+}
+export interface Friend {
+  user: PublicUser; state: FriendState; online: boolean;
+  /**
+   * Where the friend is playing. Both are null when they are not at a table, and also when the table is in a
+   * private group the viewer is not in: a private game is not advertised to outsiders.
+   */
+  playingTableId: Id | null;
+  playing: FriendTable | null;
+}
+/** A person found by search or suggested from the viewer's groups. */
+export interface Person {
+  user: PublicUser;
+  relation: FriendState | 'none';
+  online: boolean;
+  /** How many groups the viewer and this person are both in. */
+  sharedGroups: number;
+}
 
 // ---------------------------------------------------------------- realtime (WebSocket)
 

@@ -900,6 +900,7 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
     tablesInGroup: (groupId) => [...tables.values()].filter((t) => t.status === 'open' && t.groupId === groupId).map(summary),
     listAll: () => [...tables.values()].map(summary),
     groupOf: (tableId) => tables.get(tableId)?.groupId ?? null,
+    summaryOf: (tableId) => { const table = tables.get(tableId); return table ? summary(table) : null; },
     playingTable: (userId) => tablesOf(userId)[0]?.id ?? null,
 
     async subscribe(sub, tableId) {
