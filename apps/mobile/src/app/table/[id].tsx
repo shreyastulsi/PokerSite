@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { PlayerAction, TableSummary, TableView } from '@poker/protocol';
@@ -9,12 +10,15 @@ import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
 import { Controls } from '@/components/table/Controls';
 import { Felt } from '@/components/table/Felt';
+import { Arrive } from '@/components/table/Motion';
 import { Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useLoad, useNow } from '@/lib/hooks';
 import { useRunOut } from '@/lib/runOut';
 import { send, subscribeTable } from '@/lib/socket';
-import { useStore } from '@/lib/store';
+import { getItem, setItem } from '@/lib/storage';
+import { setState, useStore } from '@/lib/store';
+import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space } from '@/theme';
 
 const NO_EMOTES: { seat: number; emote: string; at: number }[] = [];
@@ -32,6 +36,16 @@ export default function TableScreen() {
   const table = useRunOut(liveTable, config?.runOut);
   const mine = useLoad(() => api<TableSummary[]>('GET', '/tables/mine'), [tableId]);
   const myNet = useStore((s) => s.lastHandNet[tableId]?.net ?? null);
+  const motion = useStore((s) => s.motion);
+  // The saved choice wins. With none saved, follow the phone's "reduce motion" setting.
+  useEffect(() => {
+    void (async () => {
+      const saved = await getItem('motion');
+      if (saved === 'normal' || saved === 'fast' || saved === 'off') setState({ motion: saved });
+      else if (await AccessibilityInfo.isReduceMotionEnabled().catch(() => false)) setState({ motion: 'off' });
+    })();
+  }, []);
+  const chooseMotion = (speed: MotionSpeed) => { setState({ motion: speed }); void setItem('motion', speed); };
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,6 +60,16 @@ export default function TableScreen() {
   const skew = useRef(0);
   useEffect(() => { if (liveTable) skew.current = liveTable.serverTime - Date.now(); }, [liveTable?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = useNow(200) + skew.current;
+
+  // A tap on the wrist when it is your turn, and another when you win a pot. Phones only.
+  const myTurn = !!liveTable?.me?.legal;
+  const wonHand = !!table?.hand?.winners && myNet !== null && myNet > 0;
+  useEffect(() => {
+    if (myTurn && Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+  }, [myTurn]);
+  useEffect(() => {
+    if (wonHand && Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  }, [wonHand]);
 
   useEffect(() => subscribeTable(tableId), [tableId]);
   // Keep every table the player is seated at subscribed, for the switcher along the top.
@@ -131,7 +155,7 @@ export default function TableScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
-        <Felt table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} />
+        <Felt table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} motion={motion} />
         {/* Messages lie over the top of the table instead of pushing it down. */}
         <View style={styles.banners} pointerEvents="box-none">
           {!connected ? <Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /> : null}
@@ -146,7 +170,11 @@ export default function TableScreen() {
             <Row between style={styles.myCards}>
               <Row gap={4} >
                 {my.holeCards.length > 0
-                  ? my.holeCards.map((c) => <PlayingCard key={c} card={c} width={my.holeCards.length > 2 ? 40 : 48} />)
+                  ? my.holeCards.map((c, i) => (
+                    <Arrive key={`${hand?.handId}-${c}`} from="below" delay={(180 + i * 90) * MOTION_FACTOR[motion]} duration={Math.max(1, 220 * MOTION_FACTOR[motion])}>
+                      <PlayingCard card={c} width={my.holeCards.length > 2 ? 40 : 48} />
+                    </Arrive>
+                  ))
                   : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting to be dealt in' : 'No cards this hand'}</Txt>}
               </Row>
               <View style={{ alignItems: 'flex-end', flex: 1 }}>
@@ -209,6 +237,14 @@ export default function TableScreen() {
         <Row between style={styles.menuRow}>
           <Txt>Show amounts in big blinds</Txt>
           <Switch accessibilityLabel="Show amounts in big blinds" value={inBigBlinds} onValueChange={setInBigBlinds} trackColor={{ true: colors.accent, false: colors.border }} />
+        </Row>
+        <Row between style={styles.menuRow}>
+          <Txt>Animations</Txt>
+          <Row gap={space.sm}>
+            {([['normal', 'Full'], ['fast', 'Fast'], ['off', 'Off']] as const).map(([speed, label]) => (
+              <Button key={speed} testID={`motion-${speed}`} small kind={motion === speed ? 'primary' : 'secondary'} label={label} onPress={() => chooseMotion(speed)} />
+            ))}
+          </Row>
         </Row>
         {my ? (
           <>

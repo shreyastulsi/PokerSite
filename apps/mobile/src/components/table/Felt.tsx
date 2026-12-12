@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { HandSeatView, SeatView, TableView } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
+import { Arrive, FlightLayer, Glow } from '@/components/table/Motion';
 import { Avatar } from '@/components/ui';
+import { MOTION_FACTOR, changeFlights, dealPlan, type Flight, type Geometry, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, font, radius } from '@/theme';
 
 const PLATE_W = 92;
@@ -11,19 +13,8 @@ const PLATE_W = 92;
 const PLATE_H = 68;
 // Room for two rows of the smaller cards (a board run twice), kept even when one row or none is showing.
 const BOARD_SLOT_H = 2 * Math.round(34 * 1.4) + 6;
-
-/** Lets a newly dealt card settle in rather than pop. */
-function Dealt(props: { children: ReactNode }) {
-  const progress = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(progress, { toValue: 1, duration: 220, useNativeDriver: Platform.OS !== 'web' }).start();
-  }, [progress]);
-  return (
-    <Animated.View style={{ opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }}>
-      {props.children}
-    </Animated.View>
-  );
-}
+// The centre of the table is a stack of fixed-height slots (see styles), so the pot pill sits this far above the middle.
+const POT_ABOVE_CENTRE = (28 + 6 + BOARD_SLOT_H + 6 + 30) / 2 - 14;
 
 /** Seat positions on an oval, as percentages. Offset 0 is the bottom centre (the viewer). */
 function position(offset: number, count: number, rx: number, ry: number): { x: number; y: number } {
@@ -42,6 +33,7 @@ export function Felt(props: {
   money: (cents: number) => string;
   onSeatPress: (seat: number) => void;
   emotes: { seat: number; emote: string; at: number }[];
+  motion: MotionSpeed;
 }) {
   const { table, now, money } = props;
   const hand = table.hand;
@@ -53,8 +45,45 @@ export function Felt(props: {
   const winnersBySeat = new Map<number, number>();
   hand?.winners?.forEach((w) => winnersBySeat.set(w.seat, (winnersBySeat.get(w.seat) ?? 0) + w.amount));
 
+  // ---- motion: cards dealt round the table, bets going in, the pot collected and paid out ----
+  const factor = MOTION_FACTOR[props.motion];
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const geometry = useMemo<Geometry>(() => {
+    const at = (seat: number, rx: number, ry: number) => {
+      const p = position((seat - mySeat + count) % count, count, rx, ry);
+      return { x: (p.x / 100) * size.w, y: (p.y / 100) * size.h };
+    };
+    return {
+      plate: (seat) => at(seat, 41, 39),
+      seatCards: (seat) => { const p = at(seat, 41, 39); return { x: p.x, y: p.y - PLATE_H / 2 - 8 }; },
+      bet: (seat) => at(seat, 24, 24),
+      pot: { x: size.w / 2, y: size.h / 2 - POT_ABOVE_CENTRE },
+      deck: { x: size.w / 2, y: size.h / 2 },
+    };
+  }, [size.w, size.h, mySeat, count]);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const landed = useCallback((id: string) => setFlights((list) => list.filter((flight) => flight.id !== id)), []);
+  // No deal is played for the hand that was already under way when the table was opened.
+  const opened = useRef(false);
+  const deal = useMemo(
+    () => (opened.current && size.w > 0 ? dealPlan(table, geometry, factor) : null),
+    // Planned once per hand, from the first view of it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hand?.handId],
+  );
+  useEffect(() => { opened.current = true; }, []);
+  useEffect(() => { if (deal) setFlights((list) => [...list, ...deal.flights].slice(-48)); }, [deal]);
+  const before = useRef<TableView | null>(null);
+  useEffect(() => {
+    const was = before.current;
+    before.current = table;
+    if (!was || was.id !== table.id || size.w === 0) return;
+    const added = changeFlights(was, table, geometry, factor);
+    if (added.length > 0) setFlights((list) => [...list, ...added].slice(-48));
+  }, [table, geometry, factor, size.w]);
+
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <View style={styles.rail}>
         <View style={styles.felt}>
           {/* Three slots of fixed height (pot, board, notes), so the pot and the board never move. */}
@@ -69,7 +98,9 @@ export function Felt(props: {
             <View style={styles.boardSlot}>
               {boards.map((board, i) => (
                 <View key={i} style={[styles.board, { width: 5 * cardWidth + 4 * 4, height: Math.round(cardWidth * 1.4) }]} accessibilityLabel={boards.length > 1 ? `Board ${i + 1}` : 'Board'}>
-                  {board.map((card) => <Dealt key={`${hand?.handId}-${card}`}><PlayingCard card={card} width={cardWidth} /></Dealt>)}
+                  {board.map((card) => (
+                    <Arrive key={`${hand?.handId}-${card}`} duration={factor === 0 ? 1 : 260 * factor}><PlayingCard card={card} width={cardWidth} /></Arrive>
+                  ))}
                 </View>
               ))}
               {!hand ? <Text style={[font.small, { color: colors.textDim, textAlign: 'center' }]}>Waiting for players…</Text> : null}
@@ -128,11 +159,22 @@ export function Felt(props: {
                 acting && { borderColor: colors.table.plateActive },
                 (hs?.folded || seat.status === 'sittingOut' || seat.status === 'away') && { opacity: 0.55 },
               ]}>
+              {acting && factor > 0 ? <Glow color={colors.table.plateActive} repeat="forever" /> : null}
+              {won && factor > 0 ? <Glow color={colors.positive} repeat={3} /> : null}
               {hs?.inHand && !hs.folded && offset !== 0 ? (
                 <View style={styles.seatCards}>
-                  {(hs.cards ?? Array.from({ length: hs.hiddenCards }, () => null)).map((card, i) => (
-                    <PlayingCard key={card ?? i} card={card} width={hs.cards ? 26 : 18} />
-                  ))}
+                  {/* Face down: appears as the dealt cards land. Face up: turns over. */}
+                  <Arrive
+                    key={`${hand?.handId}-${hs.cards ? 'up' : 'down'}`}
+                    delay={hs.cards ? 0 : deal?.arrive.get(seat.seat) ?? 0}
+                    duration={factor === 0 ? 1 : (hs.cards ? 240 : 90) * factor}
+                    from={hs.cards ? 'flip' : 'above'}>
+                    <View style={styles.seatCardRow}>
+                      {(hs.cards ?? Array.from({ length: hs.hiddenCards }, () => null)).map((card, i) => (
+                        <PlayingCard key={card ?? i} card={card} width={hs.cards ? 26 : 18} />
+                      ))}
+                    </View>
+                  </Arrive>
                 </View>
               ) : null}
               <View style={styles.plateRow}>
@@ -157,6 +199,7 @@ export function Felt(props: {
           </View>
         );
       })}
+      <FlightLayer flights={flights} onDone={landed} />
     </View>
   );
 }
@@ -178,7 +221,8 @@ const styles = StyleSheet.create({
   },
   emptyPlate: { borderStyle: 'dashed', backgroundColor: 'rgba(11,13,16,0.6)' },
   plateRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch' },
-  seatCards: { position: 'absolute', top: -22, flexDirection: 'row', gap: 2 },
+  seatCards: { position: 'absolute', top: -22 },
+  seatCardRow: { flexDirection: 'row', gap: 2 },
   dealer: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.table.dealer, alignItems: 'center', justifyContent: 'center' },
   dealerText: { fontSize: 10, fontWeight: '900', color: colors.bg },
   bet: { position: 'absolute', marginLeft: -30, marginTop: -11, width: 60, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 1, borderColor: colors.table.chip, alignItems: 'center', justifyContent: 'center' },

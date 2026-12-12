@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ChatMessage, Id, Me, PlatformConfig, TableView } from '@poker/protocol';
+import type { MotionSpeed } from './tableMotion';
 
 export interface AppState {
   /** False until the stored session has been checked. */
@@ -13,11 +14,13 @@ export interface AppState {
   emotes: Record<Id, { seat: number; emote: string; at: number }[]>;
   notice: { text: string; level: 'info' | 'warning'; at: number } | null;
   lastHandNet: Record<Id, { handId: Id; net: number | null }>;
+  /** How much moves at the table: dealt cards, chips, the pot. Set from the table menu. */
+  motion: MotionSpeed;
 }
 
 let state: AppState = {
   ready: false, token: null, me: null, config: null, connected: false,
-  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {},
+  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {}, motion: 'normal',
 };
 const listeners = new Set<() => void>();
 
