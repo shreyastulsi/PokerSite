@@ -19,6 +19,7 @@ All settings are environment variables. `.env.example` at the repo root lists th
 | `PGLITE_DATA_DIR` | `apps/server/data/pglite` | Where the embedded database keeps its files |
 | `PHONE_PEPPER` | development value | Secret mixed into stored phone-number hashes |
 | `ADMIN_TOKEN` | `dev-admin-token` | Token for the admin console and `/admin/api/*` |
+| `DEV_SIGN_IN_CODES` | `200` | Sign-in codes one phone number or network address may request in ten minutes, in development only, so the test robots can all sign in from one machine. Production is always 5 and ignores this |
 | `TRUST_PROXY` | `false` | Set `true` only behind a proxy that sets `x-forwarded-for` |
 | `REAL_MONEY_ENABLED` | `false` | Adds the USD wallet. See below |
 | `ALLOW_MOCK_PROCESSOR` | `false` | Lets real-money mode start with the mock processor, outside production only |
@@ -37,13 +38,14 @@ All settings are environment variables. `.env.example` at the repo root lists th
 
 `REAL_MONEY_ENABLED=true` does three things: adds a USD wallet beside play money, refuses declared locations, and requires a passed identity check, an allowed state and no active self-exclusion for every deposit, withdrawal and sit-down.
 
-The server refuses to start in that mode unless `ALLOW_MOCK_PROCESSOR=true` and `NODE_ENV` is not `production`, because the only payment processor in this repo is a mock. To go live, write real adapters for the interfaces in `src/adapters.ts` and `src/wallet/adapters.ts`, then change `src/main.ts` to use them.
+The server refuses to start in that mode unless `ALLOW_MOCK_PROCESSOR=true` and `NODE_ENV` is not `production`, because the only payment processor in this repo is a mock. To go live, write real adapters for the interfaces in `src/adapters.ts` and `src/wallet/adapters.ts`, then change `src/start.ts` to use them.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `src/main.ts` | Start-up: settings, database, migrations, wallet, app, shutdown |
+| `src/main.ts` | The `npm run server` command: reads the settings, opens the database, calls `startServer` |
+| `src/start.ts` | `startServer`: the real-money gate, migrations, wallet, app, shutdown. Also used by the robot check to run a private server |
 | `src/app.ts` | Wires the parts together; also used by the tests |
 | `src/http.ts` | The HTTP routes |
 | `src/gateway.ts` | The WebSocket: sign-in, table and chat messages, pushes |

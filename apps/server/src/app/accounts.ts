@@ -24,7 +24,7 @@ export type Accounts = ReturnType<typeof createAccounts>;
 
 export function createAccounts(deps: AccountsDeps) {
   const { db, config, wallet, now } = deps;
-  const startLimiter = new RateLimiter(5, 10 * 60 * 1000);
+  const startLimiter = new RateLimiter(config.signInCodesPerWindow, 10 * 60 * 1000);
 
   function normalisePhone(raw: string): string {
     let digits = raw.replace(/\D/g, '');

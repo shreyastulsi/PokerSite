@@ -15,7 +15,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "server": "npm run dev -w @poker/server",
     "mobile": "npm run start -w @poker/mobile",
-    "web": "npm run web -w @poker/mobile"
+    "web": "npm run web -w @poker/mobile",
+    "bots": "npm run start -w @poker/bots",
+    "bots:check": "npm run check -w @poker/bots"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

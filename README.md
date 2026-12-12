@@ -34,6 +34,27 @@ In development the sign-in code is shown on screen (no text message is sent), lo
 
 The admin console is at `http://localhost:8787/admin`. The development token is `dev-admin-token`.
 
+## Play against robots
+
+With the server running, fill the lobby with four ready-made tables of robots:
+
+```bash
+npm run bots
+```
+
+| Table | Robots | What it is for |
+|---|---|---|
+| Bots: Hold'em | 4 of 6 seats | Ordinary play. One robot now and then lets its clock run out |
+| Bots: Heads-up | 1 of 2 seats | You against one robot |
+| Bots: Omaha | 3 of 6 seats | Four-card hands and pot-limit bet sizes |
+| Bots: Action | 4 of 6 seats | Aggressive robots with straddles, a bomb pot every fifth hand and run it twice: all-ins, side pots, busting and rebuying |
+
+All four are at $0.05/$0.10 in the Main Room. Open the client, sign in and sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
+
+The robots sign in, hold a wallet and send table messages exactly as a phone does; there is no back door for them. They do not look at their cards and pick among the moves the server offers at random, each with a temperament (mostly calls, mixed, or shoves often). They take one to three seconds over a move, slow down while no person is seated, buy back in when they bust and occasionally chat. Ctrl+C sends them home and returns their chips. They refuse to start against a server with real money switched on, and they are not started by `npm run server`.
+
+`BOTS_URL` points them at another server (default `http://localhost:8787`). Their accounts are `bot_ada`, `bot_bo` and so on, signed in with phone numbers from the 555-01xx range that is set aside for fiction.
+
 ## Check it
 
 ```bash
@@ -44,6 +65,25 @@ npm test
 npm run typecheck
 ```
 
+A hands-off run of the robots, a few hundred hands in about twenty seconds:
+
+```bash
+npm run bots:check
+```
+
+It starts its own private server on a throwaway database, so it neither needs nor touches the one you are developing against, and it fails if any of these is false:
+
+- the robots end with exactly the chips they were given (nothing created, nothing lost, no rake);
+- the ledger's own reconciliation finds every account in balance;
+- no robot was sent another player's cards while betting was still open, or any cards of a hand it was not in;
+- every move the server offered was accepted when sent;
+- every pot paid out exactly what went in, and no card appeared twice in a hand;
+- no table stopped moving, and the server logged no errors.
+
+`BOTS_HANDS=1000` plays more hands, `BOTS_SEED=42` repeats the robots' choices (the cards still differ), and `BOTS_URL=...` checks a running server instead. A 60-hand version runs as part of `npm test`.
+
+What it does not show: the robots play at random, so it says nothing about strategy or collusion, and it sees only what a player's phone sees. The exact rules of each hand are checked separately by the engine's own tests.
+
 ## What is where
 
 | Folder | What it holds |
@@ -51,6 +91,7 @@ npm run typecheck
 | `packages/engine` | The rules of a hand as pure functions: No-Limit Hold'em and Pot-Limit Omaha, blinds, antes, straddle, bomb pots, side pots, run it twice, showdown, and the per-player view that hides other players' cards. No network, no database, no clock. See its README for the rule choices. |
 | `packages/protocol` | The message and data shapes shared by server and client. |
 | `apps/server` | Accounts, groups, friends, chat, tables, the wallet ledger, hand history and the admin console. See `apps/server/README.md`. |
+| `apps/bots` | The test robots: `npm run bots` to play against them, `npm run bots:check` to let them play alone and check the results. |
 | `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, every colour in `src/theme.ts`. |
 
 ## What the app does today

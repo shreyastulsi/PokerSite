@@ -39,6 +39,11 @@ export interface ServerConfig {
    * that sees a flop, up to a cap. Shown to players as an estimate, with these numbers.
    */
   rakeComparison: { percentBps: number; capCents: number };
+  /**
+   * Sign-in codes one phone number, and one network address, may request in ten minutes.
+   * Always 5 in production. Higher in development so that test robots can all sign in from one machine.
+   */
+  signInCodesPerWindow: number;
   /** Size of one play-money top-up. A player can take up to five in any 24 hours. */
   playMoneyGrant: number;
   /** States switched off in the play-money seed, to exercise blocking. Not a legal determination. */
@@ -75,6 +80,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     betweenHandsMs: Number(env.BETWEEN_HANDS_MS ?? 4000),
     runItTwiceMs: Number(env.RUN_IT_TWICE_MS ?? 10_000),
     rakeComparison: { percentBps: 500, capCents: 3_00 },
+    signInCodesPerWindow: devMode ? Number(env.DEV_SIGN_IN_CODES ?? 200) : 5,
     playMoneyGrant: Number(env.PLAY_MONEY_GRANT_CENTS ?? 1000_00),
     seedDisabledStates: (env.SEED_DISABLED_STATES ?? 'WA').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
   };
