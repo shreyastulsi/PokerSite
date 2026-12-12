@@ -92,7 +92,7 @@ What it does not show: the robots play at random, so it says nothing about strat
 | `packages/protocol` | The message and data shapes shared by server and client. |
 | `apps/server` | Accounts, groups, friends, chat, tables, the wallet ledger, hand history and the admin console. See `apps/server/README.md`. |
 | `apps/bots` | The test robots: `npm run bots` to play against them, `npm run bots:check` to let them play alone and check the results. |
-| `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, every colour in `src/theme.ts`. Table motion (cards dealt, bets and the pot moving) is planned in `src/lib/tableMotion.ts` and drawn in `src/components/table/Motion.tsx`; the table menu switches it between Full, Fast and Off. |
+| `apps/mobile` | The Expo (React Native) client. Screens are in `src/app`, the table in `src/components/table`, every colour in `src/theme.ts` (its test, `test/theme.test.ts`, fails if a colour change makes text, the table or the cards hard to read). Table motion (cards dealt, bets and the pot moving) is planned in `src/lib/tableMotion.ts` and drawn in `src/components/table/Motion.tsx`; the table menu switches it between Full, Fast and Off. |
 
 ## What the app does today
 

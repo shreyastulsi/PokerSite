@@ -85,9 +85,9 @@ export function Button(props: {
         props.style,
       ]}>
       {props.busy
-        ? <ActivityIndicator color={kind === 'primary' ? colors.onAccent : colors.text} />
+        ? <ActivityIndicator color={kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.onNegative : colors.text} />
         : (
-          <Text style={[styles.buttonLabel, props.small && { fontSize: 13 }, { color: kind === 'primary' ? colors.onAccent : kind === 'ghost' ? colors.accent : colors.text }]}>
+          <Text style={[styles.buttonLabel, props.small && { fontSize: 13 }, { color: kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.onNegative : kind === 'ghost' ? colors.accent : colors.text }]}>
             {props.label}
           </Text>
         )}

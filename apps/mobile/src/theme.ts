@@ -3,58 +3,64 @@
  * write a hex value. To restyle the app, edit this file only.
  */
 /**
- * The palette follows the research in planning-docs/technical/pure/06 (part 2):
- * a near-black base, one blue accent, a muted green felt and a four-colour deck.
- * Those values were sampled from public screenshots and are approximate. The
- * doc's advice is to move to a palette of our own before public launch.
+ * Our own palette. It keeps the familiar poker-app family (dark base, one blue
+ * accent, green felt, four-colour deck) but every value is ours, and each pair
+ * that carries text or meaning is picked by measured contrast. The pairs and
+ * their floors are pinned in test/theme.test.ts, so a restyle that makes
+ * something hard to read fails the tests.
+ *
+ * Two habits to keep: text on the accent and on avatars is dark ink, never
+ * white (white on a bright blue is hard to read), and the four suits must stay
+ * easy to tell apart from each other, not just from the card face.
  */
 export const colors = {
-  bg: '#060606',
-  surface: '#161617',
-  surfaceRaised: '#212122',
-  surfaceSunken: '#000000',
-  border: '#2E2E30',
-  text: '#F8F8F8',
-  textDim: '#A1A1A6',
-  textFaint: '#6B6B70',
-  accent: '#0091FF',
-  accentPressed: '#0062CB',
-  onAccent: '#FFFFFF',
-  positive: '#40F8B0',
-  negative: '#FF0034',
-  negativePressed: '#C8002A',
-  info: '#60A8F8',
-  warning: '#F8B808',
-  owner: '#60F8A0',
-  admin: '#C060F8',
-  mention: '#9838E0',
-  walletPill: '#3B537C',
-  overlay: 'rgba(0,0,0,0.7)',
+  bg: '#0A0C10',
+  surface: '#14171C',
+  surfaceRaised: '#1C2027',
+  surfaceSunken: '#06070A',
+  border: '#2B313B',
+  text: '#F3F5F8',
+  textDim: '#A3ACBA',
+  textFaint: '#7A8494',
+  accent: '#4C9FFF',
+  accentPressed: '#2F84E8',
+  onAccent: '#06182E',
+  positive: '#3DDC97',
+  negative: '#FF6B6F',
+  negativePressed: '#E5484D',
+  onNegative: '#2A0608',
+  info: '#8AB4F8',
+  warning: '#F5A524',
+  owner: '#F4C95D',
+  admin: '#4FD1C5',
+  mention: '#9CC2FF',
+  walletPill: '#1B4A38',
+  overlay: 'rgba(4,6,10,0.72)',
   table: {
-    felt: '#253A29',
-    feltEdge: '#1C2D1F',
-    rail: '#2B2119',
-    plate: '#0A0A18',
-    plateBorder: '#684090',
-    plateEmpty: 'rgba(10,10,24,0.6)',
-    plateActive: '#0091FF',
-    stack: '#F8B808',
-    pot: '#F8D000',
-    potPill: '#162218',
+    felt: '#1E4636',
+    feltEdge: '#163529',
+    rail: '#525C6C',
+    plate: '#0C0E13',
+    plateBorder: '#8E99AA',
+    plateEmpty: 'rgba(12,14,19,0.55)',
+    plateActive: '#4C9FFF',
+    stack: '#F4C95D',
+    pot: '#FFD166',
+    potPill: '#10261D',
     betPill: 'rgba(0,0,0,0.5)',
-    chip: '#F8B808',
-    dealer: '#F8F8F8',
+    chip: '#F2B93B',
+    dealer: '#F3F5F8',
   },
   card: {
-    face: '#F8F8F8',
-    back: '#102F60',
-    backEdge: '#3B537C',
-    spades: '#111111',
-    hearts: '#9D2123',
-    diamonds: '#174C81',
-    clubs: '#1D661D',
+    face: '#F7F8FA',
+    back: '#D2553F',
+    backEdge: '#F2D7A0',
+    spades: '#14171C',
+    hearts: '#D92D3F',
+    diamonds: '#2476F0',
+    clubs: '#1B8F4D',
   },
-  avatars: ['#0091FF', '#60F8A0', '#C060F8', '#F8B808', '#F06068', '#00A8F8', '#9868F8', '#40F8B0'],
+  avatars: ['#4C9FFF', '#3DDC97', '#F5A524', '#FF8FAB', '#4FD1C5', '#B9A3FF', '#FF8A5C', '#A8D65C'],
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
