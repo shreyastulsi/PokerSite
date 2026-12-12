@@ -51,9 +51,9 @@ npm run bots
 
 All four are at $0.05/$0.10 in the Main Room. Open the client, sign in and sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
 
-The robots sign in, hold a wallet and send table messages exactly as a phone does; there is no back door for them. They do not look at their cards and pick among the moves the server offers at random, each with a temperament (mostly calls, mixed, or shoves often). They take one to three seconds over a move, slow down while no person is seated, buy back in when they bust and occasionally chat. Ctrl+C sends them home and returns their chips. They refuse to start against a server with real money switched on, and they are not started by `npm run server`.
+The robots sign in, hold a wallet and send table messages exactly as a phone does; there is no back door for them. They do not look at their cards and pick among the moves the server offers at random, each with a temperament (mostly calls, mixed, or shoves often). They take a quarter to three quarters of a second over a move, three times that while no person is seated, buy back in when they bust and occasionally chat. Ctrl+C sends them home and returns their chips. They refuse to start against a server with real money switched on, and they are not started by `npm run server`.
 
-`BOTS_URL` points them at another server (default `http://localhost:8787`). Their accounts are `bot_ada`, `bot_bo` and so on, signed in with phone numbers from the 555-01xx range that is set aside for fiction.
+`BOTS_URL` points them at another server (default `http://localhost:8787`). `BOTS_THINK_MS=1000-3000` slows them to a human pace, and `BOTS_THINK_MS=50-150` makes them close to instant. The pause between hands is the server's, not the robots': start the server with `BETWEEN_HANDS_MS=1500` to shorten it from four seconds. Their accounts are `bot_ada`, `bot_bo` and so on, signed in with phone numbers from the 555-01xx range that is set aside for fiction.
 
 ## Check it
 

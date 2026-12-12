@@ -9,11 +9,25 @@ import { Crew } from './crew';
  * them from the app.
  *
  *   BOTS_URL=http://localhost:8787   the server to join (this is the default)
+ *   BOTS_THINK_MS=250-700            how long a robot takes over a move, in milliseconds (this is the default)
  */
 const url = (process.env.BOTS_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+let thinkMs: [number, number];
+try { thinkMs = thinkRange(process.env.BOTS_THINK_MS); }
+catch (error) { console.error((error as Error).message); process.exit(1); }
 let crew: Crew | null = null;
 let quitting = false;
+
+/** Reads "250-700" (or a single number such as "500"). */
+function thinkRange(raw: string | undefined): [number, number] {
+  if (raw === undefined || raw === '') return [250, 700];
+  const match = /^(\d+)(?:-(\d+))?$/.exec(raw.trim());
+  const lo = match ? Number(match[1]) : NaN;
+  const hi = match ? Number(match[2] ?? match[1]) : NaN;
+  if (!match || hi < lo || hi > 60_000) throw new Error('BOTS_THINK_MS must look like 250-700: the shortest and longest time a robot takes over a move, in milliseconds.');
+  return [lo, hi];
+}
 
 async function serverUp(): Promise<boolean> {
   try { return (await callApi<{ ok: boolean }>(url, 'GET', '/health')).ok === true; } catch { return false; }
@@ -21,7 +35,8 @@ async function serverUp(): Promise<boolean> {
 
 async function session(): Promise<void> {
   const current = new Crew({
-    url, mode: 'play', thinkMs: [1000, 3000], idleThinkMs: [4000, 8000], tickMs: 1500, actionSeconds: 20,
+    // With nobody watching, the robots take three times as long, so an idle server is not kept busy.
+    url, mode: 'play', thinkMs, idleThinkMs: [thinkMs[0] * 3, thinkMs[1] * 3], tickMs: 1000, actionSeconds: 20,
     sleepyOneIn: 40, wanderOneIn: 1_000_000, chatOneIn: 6, log: (line) => console.log(line),
   });
   crew = current;
@@ -30,7 +45,8 @@ async function session(): Promise<void> {
   await current.start();
   console.log('');
   console.log('The robots are playing. Open the app and sit down at any "Bots:" table.');
-  console.log('They slow down while no person is seated. Press Ctrl+C to send them home.');
+  console.log(`They take ${thinkMs[0] / 1000} to ${thinkMs[1] / 1000} seconds over a move, and three times that while no person is seated.`);
+  console.log('Press Ctrl+C to send them home.');
 
   let reported = 0;
   await new Promise<void>((resolve) => {
