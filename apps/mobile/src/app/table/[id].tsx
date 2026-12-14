@@ -10,7 +10,7 @@ import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
-import { Controls } from '@/components/table/Controls';
+import { ACTION_ROW_HEIGHT, ActionRow, SizingPanel, useBetSizing } from '@/components/table/Controls';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { Arrive, Pop } from '@/components/table/Motion';
 import { Bust, Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
@@ -78,6 +78,8 @@ export default function TableScreen() {
   const shownHand = table?.hand ? { handId: table.hand.handId, over: !!table.hand.winners } : null;
   const shareable = shareableHand(lastHand, shownHand);
   const offered = offeredHand(askShare, lastHand, shownHand);
+  // The bet being sized. The panel for it floats over the table; the buttons stay in the dock.
+  const sizing = useBetSizing(table?.hand ?? null, table?.me?.legal ?? null);
   const chooseAskShare = (ask: boolean) => { setState({ askShare: ask }); void setItem('share.ask', ask ? 'on' : 'off'); };
   const stopAsking = () => { chooseAskShare(false); notify('Okay, no more asking. Share any hand from the table menu.'); };
 
@@ -254,6 +256,16 @@ export default function TableScreen() {
             </View>
           </>
         ) : null}
+        {sizing.open && my?.legal?.canRaise && hand ? (
+          <>
+            <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close bet sizes" onPress={() => sizing.setOpen(false)} />
+            <View style={styles.sizingWrap}>
+              <Pop still={MOTION_FACTOR[motion] === 0}>
+                <SizingPanel hand={hand} legal={my.legal} bigBlind={bb} sizing={sizing} />
+              </Pop>
+            </View>
+          </>
+        ) : null}
         {/* Messages lie over the top of the table instead of pushing it down. */}
         <View style={styles.banners} pointerEvents="box-none">
           {!connected ? <Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /> : null}
@@ -285,7 +297,7 @@ export default function TableScreen() {
                     <View key={`${hand?.handId}-${c}`} style={{ marginLeft: i === 0 ? 0 : -8, transform: [{ rotate: `${(i - (my.holeCards.length - 1) / 2) * 6}deg` }] }}>
                       <Arrive from="below" delay={(180 + i * 90) * MOTION_FACTOR[motion]} duration={Math.max(1, 240 * MOTION_FACTOR[motion])}>
                         <PlayingCard
-                          card={c} width={my.holeCards.length > 2 ? 44 : 54} dimmed={!!myHandSeat?.folded}
+                          card={c} width={my.holeCards.length > 2 ? 38 : 46} dimmed={!!myHandSeat?.folded}
                           shine={MOTION_FACTOR[motion] === 0 || myHandSeat?.folded ? undefined : 'loop'} shineDelay={700 + i * 220} />
                       </Arrive>
                     </View>
@@ -304,36 +316,31 @@ export default function TableScreen() {
             </Row>
             <View style={styles.actions}>
             {mustAnswerRit && hand ? (
-              <View>
-                <Txt center style={{ marginBottom: space.sm }}>Everyone is all-in. Run the rest of the board once or twice?</Txt>
-                <Row>
-                  <Button testID="rit-once" kind="secondary" label="Once" style={{ flex: 1 }} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: false }))} />
-                  <Button testID="rit-twice" label="Twice" style={{ flex: 1 }} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: true }))} />
-                </Row>
-              </View>
+              <Row>
+                <Txt variant="small" style={{ flex: 1.2 }} numberOfLines={2}>All in. Run the board once or twice?</Txt>
+                <Button testID="rit-once" kind="secondary" label="Once" style={{ flex: 1 }} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: false }))} />
+                <Button testID="rit-twice" label="Twice" style={{ flex: 1 }} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: true }))} />
+              </Row>
             ) : my.legal && hand ? (
-              <Controls hand={hand} legal={my.legal} bigBlind={bb} money={money} onAction={act} busy={busy} />
+              <ActionRow legal={my.legal} money={money} onAction={act} busy={busy} sizing={sizing} />
             ) : mySeatView?.status === 'sittingOut' ? (
               <Button testID="sit-in" label="I'm back: deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} />
+            ) : offered ? (
+              // Right after a hand I played, until the next deal: one tap to send it to friends or my story.
+              <Row>
+                <Button testID="share-last-hand" style={{ flex: 1 }}
+                  label={`Share hand${offered.net ? `  ${formatCents(offered.net, { sign: true })}` : ''}`} onPress={() => setSharing(offered.handId)} />
+                <Button testID="share-dont-ask" kind="ghost" label="Don't ask" onPress={stopAsking} />
+              </Row>
             ) : (
-              <>
-              <Txt tone="dim" center style={{ paddingVertical: space.md }}>
-                {mySeatView?.waiting ? 'New players are dealt in when the big blind reaches their seat.'
+              <Txt testID="dock-status" tone="dim" center numberOfLines={2}>
+                {mySeatView?.waiting ? 'You are dealt in when the big blind reaches you.'
                   : hand?.actingSeat != null ? 'Waiting for the other players…'
                     : hand?.winners ? 'Next hand starting…'
-                      : rit ? 'The all-in players are choosing: run the board once or twice.'
+                      : rit ? 'The all-in players are choosing: once or twice.'
                         : hand ? 'All in. Dealing the rest of the board…'
                           : 'Waiting for another player to sit down.'}
               </Txt>
-              {/* Right after a hand I played, until the next deal: one tap to send it to friends or my story. */}
-              {offered ? (
-                <Row>
-                  <Button testID="share-last-hand" style={{ flex: 1 }}
-                    label={`Share hand${offered.net ? `  ${formatCents(offered.net, { sign: true })}` : ''}`} onPress={() => setSharing(offered.handId)} />
-                  <Button testID="share-dont-ask" kind="ghost" label="Don't ask" onPress={stopAsking} />
-                </Row>
-              ) : null}
-              </>
             )}
             </View>
           </>
@@ -482,8 +489,9 @@ const styles = StyleSheet.create({
   // While you are seated the bottom panel keeps one height whether it holds the betting controls, a
   // question or a line of text. Otherwise the table above it would resize every time the turn passes.
   // While you only watch it is a single slim row.
-  myCards: { marginBottom: space.sm, minHeight: 78 },
-  actions: { minHeight: 146, justifyContent: 'center' },
+  myCards: { marginBottom: 6, height: 66 },
+  actions: { height: ACTION_ROW_HEIGHT, justifyContent: 'center' },
+  sizingWrap: { position: 'absolute', left: space.md, right: space.md, bottom: space.sm },
   watching: { minHeight: 44, gap: space.md },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },
