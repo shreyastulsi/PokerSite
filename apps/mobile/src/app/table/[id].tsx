@@ -10,7 +10,7 @@ import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
-import { ACTION_ROW_HEIGHT, ActionRow, SizeChips, SizeSlider, useBetSizing, type BetSizing } from '@/components/table/Controls';
+import { ACTION_ROW_HEIGHT, ActionRow, SizeChips, SizeSlider, YourBet, useBetSizing, type BetSizing } from '@/components/table/Controls';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { TableTabs, TableTiles, type TabTable } from '@/components/table/MultiTable';
 import { Arrive, Pop } from '@/components/table/Motion';
@@ -121,8 +121,7 @@ export default function TableScreen() {
     if (move) setKept((all) => ({ ...all, [tableId]: move }));
   };
   const letGo = () => setKept((all) => { if (!all[tableId]) return all; const next = { ...all }; delete next[tableId]; return next; });
-  // Moving the slider lets a kept raise go: it was for the old size.
-  const size: BetSizing = { amount: sizing.amount, setAmount: (amount) => { sizing.setAmount(amount); if (kept[tableId]?.kind === 'raise') letGo(); } };
+  const size: BetSizing = sizing;
   const betKey = table?.hand ? `${tableId}:${table.hand.handId}:${table.hand.street}:${table.hand.currentBet}` : tableId;
   const lastBetKey = useRef(betKey);
   const betChangedAt = useRef(0);
@@ -221,6 +220,8 @@ export default function TableScreen() {
     if (!hand) return;
     run(() => send({ type: 'table.action', tableId, handId: hand.handId, action }));
   };
+  // A bet is sized on my turn only. Before it the sizing controls are there, grey.
+  const sizeOff = !offer || !my?.legal;
   const emptySeat = table.seats.find((seat) => !seat.user);
   // Seated with nothing to do for a while: sitting out, waiting for the big blind, or alone at the table.
   // (Not simply "no hand": the table has none for a moment between hands, and the panel must not jump then.)
@@ -398,21 +399,19 @@ export default function TableScreen() {
                   : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting to be dealt in' : 'No cards this hand'}</Txt>}
               </Row>
               <View style={styles.beside}>
-                <View style={{ alignItems: 'flex-end' }}>
+                <Row gap={6} style={{ justifyContent: 'flex-end', height: 22 }}>
+                  {hand?.winners && myNet !== null ? (
+                    <Txt variant="small" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'} style={{ fontWeight: '800' }}>{formatCents(myNet, { sign: true })}</Txt>
+                  ) : null}
                   {my.handStrength ? (
                     <View style={styles.strength}><Txt testID="hand-strength" variant="small" tone="accent" style={{ fontWeight: '800' }} numberOfLines={1}>{my.handStrength}</Txt></View>
                   ) : null}
-                  <Txt variant="small" tone="dim" numberOfLines={1}>
-                    Stack {money(mySeatView?.stack ?? 0)}
-                    {hand?.winners && myNet !== null ? (
-                      <Txt variant="small" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'}>{`  ${formatCents(myNet, { sign: true })}`}</Txt>
-                    ) : null}
-                  </Txt>
-                </View>
-                <SizeChips offer={offer ?? NO_OFFER} currentBet={hand?.currentBet ?? 0} sizing={size} off={!offer} />
+                </Row>
+                <YourBet offer={offer ?? NO_OFFER} bigBlind={bb} sizing={size} off={sizeOff} />
+                <SizeChips offer={offer ?? NO_OFFER} currentBet={hand?.currentBet ?? 0} sizing={size} allIn={table.config.game !== 'PLO4'} off={sizeOff} />
               </View>
             </Row>
-            <SizeSlider offer={offer ?? NO_OFFER} bigBlind={bb} sizing={size} off={!offer} />
+            <SizeSlider offer={offer ?? NO_OFFER} bigBlind={bb} sizing={size} off={sizeOff} />
             <View style={styles.actions}>
             {mustAnswerRit && hand ? (
               <Row>
@@ -598,7 +597,7 @@ const styles = StyleSheet.create({
   reactGlyph: { fontSize: 22, lineHeight: 28, textAlign: 'center' },
   quickLine: { paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
   throwButton: { flex: 1, minHeight: 64, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  strength: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 10, paddingVertical: 2, marginBottom: 2 },
+  strength: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 10, paddingVertical: 1, flexShrink: 1 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: space.md, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   bottom: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   // While you are seated the bottom panel keeps one height whether it holds the betting controls, a
@@ -606,7 +605,7 @@ const styles = StyleSheet.create({
   // While you only watch it is a single slim row.
   myCards: { marginBottom: 4, height: 92 },
   // Beside my cards: what I hold and my stack, over the pot shortcuts.
-  beside: { flex: 1, marginLeft: space.md, alignSelf: 'stretch', justifyContent: 'space-between', paddingVertical: 2 },
+  beside: { flex: 1, marginLeft: space.md, alignSelf: 'stretch', justifyContent: 'space-between' },
   actions: { height: ACTION_ROW_HEIGHT, justifyContent: 'center', marginTop: 4 },
   watching: { minHeight: 44, gap: space.md },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },

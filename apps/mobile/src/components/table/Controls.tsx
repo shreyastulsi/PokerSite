@@ -51,65 +51,88 @@ export function useBetSizing(hand: HandView | null, offer: LegalActions | null):
 
 const usable = (offer: LegalActions, off: boolean | undefined): boolean => !off && offer.canRaise && offer.maxRaiseTo > 0;
 
-/** The pot shortcuts, as small chips beside the cards. */
-export function SizeChips(props: { offer: LegalActions; currentBet: number; sizing: BetSizing; off?: boolean }) {
+/**
+ * The ready-made sizes, as small chips beside the cards: the smallest raise, half the pot, three
+ * quarters, the pot, and everything. A pot-limit game has no "All in": there the pot is the most.
+ */
+export function SizeChips(props: { offer: LegalActions; currentBet: number; sizing: BetSizing; allIn: boolean; off?: boolean }) {
   const { offer, sizing } = props;
   const on = usable(offer, props.off);
   const amount = clampRaise(offer, sizing.amount);
-  const chips = [...PRESETS.map((p) => ({ label: p.label, says: p.says, to: potRaise(offer, props.currentBet, p.fraction) })), { label: 'Max', says: 'The most allowed', to: offer.maxRaiseTo }];
+  const chips = [
+    { label: 'Min', says: offer.isBet ? 'The smallest bet' : 'The smallest raise', to: offer.minRaiseTo },
+    ...PRESETS.map((p) => ({ label: p.label, says: p.says, to: potRaise(offer, props.currentBet, p.fraction) })),
+    ...(props.allIn ? [{ label: 'All in', says: 'All in', to: offer.maxRaiseTo }] : []),
+  ];
   return (
     <View style={[styles.chipRow, !on && styles.off]} pointerEvents={on ? 'auto' : 'none'} testID="size-chips">
       {chips.map((chip) => (
-        <Pressable key={chip.label} testID={chip.label === 'Max' ? 'preset-allin' : undefined} accessibilityRole="button" accessibilityLabel={chip.says}
+        <Pressable key={chip.label} testID={`size-${chip.label.toLowerCase().replace(' ', '')}`} accessibilityRole="button" accessibilityLabel={chip.says}
           onPress={() => sizing.setAmount(clampRaise(offer, chip.to))} style={[styles.chip, on && amount === chip.to && styles.chipOn]}>
-          <Text style={styles.chipText}>{chip.label}</Text>
+          <Text style={styles.chipText} numberOfLines={1}>{chip.label}</Text>
         </Pressable>
       ))}
     </View>
   );
 }
 
-/** The slider, with a step either side and a box to type in. Always in the dock, under the cards. */
-export function SizeSlider(props: { offer: LegalActions; bigBlind: number; sizing: BetSizing; off?: boolean }) {
+/** "Your bet": the size showing, in a box that can be typed in, with what it comes to in big blinds. */
+export function YourBet(props: { offer: LegalActions; bigBlind: number; sizing: BetSizing; off?: boolean }) {
   const { offer, bigBlind, sizing } = props;
   const [typed, setTyped] = useState<string | null>(null);
   const on = usable(offer, props.off);
   const amount = clampRaise(offer, sizing.amount);
-  const set = (to: number) => { setTyped(null); sizing.setAmount(clampRaise(offer, to)); };
   const applyTyped = () => { if (typed !== null) { const to = typedRaise(offer, typed); if (to !== null) sizing.setAmount(to); setTyped(null); } };
+  const blinds = amount / Math.max(1, bigBlind);
   return (
-    <View style={[styles.sizeRow, !on && styles.off]} pointerEvents={on ? 'auto' : 'none'} testID="size-slider">
-      <Pressable accessibilityRole="button" accessibilityLabel="Decrease bet" onPress={() => set(amount - bigBlind)} style={styles.stepper}>
-        <Text style={styles.stepperText}>−</Text>
-      </Pressable>
-      <View style={{ flex: 1 }}>
-        {/* With nothing to size, the thumb rests at the start instead of showing a made-up amount. */}
-        <Slider value={on ? amount : 0} min={on ? offer.minRaiseTo : 0} max={on ? Math.max(offer.minRaiseTo, offer.maxRaiseTo) : 1} step={Math.max(1, Math.min(bigBlind, 100))} onChange={set} />
+    <View style={[styles.yourBet, !on && styles.off]} pointerEvents={on ? 'auto' : 'none'} testID="your-bet">
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={styles.yourBetLabel}>Your bet</Text>
+        <Text style={styles.yourBetBlinds}>{on ? `${blinds.toFixed(blinds % 1 === 0 ? 0 : 1)} BB` : ' '}</Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Increase bet" onPress={() => set(amount + bigBlind)} style={styles.stepper}>
-        <Text style={styles.stepperText}>+</Text>
-      </Pressable>
       <TextInput
-        testID="bet-amount" accessibilityLabel="Bet amount in dollars" keyboardType="decimal-pad" editable={on}
+        testID="bet-amount" accessibilityLabel="Your bet in dollars" keyboardType="decimal-pad" editable={on}
         value={on ? typed ?? (amount / 100).toFixed(2) : ''} placeholder="–" placeholderTextColor={colors.textDim} onChangeText={setTyped} onBlur={applyTyped} onSubmitEditing={applyTyped}
         style={styles.amountInput} />
     </View>
   );
 }
 
+/** The slider, with a step of one big blind either side. Always in the dock, under the cards. */
+export function SizeSlider(props: { offer: LegalActions; bigBlind: number; sizing: BetSizing; off?: boolean }) {
+  const { offer, bigBlind, sizing } = props;
+  const on = usable(offer, props.off);
+  const amount = clampRaise(offer, sizing.amount);
+  const set = (to: number) => sizing.setAmount(clampRaise(offer, to));
+  return (
+    <View style={[styles.sizeRow, !on && styles.off]} pointerEvents={on ? 'auto' : 'none'} testID="size-slider">
+      <Pressable accessibilityRole="button" accessibilityLabel="One big blind less" onPress={() => set(amount - bigBlind)} style={styles.stepper}>
+        <Text style={styles.stepperText}>−</Text>
+      </Pressable>
+      <View style={{ flex: 1 }}>
+        {/* With nothing to size, the thumb rests at the start instead of showing a made-up amount. */}
+        <Slider value={on ? amount : 0} min={on ? offer.minRaiseTo : 0} max={on ? Math.max(offer.minRaiseTo, offer.maxRaiseTo) : 1} step={Math.max(1, Math.min(bigBlind, 100))} onChange={set} />
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="One big blind more" onPress={() => set(amount + bigBlind)} style={styles.stepper}>
+        <Text style={styles.stepperText}>+</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function ActionButton(props: {
-  testID: string; label: string; verb?: string; kind: 'fold' | 'passive' | 'go'; chosen?: boolean; disabled?: boolean; accessibilityLabel?: string; onPress: () => void;
+  testID: string; label: string; verb?: string; kind: 'fold' | 'passive' | 'go'; chosen?: boolean; grey?: boolean; disabled?: boolean; accessibilityLabel?: string; onPress: () => void;
 }) {
-  const filled = props.kind === 'go' || props.chosen;
-  const ink = filled ? (props.kind === 'fold' ? '#FFFFFF' : colors.onAccent) : props.kind === 'fold' ? colors.negative : colors.text;
+  const filled = !props.grey && (props.kind === 'go' || props.chosen);
+  const ink = props.grey ? colors.textFaint : filled ? (props.kind === 'fold' ? '#FFFFFF' : colors.onAccent) : props.kind === 'fold' ? colors.negative : colors.text;
   return (
     <Pressable testID={props.testID} accessibilityRole="button" accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={{ selected: !!props.chosen, disabled: !!props.disabled }} disabled={props.disabled} onPress={props.onPress}
+      accessibilityState={{ selected: !!props.chosen, disabled: !!props.disabled || !!props.grey }} disabled={props.disabled || props.grey} onPress={props.onPress}
       style={({ pressed }) => [
-        styles.action, props.kind === 'fold' ? styles.fold : props.kind === 'go' ? styles.aggressive : styles.passive,
+        styles.action, props.grey ? styles.grey : props.kind === 'fold' ? styles.fold : props.kind === 'go' ? styles.aggressive : styles.passive,
         props.chosen && (props.kind === 'fold' ? styles.foldChosen : styles.chosen), pressed && styles.pressed,
       ]}>
-      {props.verb ? <Text style={[styles.actionVerb, filled && { color: ink, opacity: 0.85 }]}>{props.verb}</Text> : null}
+      {props.verb ? <Text style={[styles.actionVerb, (filled || props.grey) && { color: ink, opacity: 0.85 }]}>{props.verb}</Text> : null}
       <Text style={[styles.actionText, { color: ink }]} numberOfLines={1}>{props.chosen ? `✓ ${props.label}` : props.label}</Text>
     </Pressable>
   );
@@ -117,9 +140,10 @@ function ActionButton(props: {
 
 /**
  * The row of buttons under the slider: fold, check or call, and bet or raise at the size showing.
- * It is there for the whole hand. On your turn a tap sends the move. Before your turn a tap keeps
- * it (the button fills in and shows a tick) and it is sent when the turn reaches you, if the bet
- * has not changed; a second tap lets it go.
+ * It is there for the whole hand. On your turn a tap sends the move. Before your turn a tap on
+ * fold, check or call keeps it (the button fills in and shows a tick) and it is sent when the
+ * turn reaches you, if the bet has not changed; a second tap lets it go. Bet and raise, and the
+ * controls that size them, are grey until it is your turn.
  */
 export function ActionRow(props: {
   offer: LegalActions; live: boolean; kept: Queued | null; money: (cents: number) => string; sizing: BetSizing;
@@ -130,7 +154,7 @@ export function ActionRow(props: {
   const amount = clampRaise(offer, sizing.amount);
   const allIn = amount >= offer.maxRaiseTo;
   const verb = allIn ? 'All in' : offer.isBet ? 'Bet' : 'Raise to';
-  const chosen = (kind: Queued['kind'], at = 0): boolean => !live && !!kept && kept.kind === kind && (kind === 'fold' || kind === 'check' || kept.amount === at);
+  const chosen = (kind: Queued['kind'], at = 0): boolean => !live && !!kept && kept.kind === kind && (kind !== 'call' || kept.amount === at);
   const press = (kind: Queued['kind'], at: number, action: PlayerAction) => () => {
     if (live) props.onAction(action);
     else if (chosen(kind, at)) props.onLetGo();
@@ -162,8 +186,13 @@ export function ActionRow(props: {
           chosen={chosen('call', offer.callAmount)} disabled={props.busy} onPress={press('call', offer.callAmount, { type: 'call' })} />
       ) : null}
       {offer.canRaise ? (
-        <ActionButton testID="action-raise" kind="go" verb={verb} label={money(amount)} accessibilityLabel={`${verb} ${money(amount)}`}
-          chosen={chosen('raise', amount)} disabled={props.busy} onPress={press('raise', amount, { type: offer.isBet ? 'bet' : 'raise', amount })} />
+        live ? (
+          <ActionButton testID="action-raise" kind="go" verb={verb} label={money(amount)} accessibilityLabel={`${verb} ${money(amount)}`}
+            disabled={props.busy} onPress={() => props.onAction({ type: offer.isBet ? 'bet' : 'raise', amount })} />
+        ) : (
+          <ActionButton testID="action-raise" kind="go" grey label={offer.isBet ? 'Bet' : 'Raise'}
+            accessibilityLabel={offer.isBet ? 'Bet, when it is your turn' : 'Raise, when it is your turn'} onPress={() => undefined} />
+        )
       ) : null}
     </View>
   );
@@ -177,14 +206,17 @@ export const SIZE_ROW_HEIGHT = 34;
 const styles = StyleSheet.create({
   // Drawn, but not for use: nothing can be decided just now.
   off: { opacity: 0.32 },
-  chipRow: { flexDirection: 'row', gap: 5, alignSelf: 'stretch' },
+  chipRow: { flexDirection: 'row', gap: 4, alignSelf: 'stretch' },
   chip: { flex: 1, height: 28, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   chipOn: { borderColor: colors.accent, borderWidth: 1.5 },
-  chipText: { ...font.small, color: colors.text, fontWeight: '700' },
+  chipText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  yourBet: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm },
+  yourBetLabel: { color: colors.textDim, fontSize: 10, lineHeight: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  yourBetBlinds: { color: colors.textFaint, fontSize: 11, lineHeight: 13, fontVariant: ['tabular-nums'] },
   sizeRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: SIZE_ROW_HEIGHT },
   stepper: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   stepperText: { color: colors.text, fontSize: 18, fontWeight: '700', lineHeight: 20 },
-  amountInput: { width: 76, height: 30, paddingVertical: 0, borderRadius: radius.pill, backgroundColor: colors.surfaceSunken, color: colors.text, textAlign: 'center', fontSize: 14, fontWeight: '700', borderWidth: 1, borderColor: colors.border },
+  amountInput: { width: 84, height: 30, paddingVertical: 0, borderRadius: radius.pill, backgroundColor: colors.surfaceSunken, color: colors.text, textAlign: 'center', fontSize: 14, fontWeight: '700', borderWidth: 1, borderColor: colors.border },
   sliderHit: { height: SIZE_ROW_HEIGHT, justifyContent: 'center' },
   sliderTrack: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
   sliderFill: { height: 6, backgroundColor: colors.accent },
@@ -195,6 +227,8 @@ const styles = StyleSheet.create({
   fold: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.negative },
   passive: { backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.accent },
   aggressive: { backgroundColor: colors.accent, boxShadow: `0 3px 10px ${colors.accent}55` },
+  // Bet and raise before the turn: there to read, not to press.
+  grey: { backgroundColor: colors.surfaceSunken, borderWidth: 1.5, borderColor: colors.border },
   // A move kept for when the turn arrives.
   chosen: { backgroundColor: colors.accent, borderColor: colors.text, borderWidth: 2 },
   foldChosen: { backgroundColor: colors.negative, borderColor: colors.text, borderWidth: 2 },

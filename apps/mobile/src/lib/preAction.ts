@@ -3,20 +3,21 @@ import type { LegalActions, PlayerAction, TableView } from '@poker/protocol';
 /**
  * Choosing a move before the turn arrives.
  *
- * The buttons and the bet slider stay on screen for the whole hand. Out of turn a tap does not
- * send anything: it is kept here and sent the moment the turn arrives, and only if the question
- * is still the one that was answered. A call is for one amount and a raise answers one bet; if
- * anybody bets or raises in between, the move is dropped and the player decides again. The server
- * still judges every move that is sent.
+ * The buttons and the bet slider stay on screen for the whole hand. Out of turn a tap on Fold,
+ * Check or Call does not send anything: it is kept here and sent the moment the turn arrives, and
+ * only if the question is still the one that was answered. A call is for one amount; if anybody
+ * bets or raises in between, the move is dropped and the player decides again. A bet or a raise
+ * is never kept: that button is grey until the turn arrives. The server still judges every move
+ * that is sent.
  */
 export interface Queued {
   /** 'fold' means check when checking is free, and fold otherwise: nobody folds for nothing. */
-  kind: 'fold' | 'check' | 'call' | 'raise';
+  kind: 'fold' | 'check' | 'call';
   handId: string;
   street: string;
   /** The bet that was being answered when the move was chosen. */
   currentBet: number;
-  /** For a call, the chips it costs. For a raise, the total the bet becomes ("raise to"). */
+  /** For a call, the chips it costs. */
   amount: number;
 }
 
@@ -64,7 +65,7 @@ export function queue(view: TableView, kind: Queued['kind'], amount = 0): Queued
 
 /**
  * True while a kept move still answers the question in front of the player. A fold stands for the
- * rest of the betting round. A check, a call and a raise stand only until somebody changes the bet.
+ * rest of the betting round. A check and a call stand only until somebody changes the bet.
  */
 export function stillStands(queued: Queued, view: TableView | null | undefined): boolean {
   const hand = view?.hand;
@@ -84,9 +85,6 @@ export function resolve(queued: Queued, view: TableView | null | undefined): Pla
     case 'fold': return legal.canCheck ? { type: 'check' } : legal.canFold ? { type: 'fold' } : null;
     case 'check': return legal.canCheck ? { type: 'check' } : null;
     case 'call': return legal.canCall && legal.callAmount === queued.amount ? { type: 'call' } : null;
-    case 'raise':
-      return legal.canRaise && queued.amount >= legal.minRaiseTo && queued.amount <= legal.maxRaiseTo
-        ? { type: legal.isBet ? 'bet' : 'raise', amount: queued.amount } : null;
   }
 }
 

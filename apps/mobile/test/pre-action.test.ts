@@ -94,15 +94,25 @@ describe('a move chosen before my turn', () => {
 
   it('is sent as chosen when the turn arrives and nothing has changed', () => {
     expect(resolve(kept('call', 60), myTurn())).toEqual({ type: 'call' });
-    expect(resolve(kept('raise', 300), myTurn())).toEqual({ type: 'raise', amount: 300 });
     expect(resolve(kept('fold'), myTurn())).toEqual({ type: 'fold' });
   });
 
-  it('is sent as a bet when nobody has bet', () => {
+  it('checks when a check was kept and nobody has bet', () => {
     const open = view();
     const turn = view({ legal: legal({ canCheck: true, canCall: false, callAmount: 0, isBet: true, minRaiseTo: 20, potAfterCall: 100 }), hand: { actingSeat: 0 } });
-    expect(resolve(kept('raise', 75, open), turn)).toEqual({ type: 'bet', amount: 75 });
     expect(resolve(kept('check', 0, open), turn)).toEqual({ type: 'check' });
+  });
+
+  it('never bets or raises: only a fold, a check or a call can be kept', () => {
+    const moves = [kept('fold'), kept('check'), kept('call', 60)];
+    const turns = [myTurn(), myTurn({ canCheck: true, canCall: false, callAmount: 0, isBet: true }, { currentBet: 60 })];
+    for (const move of moves) {
+      for (const turn of turns) {
+        const action = resolve(move, turn);
+        expect(['fold', 'check', 'call', undefined]).toContain(action?.type);
+        expect(action?.amount).toBeUndefined();
+      }
+    }
   });
 
   it('is not sent before the turn arrives', () => {
@@ -116,12 +126,10 @@ describe('a move chosen before my turn', () => {
     expect(resolve(kept('fold', 0, open), turn)).toEqual({ type: 'check' });
   });
 
-  it('drops a call, a raise and a check when somebody raises in between', () => {
+  it('drops a call and a check when somebody raises in between', () => {
     const raised = { currentBet: 200, totalPot: 360, seats: [inHand(0), inHand(1, { bet: 60 }), inHand(2, { bet: 200 })] };
     const turn = myTurn({ callAmount: 200, minRaiseTo: 340 }, raised);
     expect(resolve(kept('call', 60), turn)).toBeNull();
-    expect(resolve(kept('raise', 300), turn)).toBeNull();
-    expect(resolve(kept('raise', 500), turn)).toBeNull();
     expect(stillStands(kept('call', 60), view({ hand: { ...raised, actingSeat: 1 } }))).toBe(false);
 
     const open = view();
@@ -136,13 +144,6 @@ describe('a move chosen before my turn', () => {
 
   it('never calls for a different amount than the one chosen', () => {
     expect(resolve(kept('call', 60), myTurn({ callAmount: 40 }))).toBeNull();
-  });
-
-  it('never raises to an amount the server does not offer, and never to a different one', () => {
-    expect(resolve(kept('raise', 100), myTurn({ minRaiseTo: 120 }))).toBeNull();
-    expect(resolve(kept('raise', 1200), myTurn({ maxRaiseTo: 1000 }))).toBeNull();
-    expect(resolve(kept('raise', 300), myTurn({ canRaise: false }))).toBeNull();
-    expect(resolve(kept('raise', 1000), myTurn())).toEqual({ type: 'raise', amount: 1000 });
   });
 
   it('does not carry over to the next round or the next hand', () => {
