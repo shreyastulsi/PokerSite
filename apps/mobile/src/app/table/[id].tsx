@@ -283,7 +283,7 @@ export default function TableScreen() {
         {my ? <Button testID="leave-table" kind="danger" label="Leave table and cash out" onPress={leave} /> : null}
       </Sheet>
 
-      <Sheet visible={chat} title="Table chat" onClose={() => setChat(false)}>
+      <Sheet visible={chat} title="Table chat" onClose={() => setChat(false)} scroll={false}>
         <View style={{ height: 380 }}><ChatPanel channel={`table:${tableId}`} compact /></View>
       </Sheet>
     </SafeAreaView>

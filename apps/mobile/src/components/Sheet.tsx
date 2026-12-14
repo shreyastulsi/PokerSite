@@ -3,8 +3,12 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Txt } from '@/components/ui';
 import { colors, radius, space } from '@/theme';
 
-/** A bottom sheet for short forms and menus. */
-export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A bottom sheet for short forms and menus. Its content scrolls unless `scroll` is false: pass false when the content
+ * is itself a list that scrolls (the table chat), because a list inside a scroll view of the same direction loses
+ * its windowing and React Native reports an error.
+ */
+export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode; scroll?: boolean }) {
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
       <Pressable style={styles.backdrop} onPress={props.onClose} accessibilityLabel="Close" />
@@ -15,7 +19,9 @@ export function Sheet(props: { visible: boolean; title: string; onClose: () => v
             <Txt tone="dim" variant="h2">✕</Txt>
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xl }}>{props.children}</ScrollView>
+        {props.scroll === false
+          ? <View style={{ paddingBottom: space.xl }}>{props.children}</View>
+          : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xl }}>{props.children}</ScrollView>}
       </View>
     </Modal>
   );
