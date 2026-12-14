@@ -12,3 +12,9 @@ export function mix(a: string, b: string, amount: number): string {
 }
 export const lighten = (color: string, amount: number): string => mix(color, '#FFFFFF', amount);
 export const darken = (color: string, amount: number): string => mix(color, '#000000', amount);
+/** A `#RRGGBB` colour made see-through: `alpha('#FFFFFF', 0.5)` is half-clear white. */
+export function alpha(color: string, opacity: number): string {
+  const value = color.replace('#', '');
+  const part = (at: number) => parseInt(value.slice(at, at + 2), 16);
+  return `rgba(${part(0)},${part(2)},${part(4)},${Math.max(0, Math.min(1, opacity))})`;
+}

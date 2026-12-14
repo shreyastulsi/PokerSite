@@ -16,12 +16,13 @@ import { Avatar, Banner, Button, Input, Loading, Row, Txt } from '@/components/u
 import { api, errorText } from '@/lib/api';
 import { useLoad, useNow } from '@/lib/hooks';
 import { useRunOut } from '@/lib/runOut';
+import { setWeather } from '@/lib/weather';
 import { QUICK_LINES, REACTIONS, THROWABLES } from '@/lib/reactions';
 import { send, subscribeChat, subscribeTable } from '@/lib/socket';
 import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
-import { colors, radius, space } from '@/theme';
+import { colors, radius, space, themeName } from '@/theme';
 
 const NO_EMOTES: TableEmote[] = [];
 const NO_CHAT: ChatMessage[] = [];
@@ -42,6 +43,7 @@ export default function TableScreen() {
   const mine = useLoad(() => api<TableSummary[]>('GET', '/tables/mine'), [tableId]);
   const myNet = useStore((s) => s.lastHandNet[tableId]?.net ?? null);
   const motion = useStore((s) => s.motion);
+  const weatherOn = useStore((s) => s.weather);
   // The saved choice wins. With none saved, follow the phone's "reduce motion" setting.
   useEffect(() => {
     void (async () => {
@@ -326,6 +328,10 @@ export default function TableScreen() {
               <Button key={speed} testID={`motion-${speed}`} small kind={motion === speed ? 'primary' : 'secondary'} label={label} onPress={() => chooseMotion(speed)} />
             ))}
           </Row>
+        </Row>
+        <Row between style={styles.menuRow}>
+          <Txt>{themeName === 'dark' ? 'Moving northern lights' : 'Falling snow'}</Txt>
+          <Switch testID="menu-weather" accessibilityLabel="Weather effects" value={weatherOn} onValueChange={setWeather} trackColor={{ true: colors.accent, false: colors.border }} />
         </Row>
         {my ? (
           <>

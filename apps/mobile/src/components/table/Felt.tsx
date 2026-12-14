@@ -7,10 +7,12 @@ import { PlayingCard } from '@/components/PlayingCard';
 import { ChipStack, TableArt } from '@/components/table/Art';
 import { Arrive, Burst, FlightLayer, Flip, FloatUp, Glow, Pop, Throw } from '@/components/table/Motion';
 import { Avatar } from '@/components/ui';
+import { Lights, Snow, Stars } from '@/components/Weather';
 import { reactionFor } from '@/lib/reactions';
 import type { TableEmote } from '@/lib/store';
+import { useWeather } from '@/lib/weather';
 import { MOTION_FACTOR, changeFlights, dealPlan, type Flight, type Geometry, type MotionSpeed } from '@/lib/tableMotion';
-import { colors, font, radius } from '@/theme';
+import { colors, font, radius, themeName } from '@/theme';
 
 /**
  * A seat is a "pod": the player's bear in a ring (the ring is the clock), over a plate with their
@@ -93,6 +95,9 @@ export function Felt(props: {
   // ---- motion: cards dealt round the table, bets going in, the pot collected and paid out ----
   const factor = MOTION_FACTOR[props.motion];
   const still = factor === 0;
+  // The weather round the table follows its own switch, and stops with the rest when animations are off.
+  const weather = useWeather() && !still;
+  const dark = themeName === 'dark';
   const [size, setSize] = useState({ w: 0, h: 0 });
   const geometry = useMemo<Geometry>(() => {
     const at = (seat: number, rx: number, ry: number) => {
@@ -152,7 +157,16 @@ export function Felt(props: {
 
   return (
     <View style={styles.wrap} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {/* Dark theme: the northern lights hang behind the far end of the table, with stars out at the edges. */}
+      {weather && dark ? (
+        <>
+          <View style={styles.lights} pointerEvents="none"><Lights moving /></View>
+          <Stars width={size.w} count={12} rim everyMs={13000} />
+        </>
+      ) : null}
       <TableArt width={size.w} height={size.h} />
+      {/* Light theme: snow drifts down across the felt, under the cards and the players. */}
+      {weather && !dark ? <Snow width={size.w} height={size.h} count={22} /> : null}
       <View style={styles.watermark} pointerEvents="none"><Bear size={44} /></View>
 
       {/* Three slots of fixed height (pot, board, notes), so the pot and the board never move. */}
@@ -370,6 +384,7 @@ export function Felt(props: {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, minHeight: 340 },
+  lights: { position: 'absolute', left: 0, right: 0, top: -6, height: '62%', opacity: 0.7 },
   watermark: { position: 'absolute', left: 0, right: 0, top: '50%', marginTop: 74, alignItems: 'center', opacity: 0.16 },
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 6 },
   potSlot: { height: 30, alignItems: 'center', justifyContent: 'center' },

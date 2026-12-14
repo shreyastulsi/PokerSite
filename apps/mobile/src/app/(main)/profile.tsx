@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Me, PlayerStats } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
@@ -10,7 +10,8 @@ import { useAction, useLoad } from '@/lib/hooks';
 import { signOut } from '@/lib/session';
 import { setState, useStore } from '@/lib/store';
 import { chooseTheme } from '@/lib/themeChoice';
-import { colors, space, themeChoice } from '@/theme';
+import { setWeather } from '@/lib/weather';
+import { colors, space, themeChoice, themeName } from '@/theme';
 
 const IDENTITY_LABEL: Record<Me['identity'], string> = {
   none: 'Not verified', pending: 'Being checked', verified: 'Verified', failed: 'Could not be verified',
@@ -22,6 +23,7 @@ export default function Profile() {
   const save = useAction();
   const stats = useLoad(() => api<PlayerStats>('GET', '/me/stats'));
   const comparison = useStore((s) => s.config?.rakeComparison);
+  const weatherOn = useStore((s) => s.weather);
   if (!me) return null;
 
   const update = (patch: { displayName?: string; avatar?: number }) => save.run(async () => {
@@ -72,6 +74,13 @@ export default function Profile() {
                 onPress={() => { if (choice !== themeChoice) void chooseTheme(choice); }} />
             ))}
           </ChipRow>
+          <Row between style={{ marginTop: space.md }}>
+            <View style={{ flex: 1 }}>
+              <Txt>Weather</Txt>
+              <Txt variant="small" tone="dim">{themeName === 'dark' ? 'The northern lights move and the stars twinkle.' : 'Snow falls over the glacier and the table.'}</Txt>
+            </View>
+            <Switch testID="weather-switch" accessibilityLabel="Weather effects" value={weatherOn} onValueChange={setWeather} trackColor={{ true: colors.accent, false: colors.border }} />
+          </Row>
         </Card>
       </Section>
 

@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Polygon, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg';
 import { Txt } from '@/components/ui';
+import { Lights, Snow, Stars } from '@/components/Weather';
+import { useWeather } from '@/lib/weather';
 import { APP_NAME, colors, space, themeName } from '@/theme';
 
 /**
@@ -25,16 +28,6 @@ export function Logo(props: { size?: number }) {
   );
 }
 
-/** Where each ray of the northern lights stands: [left edge, width, lower edge, height, strength], on a 100 by 100 sheet. */
-const RAY_COUNT = 64;
-const RAYS: readonly (readonly [number, number, number, number, number])[] = Array.from({ length: RAY_COUNT }, (_, i) => {
-  const x = i * (100 / RAY_COUNT);
-  // The lower edge wanders like the hem of a curtain; it stays above the greeting so no text sits on the bright part.
-  const lower = 27 + 5 * Math.sin(i * 0.21 + 0.6) + 2.5 * Math.sin(i * 0.57);
-  const height = 25 + 6 * Math.sin(i * 0.45 + 2) + 3 * Math.sin(i * 1.15);
-  const strength = Math.max(0.12, 0.5 + 0.3 * Math.sin(i * 0.26 + 0.4) + 0.2 * Math.sin(i * 0.95 + 1));
-  return [x, 100 / RAY_COUNT + 0.2, lower, height, strength] as const;
-});
 const STARS: readonly (readonly [number, number, number, number])[] = [
   [6, 7, 0.45, 0.9], [14, 19, 0.3, 0.6], [23, 5, 0.35, 0.7], [31, 13, 0.25, 0.5], [39, 4, 0.4, 0.8], [47, 16, 0.3, 0.55],
   [55, 8, 0.35, 0.75], [63, 3, 0.3, 0.6], [71, 12, 0.45, 0.9], [79, 6, 0.3, 0.6], [88, 15, 0.35, 0.7], [95, 5, 0.4, 0.8],
@@ -56,8 +49,14 @@ export function Sky(props: { height?: number }) {
   const height = props.height ?? 230;
   const { top, mid, ribbonA, ribbonB, ribbonC, star } = colors.sky;
   const dark = themeName === 'dark';
+  // The weather: the lights shift and the stars twinkle in the dark theme, snow falls in the light one.
+  const moving = useWeather();
+  const [width, setWidth] = useState(0);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height }}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="sky-base" x1="0" y1="0" x2="0" y2="1">
@@ -65,34 +64,16 @@ export function Sky(props: { height?: number }) {
             <Stop offset="0.6" stopColor={mid} stopOpacity={dark ? 0.85 : 0.9} />
             <Stop offset="1" stopColor={colors.bg} stopOpacity={0} />
           </LinearGradient>
-          {/* One ray: nothing at the top, violet, then the bright lower edge. */}
-          <LinearGradient id="sky-ray" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={ribbonC} stopOpacity={0} />
-            <Stop offset="0.3" stopColor={ribbonB} stopOpacity={0.42} />
-            <Stop offset="0.72" stopColor={ribbonA} stopOpacity={0.62} />
-            <Stop offset="0.96" stopColor={ribbonA} stopOpacity={0.95} />
-            <Stop offset="1" stopColor={ribbonA} stopOpacity={0} />
-          </LinearGradient>
           <RadialGradient id="sky-glow" cx="0.5" cy="0.5" r="0.5">
             <Stop offset="0" stopColor={dark ? ribbonA : star} stopOpacity={dark ? 0.3 : 0.95} />
             <Stop offset="1" stopColor={dark ? ribbonA : star} stopOpacity={0} />
           </RadialGradient>
-          <LinearGradient id="sky-fade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.bg} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
-          </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill="url(#sky-base)" />
         {dark ? (
           <>
             {STARS.map(([x, y, r, o]) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={star} opacity={o} />)}
             <Ellipse cx="46" cy="31" rx="62" ry="15" fill="url(#sky-glow)" />
-            {RAYS.filter((_, i) => i % 2 === 0).map(([x, w, lower, h, o], i) => (
-              <Rect key={`back-${i}`} x={x + 2} y={lower - h - 9} width={w * 2} height={h * 0.8} fill="url(#sky-ray)" opacity={o * 0.28} />
-            ))}
-            {RAYS.map(([x, w, lower, h, o], i) => (
-              <Rect key={`ray-${i}`} x={x} y={lower - h} width={w} height={h} fill="url(#sky-ray)" opacity={o} />
-            ))}
           </>
         ) : (
           <>
@@ -102,8 +83,20 @@ export function Sky(props: { height?: number }) {
             <Ellipse cx="84" cy="10" rx="34" ry="26" fill="url(#sky-glow)" />
           </>
         )}
+      </Svg>
+      {dark ? <Lights moving={moving} /> : null}
+      {/* The sky fades into the page colour before any text sits on it. */}
+      <Svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top: 0 }}>
+        <Defs>
+          <LinearGradient id="sky-fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
         <Rect x="0" y={dark ? 40 : 36} width="100" height={dark ? 60 : 64} fill="url(#sky-fade)" />
       </Svg>
+      {moving && dark ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.45 }}><Stars width={width} /></View> : null}
+      {moving && !dark ? <Snow width={width} height={height} melt /> : null}
     </View>
   );
 }
