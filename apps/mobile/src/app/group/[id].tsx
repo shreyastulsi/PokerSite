@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import type { GroupDetail, GroupMember } from '@poker/protocol';
 import { ChatPanel } from '@/components/ChatPanel';
 import { TableCard } from '@/components/TableCard';
-import { Avatar, Banner, Button, Card, Chip, ChipRow, Empty, Loading, Row, Screen, Section, Tag, Txt } from '@/components/ui';
+import { Bust, Banner, Button, Card, Chip, ChipRow, Empty, Loading, Row, Screen, Section, Tag, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
@@ -67,7 +67,7 @@ export default function GroupScreen() {
           {g.members.map((m) => (
             <Row key={m.user.id} between style={{ paddingVertical: space.sm }}>
               <Row style={{ flex: 1 }}>
-                <Avatar user={m.user} size={36} ring={m.online ? colors.positive : undefined} />
+                <Bust user={m.user} size={40} dot={m.online ? colors.positive : undefined} />
                 <View style={{ flex: 1 }}>
                   <Txt numberOfLines={1}>{m.user.displayName}</Txt>
                   <Txt variant="small" tone="dim">@{m.user.username}</Txt>

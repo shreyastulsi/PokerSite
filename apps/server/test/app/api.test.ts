@@ -49,6 +49,24 @@ describe('accounts, groups and social features over the API', () => {
     await expect(t.api('GET', '/me')).rejects.toMatchObject({ code: 'unauthenticated' });
   });
 
+  it('keeps the avatar a player builds, and shows it to other players', async () => {
+    expect((await ann.api<Me>('GET', '/me')).user.look).toBe('');
+    const saved = await ann.api<Me>('POST', '/me/profile', { look: '2a3010b0471500' });
+    expect(saved.user.look).toBe('2a3010b0471500');
+    // Saving a name afterwards leaves the avatar alone.
+    expect((await ann.api<Me>('POST', '/me/profile', { displayName: 'Ann A' })).user.look).toBe('2a3010b0471500');
+    const found = await ben.api<{ user: { username: string; look: string } }[]>('GET', `/people/search?q=${ann.me.user.username}`);
+    expect(found.find((p) => p.user.username === ann.me.user.username)?.user.look).toBe('2a3010b0471500');
+  });
+
+  it('refuses an avatar code that is not a short run of digits and lower-case letters', async () => {
+    for (const look of ['', 'A1', 'ab cd', '<svg>', 'a'.repeat(33), 7, null, { skin: 1 }]) {
+      await expect(ann.api('POST', '/me/profile', { look })).rejects.toMatchObject({ code: 'invalid' });
+    }
+    // The avatar saved before is still there.
+    expect((await ann.api<Me>('GET', '/me')).user.look).toBe('2a3010b0471500');
+  });
+
   it('keeps a profile, an identity check and a location check', async () => {
     const me = await ann.api<Me>('POST', '/me/profile', { displayName: 'Ann A', avatar: 3 });
     expect(me.user.displayName).toBe('Ann A');

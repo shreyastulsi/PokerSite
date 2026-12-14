@@ -15,18 +15,18 @@ export function newInviteCode(length = 8): string {
 export const millis = (d: Date | null | undefined): number | null => (d ? d.getTime() : null);
 
 export interface UserRow {
-  id: string; username: string; display_name: string; avatar: number; identity_status: string;
+  id: string; username: string; display_name: string; avatar: number; look: string; identity_status: string;
 }
 export function publicUser(row: UserRow): PublicUser {
-  return { id: row.id, username: row.username, displayName: row.display_name, avatar: row.avatar, verified: row.identity_status === 'verified' };
+  return { id: row.id, username: row.username, displayName: row.display_name, avatar: row.avatar, look: row.look ?? '', verified: row.identity_status === 'verified' };
 }
 /** Column list for building a PublicUser from an aliased app_user table. */
 export const userCols = (alias: string, prefix = ''): string =>
-  ['id', 'username', 'display_name', 'avatar', 'identity_status'].map((c) => `${alias}.${c} AS "${prefix}${c}"`).join(', ');
+  ['id', 'username', 'display_name', 'avatar', 'look', 'identity_status'].map((c) => `${alias}.${c} AS "${prefix}${c}"`).join(', ');
 export function publicUserFrom(row: Record<string, unknown>, prefix: string): PublicUser {
   return publicUser({
     id: row[`${prefix}id`] as string, username: row[`${prefix}username`] as string, display_name: row[`${prefix}display_name`] as string,
-    avatar: row[`${prefix}avatar`] as number, identity_status: row[`${prefix}identity_status`] as string,
+    avatar: row[`${prefix}avatar`] as number, look: row[`${prefix}look`] as string, identity_status: row[`${prefix}identity_status`] as string,
   });
 }
 

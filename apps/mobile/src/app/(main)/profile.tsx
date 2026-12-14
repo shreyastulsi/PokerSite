@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { Pressable, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Me, PlayerStats } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
-import { Avatar, Banner, Button, Card, Chip, ChipRow, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
+import { Person } from '@/components/Person';
+import { Banner, Button, Card, Chip, ChipRow, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
-import { BEAR_COUNT } from '@/lib/bearLooks';
 import { useAction, useLoad } from '@/lib/hooks';
+import { lookOf } from '@/lib/look';
 import { signOut } from '@/lib/session';
 import { setState, useStore } from '@/lib/store';
 import { chooseTheme } from '@/lib/themeChoice';
@@ -34,7 +35,10 @@ export default function Profile() {
     <Screen title="Me">
       <Card>
         <Row gap={space.md}>
-          <Avatar user={me.user} size={64} />
+          <Pressable testID="edit-avatar" accessibilityRole="button" accessibilityLabel="Edit your avatar" onPress={() => router.push('/avatar')} style={{ alignItems: 'center' }}>
+            <Person look={lookOf(me.user)} size={84} />
+            <View style={{ marginTop: -10, backgroundColor: colors.surface, borderRadius: 999 }}><Tag label={me.user.look ? 'Edit' : 'Make it you'} color={colors.accent} /></View>
+          </Pressable>
           <View style={{ flex: 1 }}>
             <Row>
               <Txt variant="h2" numberOfLines={1}>{me.user.displayName}</Txt>
@@ -43,20 +47,6 @@ export default function Profile() {
             <Txt tone="dim">@{me.user.username} · phone ending {me.phoneLast4}</Txt>
           </View>
         </Row>
-        <Txt variant="small" tone="dim" style={{ marginTop: space.lg, marginBottom: space.sm }}>Your bear</Txt>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 2 }}>
-          {/* Four rows that scroll sideways together: all 64 bears without a wall of them. */}
-          {Array.from({ length: Math.ceil(BEAR_COUNT / 4) }, (_, column) => (
-            <View key={column} style={{ gap: space.sm }}>
-              {[0, 1, 2, 3].map((row) => column * 4 + row).filter((i) => i < BEAR_COUNT).map((i) => (
-                <Pressable key={i} testID={`avatar-${i}`} accessibilityRole="button" accessibilityLabel={`Bear ${i + 1}`} accessibilityState={{ selected: me.user.avatar === i }}
-                  onPress={() => update({ avatar: i })}>
-                  <Avatar user={{ displayName: `Bear ${i + 1}`, avatar: i }} size={52} ring={me.user.avatar === i ? colors.accent : colors.border} />
-                </Pressable>
-              ))}
-            </View>
-          ))}
-        </ScrollView>
         <View style={{ marginTop: space.lg }}>
           {save.error ? <Banner tone="negative" text={save.error} /> : null}
           <Input label="Display name" value={name} onChangeText={setName} maxLength={24} />

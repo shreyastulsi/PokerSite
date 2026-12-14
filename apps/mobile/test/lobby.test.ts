@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, filterTables, friendStatus, friendsByTable, sortFriends, stakeKey } from '../src/lib/lobby';
 
-const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, verified: false });
+const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, look: '', verified: false });
 function table(id: string, over: { game?: 'NLH' | 'PLO4'; sb?: number; bb?: number; seats?: number; seated?: number; group?: string } = {}): TableSummary {
   return {
     id, groupId: 'g', groupName: over.group ?? 'Main Room', seated: over.seated ?? 0, createdBy: user('host'), handsPlayed: 0, status: 'open',

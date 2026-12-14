@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import type { PublicUser } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
-import { BearAvatar } from '@/components/BearAvatar';
+import { Person, PersonBadge } from '@/components/Person';
+import { lookOf, type Expression } from '@/lib/look';
 import { colors, font, radius, space } from '@/theme';
 
 export function Screen(props: {
@@ -144,8 +145,25 @@ export function ChipRow(props: { children: ReactNode }) {
   return <View style={styles.chipRow}>{props.children}</View>;
 }
 
-/** A player's picture: their polar bear (see lib/bearLooks.ts), cut to a circle. With no user, an empty disc. */
-export function Avatar(props: { user: Pick<PublicUser, 'displayName' | 'avatar'> | null; size?: number; ring?: string }) {
+/**
+ * A player's avatar standing free, with no frame: head and shoulders, as they sit at the table.
+ * `dot` adds a small status light at the shoulder (a friend who is online or playing).
+ */
+export function Bust(props: { user: AvatarUser; size?: number; expression?: Expression; dot?: string }) {
+  const size = props.size ?? 52;
+  return (
+    <View accessibilityLabel={`${props.user.displayName}'s avatar`} style={{ width: size, height: size * 1.1 }}>
+      <Person look={lookOf(props.user)} size={size} expression={props.expression} />
+      {props.dot ? <View style={{ position: 'absolute', right: 0, bottom: 2, width: 14, height: 14, borderRadius: 7, backgroundColor: props.dot, borderWidth: 2.5, borderColor: colors.bg }} /> : null}
+    </View>
+  );
+}
+
+/** Whoever is shown: enough to find the avatar they built, or to make one up for them. */
+export type AvatarUser = { displayName: string; id?: string; username?: string; look?: string };
+
+/** A player's avatar in a round frame. `expression` makes it pull a face. */
+export function Avatar(props: { user: AvatarUser | null; size?: number; ring?: string; expression?: Expression }) {
   const size = props.size ?? 40;
   const user = props.user;
   // A ring sits outside a thin gap, so it shows whatever colours the avatar has.
@@ -154,7 +172,7 @@ export function Avatar(props: { user: Pick<PublicUser, 'displayName' | 'avatar'>
     <View
       accessibilityLabel={user ? `${user.displayName}'s avatar` : undefined}
       style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.surfaceRaised, overflow: 'hidden' }}>
-      {user ? <BearAvatar avatar={user.avatar} size={inner} /> : null}
+      {user ? <PersonBadge look={lookOf(user)} size={inner} expression={props.expression} /> : null}
     </View>
   );
   if (!props.ring) return face;

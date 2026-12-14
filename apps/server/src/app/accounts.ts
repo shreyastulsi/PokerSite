@@ -1,7 +1,7 @@
 import type {
   AuthStartResponse, AuthVerifyRequest, Eligibility, Id, IdentitySubmitRequest, IdentityStatus, LocationReport, Me, PublicUser, StateRule,
 } from '@poker/protocol';
-import { USERNAME_PATTERN } from '@poker/protocol';
+import { USERNAME_PATTERN, isLookCode } from '@poker/protocol';
 import type { IdentityAdapter, LocationAdapter, SmsAdapter } from '../adapters';
 import { US_STATES, type ServerConfig } from '../config';
 import type { Db } from '../db';
@@ -191,7 +191,7 @@ export function createAccounts(deps: AccountsDeps) {
     }
   }
 
-  async function updateProfile(userId: Id, patch: { displayName?: string; avatar?: number }): Promise<void> {
+  async function updateProfile(userId: Id, patch: { displayName?: string; avatar?: number; look?: string }): Promise<void> {
     if (patch.displayName !== undefined) {
       const name = patch.displayName.trim();
       if (name.length < 2 || name.length > 24) throw invalid('Display name: 2 to 24 characters.');
@@ -200,6 +200,11 @@ export function createAccounts(deps: AccountsDeps) {
     if (patch.avatar !== undefined) {
       if (!Number.isInteger(patch.avatar) || patch.avatar < 0 || patch.avatar > 63) throw invalid('Unknown avatar.');
       await db.query('UPDATE app_user SET avatar = $2 WHERE id = $1', [userId, patch.avatar]);
+    }
+    if (patch.look !== undefined) {
+      // The code is the client's to draw. The server keeps it as given once its shape is right.
+      if (!isLookCode(patch.look)) throw invalid('That avatar could not be saved.');
+      await db.query('UPDATE app_user SET look = $2 WHERE id = $1', [userId, patch.look]);
     }
   }
 
@@ -248,7 +253,7 @@ export function createAccounts(deps: AccountsDeps) {
   }
 
   async function findByUsername(username: string): Promise<PublicUser | null> {
-    const r = await db.query<UserRow>('SELECT id, username, display_name, avatar, identity_status FROM app_user WHERE username_lower = $1', [username.toLowerCase()]);
+    const r = await db.query<UserRow>('SELECT id, username, display_name, avatar, look, identity_status FROM app_user WHERE username_lower = $1', [username.toLowerCase()]);
     return r.rows[0] ? publicUser(r.rows[0]) : null;
   }
 

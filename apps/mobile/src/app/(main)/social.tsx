@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Friend, GroupSummary, Person } from '@poker/protocol';
 import { openFriend } from '@/components/FriendsStrip';
-import { Avatar, Banner, Button, Card, Chip, ChipRow, Empty, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
+import { Avatar, Bust, Banner, Button, Card, Chip, ChipRow, Empty, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAction, useLoad, usePoll } from '@/lib/hooks';
 import { friendStatus, sortFriends } from '@/lib/lobby';
@@ -66,7 +66,7 @@ export default function Social() {
     <Row key={f.user.id} between style={{ paddingVertical: space.sm }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Message ${f.user.displayName}`} onPress={() => message(f)}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Avatar user={f.user} size={44} ring={f.online || f.playing ? colors.positive : undefined} />
+        <Bust user={f.user} size={50} expression={f.playing ? 'happy' : f.online ? 'neutral' : 'sleep'} dot={f.online || f.playing ? colors.positive : undefined} />
         <View style={{ flex: 1 }}>
           <Txt numberOfLines={1} style={{ fontWeight: '600' }}>{f.user.displayName}</Txt>
           <Txt variant="small" tone={f.playing || f.online ? 'positive' : 'dim'} numberOfLines={1}>
@@ -86,7 +86,7 @@ export default function Social() {
     return (
       <Row key={p.user.id} between style={{ paddingVertical: space.sm }}>
         <Row style={{ flex: 1 }}>
-          <Avatar user={p.user} size={44} ring={p.online ? colors.positive : undefined} />
+          <Bust user={p.user} size={46} dot={p.online ? colors.positive : undefined} />
           <View style={{ flex: 1 }}>
             <Txt numberOfLines={1} style={{ fontWeight: '600' }}>{p.user.displayName}</Txt>
             <Txt variant="small" tone="dim" numberOfLines={1}>

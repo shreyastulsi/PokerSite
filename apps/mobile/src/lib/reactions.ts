@@ -1,4 +1,5 @@
 import { EMOTES, THROWS } from '@poker/protocol';
+import type { Expression } from './look';
 
 /**
  * How this app draws the reactions the server knows by a short code. The codes are the protocol's
@@ -42,4 +43,13 @@ export function reactionFor(code: string): { glyph: string; label: string } {
   return (EMOTE_ART as Record<string, { glyph: string; label: string }>)[code]
     ?? (THROW_ART as Record<string, { glyph: string; label: string }>)[code]
     ?? { glyph: code, label: code };
+}
+
+/** The face a player's avatar pulls while their reaction shows. */
+const EMOTE_FACE: Record<(typeof EMOTES)[number], Expression> = {
+  gg: 'happy', nh: 'happy', wow: 'shock', lol: 'laugh', ty: 'happy', oops: 'sad', think: 'think',
+  fire: 'cool', gl: 'happy', cry: 'sad', cold: 'shock', love: 'love', bluff: 'think', bear: 'love',
+};
+export function reactionFace(code: string): Expression {
+  return (EMOTE_FACE as Record<string, Expression>)[code] ?? 'happy';
 }

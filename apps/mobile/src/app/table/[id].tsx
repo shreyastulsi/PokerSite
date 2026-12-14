@@ -12,13 +12,14 @@ import { Sheet } from '@/components/Sheet';
 import { Controls } from '@/components/table/Controls';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { Arrive, Pop } from '@/components/table/Motion';
-import { Avatar, Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
+import { Bust, Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useLoad, useNow } from '@/lib/hooks';
 import { useRunOut } from '@/lib/runOut';
 import { setWeather } from '@/lib/weather';
 import { QUICK_LINES, REACTIONS, THROWABLES } from '@/lib/reactions';
 import { send, subscribeChat, subscribeTable } from '@/lib/socket';
+import { plainText, stickerOf } from '@/lib/stickers';
 import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
@@ -140,7 +141,7 @@ export default function TableScreen() {
   const seatOfUser = new Map(table.seats.filter((s) => s.user).map((s) => [s.user!.id, s.seat]));
   const bubbles: SeatBubble[] = talk
     .filter((m) => now - m.sentAt < BUBBLE_MS && seatOfUser.has(m.from.id))
-    .map((m) => ({ id: m.id, seat: seatOfUser.get(m.from.id)!, text: m.text }));
+    .map((m) => ({ id: m.id, seat: seatOfUser.get(m.from.id)!, text: plainText(m.text), face: stickerOf(m.text)?.face }));
   const unread = talk.filter((m) => m.sentAt > readUpTo && m.from.id !== me?.user.id).length;
   const openChat = () => { setReacting(false); setReadUpTo(Infinity); setChat(true); };
   const closeChat = () => { setReadUpTo(now); setChat(false); };
@@ -379,7 +380,7 @@ export default function TableScreen() {
         {player?.user ? (
           <>
             <Row gap={space.md} style={{ marginBottom: space.lg }}>
-              <Avatar user={player.user} size={64} ring={colors.accent} />
+              <Bust user={player.user} size={72} />
               <View style={{ flex: 1 }}>
                 <Txt tone="dim">@{player.user.username}</Txt>
                 <Txt variant="h3">{money(player.stack)} at this table</Txt>

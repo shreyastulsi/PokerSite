@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ChatMessage } from '@poker/protocol';
 import { MAX_CHAT_LENGTH } from '@poker/protocol';
+import { Icon } from '@/components/Icons';
+import { Person } from '@/components/Person';
 import { Avatar, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
+import { lookOf } from '@/lib/look';
 import { send, subscribeChat } from '@/lib/socket';
+import { STICKERS, plainText, stickerOf, stickerText } from '@/lib/stickers';
 import { setChat, useStore } from '@/lib/store';
 import { colors, font, radius, space } from '@/theme';
 
@@ -18,6 +22,8 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
   const messages = useStore((s) => s.chat[channel] ?? EMPTY);
   const myId = useStore((s) => s.me?.user.id);
   const myUsername = useStore((s) => s.me?.user.username)?.toLowerCase();
+  const me = useStore((s) => s.me?.user);
+  const [tray, setTray] = useState(false);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +51,13 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
       .catch((e) => { setError(errorText(e)); setText(body); });
   };
 
+  const sendSticker = (code: string) => {
+    setError(null); setTray(false);
+    send({ type: 'chat.send', channel, text: stickerText(code), replyTo: replyTo?.id })
+      .then(() => setReplyTo(null))
+      .catch((e) => setError(errorText(e)));
+  };
+
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <FlatList
@@ -55,6 +68,7 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
         ListEmptyComponent={<Txt tone="dim" center style={{ padding: space.xl }}>No messages yet. Say hello.</Txt>}
         renderItem={({ item }) => {
           const quoted = item.replyTo ? messages.find((m) => m.id === item.replyTo) : null;
+          const sticker = stickerOf(item.text);
           return (
             <Pressable onLongPress={() => setReplyTo(item)} accessibilityHint="Long press to reply" style={{ flexDirection: 'row', gap: space.sm }}>
               <Avatar user={item.from} size={props.compact ? 24 : 32} />
@@ -64,13 +78,21 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
                   <Text style={{ color: colors.textFaint, fontWeight: '400' }}>  {new Date(item.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text>
                 </Text>
                 {quoted ? (
-                  <View style={styles.quote}><Txt variant="small" tone="dim" numberOfLines={2}>{quoted.from.displayName}: {quoted.text}</Txt></View>
+                  <View style={styles.quote}><Txt variant="small" tone="dim" numberOfLines={2}>{quoted.from.displayName}: {plainText(quoted.text)}</Txt></View>
                 ) : null}
-                <Txt selectable>
-                  {item.text.split(MENTION).map((part, i) => (i % 2 === 1 ? (
-                    <Text key={i} style={{ color: colors.mention, fontWeight: part.slice(1).toLowerCase() === myUsername ? '800' : '600' }}>{part}</Text>
-                  ) : part))}
-                </Txt>
+                {sticker ? (
+                  // A sticker: the sender's own avatar pulling the face, with its caption.
+                  <View style={styles.sticker} accessibilityLabel={`Sticker: ${sticker.caption}`}>
+                    <Person look={lookOf(item.from)} size={props.compact ? 72 : 96} expression={sticker.face} />
+                    <View style={styles.caption}><Text style={styles.captionText}>{sticker.caption}</Text></View>
+                  </View>
+                ) : (
+                  <Txt selectable>
+                    {item.text.split(MENTION).map((part, i) => (i % 2 === 1 ? (
+                      <Text key={i} style={{ color: colors.mention, fontWeight: part.slice(1).toLowerCase() === myUsername ? '800' : '600' }}>{part}</Text>
+                    ) : part))}
+                  </Txt>
+                )}
               </View>
             </Pressable>
           );
@@ -79,10 +101,25 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
       {error ? <Txt variant="small" tone="negative" style={{ paddingHorizontal: space.md }}>{error}</Txt> : null}
       {replyTo ? (
         <Pressable onPress={() => setReplyTo(null)} style={styles.replying}>
-          <Txt variant="small" tone="dim" numberOfLines={1}>Replying to {replyTo.from.displayName}: {replyTo.text}  ✕</Txt>
+          <Txt variant="small" tone="dim" numberOfLines={1}>Replying to {replyTo.from.displayName}: {plainText(replyTo.text)}  ✕</Txt>
         </Pressable>
       ) : null}
+      {tray && me ? (
+        <View style={styles.tray} testID="sticker-tray">
+          {STICKERS.map((s) => (
+            <Pressable key={s.code} testID={`sticker-${s.code}`} accessibilityRole="button" accessibilityLabel={`Send sticker: ${s.caption}`} onPress={() => sendSticker(s.code)}
+              style={({ pressed }) => [styles.trayItem, pressed && { backgroundColor: colors.surfaceRaised }]}>
+              <Person look={lookOf(me)} size={58} expression={s.face} />
+              <Txt variant="tiny" tone="dim" numberOfLines={1}>{s.caption}</Txt>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <View style={styles.composer}>
+        <Pressable testID="chat-stickers" accessibilityRole="button" accessibilityLabel="Stickers" accessibilityState={{ expanded: tray }} onPress={() => setTray((open) => !open)}
+          style={[styles.stickerButton, tray && { borderColor: colors.accent }]}>
+          <Icon name="smile" color={tray ? colors.accent : colors.text} size={22} />
+        </Pressable>
         <TextInput
           testID="chat-input" accessibilityLabel="Message" value={text} onChangeText={setText}
           placeholder="Message" placeholderTextColor={colors.textFaint} maxLength={MAX_CHAT_LENGTH}
@@ -97,8 +134,14 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
 
 const styles = StyleSheet.create({
   quote: { borderLeftWidth: 3, borderLeftColor: colors.info, backgroundColor: colors.surfaceRaised, padding: space.sm, borderRadius: radius.sm, marginVertical: 2 },
+  sticker: { alignItems: 'flex-start', marginTop: 2 },
+  caption: { marginTop: -8, marginLeft: 6, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
+  captionText: { color: colors.onAccent, fontWeight: '800', fontSize: 12 },
+  tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 2, padding: space.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
+  trayItem: { width: 78, alignItems: 'center', paddingVertical: 4, borderRadius: radius.md },
+  stickerButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   replying: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: colors.surfaceRaised },
   composer: { flexDirection: 'row', gap: space.sm, padding: space.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
-  input: { flex: 1, minHeight: 44, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: space.lg, fontSize: 15 },
+  input: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: space.lg, fontSize: 15 },
   sendButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
 });

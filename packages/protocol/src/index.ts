@@ -27,7 +27,19 @@ export interface PublicUser {
   displayName: string;
   /** Index into the client's own avatar set. */
   avatar: number;
+  /**
+   * The avatar the player built, as a short code the client draws (one character per choice), or
+   * an empty string if they have not built one. The server only checks its shape, see isLookCode.
+   */
+  look: string;
   verified: boolean;
+}
+
+/** The longest look code the server keeps. */
+export const LOOK_MAX_LENGTH = 32;
+/** True for a well-formed look code: 1 to 32 digits or lower-case letters. */
+export function isLookCode(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-z]{1,32}$/.test(value);
 }
 
 export type IdentityStatus = 'none' | 'pending' | 'verified' | 'failed';

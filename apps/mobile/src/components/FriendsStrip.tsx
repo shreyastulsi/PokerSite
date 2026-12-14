@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import type { Friend } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
 import { Icon } from '@/components/Icons';
-import { Avatar, Row, Tag, Txt } from '@/components/ui';
+import { Bust, Row, Tag, Txt } from '@/components/ui';
 import { sortFriends, stakeLabel } from '@/lib/lobby';
 import { colors, radius, space } from '@/theme';
 
@@ -52,7 +52,7 @@ export function FriendsStrip(props: { friends: Friend[] }) {
               accessibilityLabel={`${f.user.displayName} is playing ${f.playing!.game} ${stakeLabel(f.playing!)} at ${f.playing!.name}`}
               onPress={() => openFriend(f)} style={({ pressed }) => [styles.playingCard, pressed && { backgroundColor: colors.surfaceRaised }]}>
               <Row>
-                <Avatar user={f.user} size={40} ring={colors.positive} />
+                <Bust user={f.user} size={50} expression="happy" dot={colors.positive} />
                 <View style={{ flex: 1 }}>
                   <Txt numberOfLines={1} style={{ fontWeight: '700' }}>{f.user.displayName}</Txt>
                   <Txt variant="tiny" tone="positive">PLAYING NOW</Txt>
@@ -72,7 +72,7 @@ export function FriendsStrip(props: { friends: Friend[] }) {
             <Pressable key={f.user.id} testID={`friend-${f.user.username}`} accessibilityRole="button"
               accessibilityLabel={`${f.user.displayName}, ${f.online ? 'online' : 'offline'}`}
               onPress={() => openFriend(f)} style={[styles.tile, !f.online && { opacity: 0.6 }]}>
-              <Avatar user={f.user} size={48} ring={f.online ? colors.positive : undefined} />
+              <Bust user={f.user} size={56} expression={f.online ? 'neutral' : 'sleep'} dot={f.online ? colors.positive : undefined} />
               <Txt variant="small" numberOfLines={1} style={{ marginTop: space.xs, maxWidth: 72 }}>{f.user.displayName}</Txt>
               <Txt variant="tiny" tone={f.online ? 'positive' : 'faint'}>{f.online ? 'Online' : 'Offline'}</Txt>
             </Pressable>
