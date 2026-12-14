@@ -121,6 +121,7 @@ export default function TableScreen() {
     if (!hand) return;
     run(() => send({ type: 'table.action', tableId, handId: hand.handId, action }));
   };
+  const emptySeat = table.seats.find((seat) => !seat.user);
   const openSit = (seat: number) => {
     if (!me?.eligibility.canPlay) { setError(me?.eligibility.reason ?? 'Confirm your location before sitting down.'); return; }
     const preferred = Math.min(table.config.maxBuyIn, Math.max(table.config.minBuyIn, bb * (config?.buyIn.defaultBigBlinds ?? 100)));
@@ -294,26 +295,32 @@ export default function TableScreen() {
             </View>
           </>
         ) : (
-          <View style={styles.watching}>
-            <Txt tone="dim" center style={{ paddingVertical: space.md }}>
-              You are watching. Tap an empty seat to sit down (buy-in {formatCents(table.config.minBuyIn)} to {formatCents(table.config.maxBuyIn)}).
-            </Txt>
-          </View>
+          // Watching needs one line, so the table gets the rest of the screen.
+          <Row between style={styles.watching}>
+            <View style={{ flex: 1 }}>
+              <Txt style={{ fontWeight: '700' }}>Watching</Txt>
+              <Txt variant="small" tone="dim">Buy-in {formatCents(table.config.minBuyIn)} to {formatCents(table.config.maxBuyIn)}</Txt>
+            </View>
+            {emptySeat !== undefined
+              ? <Button testID="watch-sit" small label="Sit down" onPress={() => openSit(emptySeat.seat)} />
+              : <Txt variant="small" tone="dim">Table is full</Txt>}
+          </Row>
         )}
       </View>
 
       <Sheet visible={sitSeat !== null} title="Buy in" onClose={() => setSitSeat(null)}>
-        <Txt tone="dim" style={{ marginBottom: space.md }}>
-          Between {formatCents(table.config.minBuyIn)} and {formatCents(table.config.maxBuyIn)}. Your balance is {formatCents(me?.balance ?? 0)}.
-          Chips go back to your wallet when you leave. Nothing is taken from any pot.
-        </Txt>
-        <Input testID="buyin-amount" label="Amount in dollars" value={buyIn} onChangeText={setBuyIn} keyboardType="decimal-pad" />
+        <Row between style={{ marginBottom: space.sm }}>
+          <Txt variant="small" tone="dim">{formatCents(table.config.minBuyIn)} to {formatCents(table.config.maxBuyIn)}</Txt>
+          <Txt variant="small" tone="dim">Balance {formatCents(me?.balance ?? 0)}</Txt>
+        </Row>
+        <Input testID="buyin-amount" accessibilityLabel="Amount in dollars" value={buyIn} onChangeText={setBuyIn} keyboardType="decimal-pad" />
         <Row style={{ marginBottom: space.md }}>
           {[table.config.minBuyIn, Math.round((table.config.minBuyIn + table.config.maxBuyIn) / 2), table.config.maxBuyIn].map((v) => (
             <Button key={v} small kind="secondary" label={formatCents(v)} onPress={() => setBuyIn((v / 100).toFixed(2))} style={{ flex: 1 }} />
           ))}
         </Row>
         <Button testID="confirm-sit" label="Sit down" onPress={confirmSit} />
+        <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>No rake. Your chips go back to your wallet when you leave.</Txt>
       </Sheet>
 
       <Sheet visible={menu} title="Table" onClose={() => setMenu(false)}>
@@ -422,11 +429,12 @@ const styles = StyleSheet.create({
   strength: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 10, paddingVertical: 2, marginBottom: 2 },
   switcher: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', gap: 2, minWidth: 70 },
   bottom: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
-  // The bottom panel keeps one height whether it holds the betting controls, a question or a line of
-  // text. Otherwise the table above it would resize every time the turn passes.
+  // While you are seated the bottom panel keeps one height whether it holds the betting controls, a
+  // question or a line of text. Otherwise the table above it would resize every time the turn passes.
+  // While you only watch it is a single slim row.
   myCards: { marginBottom: space.sm, minHeight: 78 },
   actions: { minHeight: 146, justifyContent: 'center' },
-  watching: { minHeight: 78 + space.sm + 146, justifyContent: 'center' },
+  watching: { minHeight: 44, gap: space.md },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },
 });
