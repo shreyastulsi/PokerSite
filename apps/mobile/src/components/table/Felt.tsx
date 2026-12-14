@@ -6,10 +6,12 @@ import { Bear } from '@/components/Bear';
 import { PlayingCard } from '@/components/PlayingCard';
 import { ChipStack, TableArt } from '@/components/table/Art';
 import { Person } from '@/components/Person';
-import { Arrive, Burst, FlightLayer, Flip, FloatUp, Pop, Throw } from '@/components/table/Motion';
+import { Arrive, Burst, FlightLayer, Flip, FloatUp, Pop, StandOut, Throw, Veil } from '@/components/table/Motion';
 import { Lights, Snow, Stars } from '@/components/Weather';
+import { useRevealStep } from '@/lib/hooks';
 import { lookOf, type Expression } from '@/lib/look';
 import { reactionFace, reactionFor } from '@/lib/reactions';
+import { REVEAL_AT, revealOf } from '@/lib/showdown';
 import type { TableEmote } from '@/lib/store';
 import { useWeather } from '@/lib/weather';
 import { MOTION_FACTOR, changeFlights, dealPlan, type Flight, type Geometry, type MotionSpeed } from '@/lib/tableMotion';
@@ -134,6 +136,12 @@ export function Felt(props: {
       deck: { x: size.w / 2, y: size.h / 2 },
     };
   }, [size.w, size.h, mySeat, count]);
+  // A showdown is revealed in steps: the table goes dark, the winner's cards light up and stand out,
+  // the five cards that play are picked out, then the win is celebrated and the lights come back up.
+  const reveal = useMemo(() => revealOf(table), [table]);
+  const step = useRevealStep(reveal && hand ? hand.handId : null, factor);
+  const lightsDown = !!reveal && step >= 1 && step <= 4;
+  const picked = !!reveal && step >= 3;
   const [flights, setFlights] = useState<Flight[]>([]);
   const landed = useCallback((id: string) => setFlights((list) => list.filter((flight) => flight.id !== id)), []);
   // No deal is played for the hand that was already under way when the table was opened.
@@ -151,7 +159,7 @@ export function Felt(props: {
     const was = before.current;
     before.current = table;
     if (!was || was.id !== table.id || size.w === 0) return;
-    const added = changeFlights(was, table, geometry, factor);
+    const added = changeFlights(was, table, geometry, factor, revealOf(table) ? REVEAL_AT.win * factor : 0);
     if (added.length > 0) setFlights((list) => [...list, ...added].slice(-48));
   }, [table, geometry, factor, size.w]);
 
@@ -188,7 +196,9 @@ export function Felt(props: {
       <View style={styles.watermark} pointerEvents="none"><Bear size={42} /></View>
 
       {/* Three slots of fixed height (pot, board, notes), so the pot and the board never move. */}
-      <View style={styles.center} pointerEvents="none">
+      <Veil on={lightsDown} duration={300 * factor} />
+      {/* Once the five are picked out, the board stands above the dark with the cards that do not play dimmed. */}
+      <View style={[styles.center, picked && { zIndex: 6 }]} pointerEvents="none">
         <View style={styles.potSlot}>
           {hand && hand.totalPot > 0 ? (
             <Pop key={hand.totalPot} still={still}>
@@ -204,19 +214,22 @@ export function Felt(props: {
             <View key={b} style={[styles.board, { width: 5 * cardWidth + 4 * 4, height: Math.round(cardWidth * 1.4) }]} accessibilityLabel={boards.length > 1 ? `Board ${b + 1}` : 'Board'}>
               {board.map((card, i) => {
                 const delay = Math.max(0, i - (alreadyShown[b] ?? 0)) * 130 * factor;
-                return (
+                const plays = picked && !!reveal?.board[b]?.includes(card);
+                const face = (
                   <Flip
-                    key={`${hand?.handId}-${card}`} delay={delay} duration={still ? 1 : 340 * factor}
+                    delay={delay} duration={still ? 1 : 340 * factor}
                     back={<PlayingCard card={null} width={cardWidth} />}
-                    front={<PlayingCard card={card} width={cardWidth} shine={still ? undefined : 'once'} shineDelay={delay + 300 * factor} />} />
+                    front={<PlayingCard card={card} width={cardWidth} shine={still ? undefined : 'once'} shineDelay={delay + 300 * factor} highlight={plays} dimmed={picked && !plays} />} />
                 );
+                // Always wrapped, so a card is not turned over again when the five are picked out.
+                return <StandOut key={`${hand?.handId}-${card}`} on={plays} scale={1.07} dy={-7} duration={260 * factor}>{face}</StandOut>;
               })}
             </View>
           ))}
           {!hand ? <Text style={[font.small, { color: colors.textDim, textAlign: 'center' }]}>Waiting for players…</Text> : null}
         </View>
         <View style={styles.noteSlot}>
-          {winnerLine ? (
+          {winnerLine && (!reveal || picked) ? (
             <Pop still={still}><View style={styles.winnerPill}><Text style={styles.winnerText} numberOfLines={1}>{winnerLine}</Text></View></Pop>
           ) : (
             <>
@@ -261,7 +274,10 @@ export function Felt(props: {
         const mine = table.me?.seat === seat.seat;
         const acting = hand?.actingSeat === seat.seat;
         const isButton = hand?.buttonSeat === seat.seat;
-        const won = winnersBySeat.get(seat.seat);
+        // At a showdown nobody is marked as the winner until the lights have gone down and their cards come up.
+        const won = !reveal || step >= 2 ? winnersBySeat.get(seat.seat) : undefined;
+        const lit = !!reveal && reveal.winners.includes(seat.seat) && step >= 2;
+        const playing = reveal?.hole[seat.seat] ?? [];
         const emote = props.emotes.filter((e) => e.target === null && e.seat === seat.seat && clock - e.at < 3200).at(-1);
         const bubble = props.bubbles?.filter((b) => b.seat === seat.seat).at(-1);
         const deadline = hand?.actionDeadline ?? null;
@@ -277,7 +293,7 @@ export function Felt(props: {
         const stackLine = won ? `+${money(won)}` : hs?.allIn ? 'All in' : seat.status === 'sittingOut' ? 'Sitting out' : seat.disconnected ? 'Reconnecting…' : money(seat.stack);
         const bubbleBelow = plate.y < 24;
         // The face the avatar pulls: a reaction just sent comes first, then how the hand is going.
-        const lost = !!hand?.winners && !!hs?.inHand && !hs.folded && !won;
+        const lost = !!hand?.winners && (!reveal || step >= 2) && !!hs?.inHand && !hs.folded && !won;
         const expression: Expression = emote ? reactionFace(emote.emote)
           : bubble?.face ? bubble.face
           : won ? 'happy'
@@ -287,7 +303,7 @@ export function Felt(props: {
                   : 'neutral';
 
         return (
-          <View key={seat.seat} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <View key={seat.seat} style={[StyleSheet.absoluteFill, lit && lightsDown && { zIndex: 6 }]} pointerEvents="box-none">
             {hs && hs.bet > 0 && size.w > 0 ? (
               <View style={[styles.betSlot, { left: chip.x, top: chip.y }]} pointerEvents="none">
                 <View style={styles.bet}>
@@ -336,16 +352,25 @@ export function Felt(props: {
               </View>
 
               {/* Cards shown at showdown are turned face up beside the player, on the side facing the table. */}
-              {hs?.inHand && !hs.folded && hs.cards && !mine ? (
+              {/* My own cards are held under the table, except when they win a showdown: then they are shown here like anyone's. */}
+              {hs?.inHand && !hs.folded && hs.cards && (!mine || lit) ? (
                 <View style={[styles.shown, cardsLeft ? { right: POD_W - 22, justifyContent: 'flex-end' } : { left: POD_W - 22 }]}>
-                  {hs.cards.map((card, i) => (
-                    <View key={card} style={{ marginLeft: i === 0 ? 0 : hs.cards!.length > 2 ? -12 : -4, transform: [{ rotate: `${(i - (hs.cards!.length - 1) / 2) * 7}deg` }] }}>
-                      <Flip
-                        delay={i * 90 * factor} duration={still ? 1 : 300 * factor}
-                        back={<PlayingCard card={null} width={28} />}
-                        front={<PlayingCard card={card} width={28} highlight={!!won} />} />
+                  <StandOut on={lit} scale={1.5} dx={cardsLeft ? -12 : 12} dy={-8} duration={320 * factor}>
+                    <View style={{ flexDirection: 'row' }}>
+                      {hs.cards.map((card, i) => {
+                        // First all of the winner's cards are lit; then only the ones that play.
+                        const plays = playing.includes(card);
+                        return (
+                          <View key={card} style={{ marginLeft: i === 0 ? 0 : hs.cards!.length > 2 ? -12 : -4, transform: [{ rotate: `${(i - (hs.cards!.length - 1) / 2) * 7}deg` }] }}>
+                            <Flip
+                              delay={i * 90 * factor} duration={still ? 1 : 300 * factor}
+                              back={<PlayingCard card={null} width={28} />}
+                              front={<PlayingCard card={card} width={28} highlight={reveal ? lit && (!picked || plays) : !!won} dimmed={lit && picked && !plays} />} />
+                          </View>
+                        );
+                      })}
                     </View>
-                  ))}
+                  </StandOut>
                 </View>
               ) : null}
 
@@ -363,10 +388,10 @@ export function Felt(props: {
                 </View>
               ) : null}
 
-              {won && !still ? (
+              {won && !still && (!reveal || step >= 4) ? (
                 <View style={styles.winSlot} pointerEvents="none">
-                  <Burst delay={420 * factor} />
-                  <FloatUp key={hand?.handId} delay={420 * factor}><Text style={styles.winText}>+{money(won)}</Text></FloatUp>
+                  <Burst delay={reveal ? 0 : 420 * factor} />
+                  <FloatUp key={hand?.handId} delay={reveal ? 0 : 420 * factor}><Text style={styles.winText}>+{money(won)}</Text></FloatUp>
                 </View>
               ) : null}
 
@@ -398,7 +423,8 @@ export function Felt(props: {
         );
       })}
 
-      <FlightLayer flights={flights} onDone={landed} />
+      {/* Chips in the air cross above the dark. */}
+      <View style={[StyleSheet.absoluteFill, { zIndex: 7 }]} pointerEvents="none"><FlightLayer flights={flights} onDone={landed} /></View>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         {size.w > 0 ? throws.map((e) => (
           <Throw key={e.id} from={geometry.plate(e.seat)} to={geometry.plate(e.target ?? e.seat)} glyph={reactionFor(e.emote).glyph} still={still} />

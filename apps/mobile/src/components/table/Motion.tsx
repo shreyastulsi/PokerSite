@@ -69,6 +69,35 @@ export function Pop(props: { children: ReactNode; still?: boolean }) {
   );
 }
 
+/**
+ * The lights going down over the table for a showdown, and coming back up. Whatever is to stay
+ * lit is drawn above it. Touches pass through.
+ */
+export function Veil(props: { on: boolean; duration: number }) {
+  const shade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(shade, { toValue: props.on ? 1 : 0, duration: Math.max(1, props.duration), easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }).start();
+  }, [props.on, props.duration, shade]);
+  return <Animated.View testID="showdown-veil" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.veil, { opacity: shade }]} />;
+}
+
+/** Something stepping forward: it grows and moves a little while `on`, and settles back after. */
+export function StandOut(props: { on: boolean; scale: number; dx?: number; dy?: number; duration: number; children: ReactNode }) {
+  const out = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(out, { toValue: props.on ? 1 : 0, duration: Math.max(1, props.duration), easing: Easing.out(Easing.back(1.6)), useNativeDriver: NATIVE }).start();
+  }, [props.on, props.duration, out]);
+  return (
+    <Animated.View style={{ transform: [
+      { translateX: out.interpolate({ inputRange: [0, 1], outputRange: [0, props.dx ?? 0] }) },
+      { translateY: out.interpolate({ inputRange: [0, 1], outputRange: [0, props.dy ?? 0] }) },
+      { scale: out.interpolate({ inputRange: [0, 1], outputRange: [1, props.scale] }) },
+    ] }}>
+      {props.children}
+    </Animated.View>
+  );
+}
+
 /** Rises and fades: the amount a winner just collected. */
 export function FloatUp(props: { children: ReactNode; delay?: number }) {
   const progress = useRef(new Animated.Value(0)).current;
@@ -234,5 +263,6 @@ export function FlightLayer(props: { flights: Flight[]; onDone: (id: string) => 
 
 const styles = StyleSheet.create({
   glow: { position: 'absolute', left: -3, right: -3, top: -3, bottom: -3, borderWidth: 3 },
+  veil: { backgroundColor: 'rgba(2,5,14,0.78)', zIndex: 5 },
   throwGlyph: { fontSize: 26, lineHeight: 32, textAlign: 'center' },
 });

@@ -74,7 +74,7 @@ export function dealPlan(table: TableView, geometry: Geometry, factor: number): 
 }
 
 /** Everything that moves between two views of the same hand: bets going in, bets collected, folds, the pot paid. */
-export function changeFlights(before: TableView, after: TableView, geometry: Geometry, factor: number): Flight[] {
+export function changeFlights(before: TableView, after: TableView, geometry: Geometry, factor: number, payoutDelay = 0): Flight[] {
   const was = before.hand;
   const now = after.hand;
   if (!was || !now || was.handId !== now.handId || factor === 0) return [];
@@ -99,7 +99,8 @@ export function changeFlights(before: TableView, after: TableView, geometry: Geo
     winners.forEach((seat) => {
       flights.push({
         id: nextId(), kind: 'pot', from: geometry.pot, to: geometry.plate(seat),
-        delay: (collected ? 300 : 80) * factor, duration: 520 * factor, fadeOut: true,
+        // At a showdown the pot waits until the winning hand has been shown.
+        delay: payoutDelay + (collected ? 300 : 80) * factor, duration: 520 * factor, fadeOut: true,
       });
     });
   }

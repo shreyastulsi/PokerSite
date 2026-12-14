@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { TableTabs, TableTiles, type TabTable } from '@/components/table/MultiTa
 import { Arrive, Pop } from '@/components/table/Motion';
 import { Bust, Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { useLoad, useNow, usePoll } from '@/lib/hooks';
+import { useLoad, useNow, usePoll, useRevealStep } from '@/lib/hooks';
 import { useRunOut } from '@/lib/runOut';
 import { setWeather } from '@/lib/weather';
 import { QUICK_LINES, REACTIONS, THROWABLES } from '@/lib/reactions';
@@ -26,6 +26,7 @@ import { stickerOf } from '@/lib/stickers';
 import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { offeredHand, shareableHand } from '@/lib/shareOffer';
+import { revealOf } from '@/lib/showdown';
 import { tabIds, tableToJumpTo, turnKey } from '@/lib/multiTable';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space, themeName } from '@/theme';
@@ -84,6 +85,9 @@ export default function TableScreen() {
   const shownHand = table?.hand ? { handId: table.hand.handId, over: !!table.hand.winners } : null;
   const shareable = shareableHand(lastHand, shownHand);
   const offered = offeredHand(askShare, lastHand, shownHand);
+  // When I win a showdown, the cards in my hand that play are picked out in step with the table.
+  const reveal = useMemo(() => revealOf(table), [table]);
+  const revealAt = useRevealStep(reveal && table?.hand ? table.hand.handId : null, MOTION_FACTOR[motion]);
   // The bet being sized. The panel for it floats over the table; the buttons stay in the dock.
   const sizing = useBetSizing(table?.hand ?? null, table?.me?.legal ?? null);
   const chooseAskShare = (ask: boolean) => { setState({ askShare: ask }); void setItem('share.ask', ask ? 'on' : 'off'); };
@@ -239,6 +243,7 @@ export default function TableScreen() {
   };
   const myHandSeat = my && hand ? hand.seats.find((s) => s.seat === my.seat) : undefined;
   const justSwitched = Date.now() - switchedAt.current < 500;
+  const myFive = my ? reveal?.hole[my.seat] : undefined;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}>
@@ -355,7 +360,8 @@ export default function TableScreen() {
                     <View key={`${hand?.handId}-${c}`} style={{ marginLeft: i === 0 ? 0 : -8, transform: [{ rotate: `${(i - (my.holeCards.length - 1) / 2) * 6}deg` }] }}>
                       <Arrive from="below" delay={justSwitched ? 0 : (180 + i * 90) * MOTION_FACTOR[motion]} duration={justSwitched ? 1 : Math.max(1, 240 * MOTION_FACTOR[motion])}>
                         <PlayingCard
-                          card={c} width={my.holeCards.length > 2 ? 38 : 46} dimmed={!!myHandSeat?.folded}
+                          card={c} width={my.holeCards.length > 2 ? 38 : 46}
+                          dimmed={!!myHandSeat?.folded || (!!myFive && revealAt >= 3 && !myFive.includes(c))} highlight={!!myFive && revealAt >= 3 && myFive.includes(c)}
                           shine={MOTION_FACTOR[motion] === 0 || myHandSeat?.folded ? undefined : 'loop'} shineDelay={700 + i * 220} />
                       </Arrive>
                     </View>
