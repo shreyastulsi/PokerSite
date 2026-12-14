@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import type { HandHistory } from '@poker/protocol';
-import { HandReplay } from '@/components/HandReplay';
+import { Replayer } from '@/components/replay/Replayer';
 import { Banner, Loading, Screen } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
@@ -10,10 +10,10 @@ export default function SharedHand() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const hand = useLoad(() => api<HandHistory>('GET', `/shared/${token}`), [token]);
   return (
-    <Screen title="Shared hand" back>
+    <Screen title={hand.data ? `Hand #${hand.data.handNumber}` : 'Shared hand'} back scroll={false} padded={false}>
       {hand.loading && !hand.data ? <Loading /> : null}
       {hand.error ? <Banner tone="negative" text={hand.error} /> : null}
-      {hand.data ? <HandReplay hand={hand.data} /> : null}
+      {hand.data ? <Replayer hand={hand.data} /> : null}
     </Screen>
   );
 }

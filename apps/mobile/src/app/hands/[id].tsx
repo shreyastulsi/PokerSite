@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Share } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import type { HandHistory } from '@poker/protocol';
-import { HandReplay } from '@/components/HandReplay';
+import { Replayer } from '@/components/replay/Replayer';
 import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Banner, Button, Loading, Screen, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { space } from '@/theme';
 
+/** One of your own hands, replayed. Share sends it to friends or your story; the breakdown has a link to send anywhere. */
 export default function HandScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const hand = useLoad(() => api<HandHistory>('GET', `/hands/${id}`), [id]);
@@ -23,15 +24,15 @@ export default function HandScreen() {
     } catch (e) { setError(errorText(e)); }
   };
   return (
-    <Screen title="Hand" back>
+    <Screen title={hand.data ? `Hand #${hand.data.handNumber}` : 'Hand'} back scroll={false} padded={false}
+      right={hand.data ? <Button small testID="send-hand" label="Share" onPress={() => setSending(true)} /> : undefined}>
       {hand.loading && !hand.data ? <Loading /> : null}
       {hand.error ? <Banner tone="negative" text={hand.error} /> : null}
-      {error ? <Banner tone="negative" text={error} /> : null}
       {hand.data ? (
-        <HandReplay hand={hand.data} footer={(
+        <Replayer hand={hand.data} footer={(
           <>
-            <Button testID="send-hand" label="Send to friends or my story" onPress={() => setSending(true)} style={{ marginTop: space.xl }} />
-            <Button testID="share-hand" kind="secondary" label="Share a link" onPress={() => void share()} style={{ marginTop: space.sm }} />
+            {error ? <Banner tone="negative" text={error} /> : null}
+            <Button testID="share-hand" kind="secondary" label="Share a link" onPress={() => void share()} style={{ marginTop: space.lg }} />
             {shared ? <Txt testID="share-token" variant="small" tone="dim" selectable style={{ marginTop: space.sm }}>Share code: {shared}</Txt> : null}
             <Txt variant="small" tone="faint" style={{ marginTop: space.xs }}>A shared hand shows only cards that were shown at the table, plus your own.</Txt>
           </>

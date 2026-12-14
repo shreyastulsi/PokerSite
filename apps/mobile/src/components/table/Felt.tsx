@@ -47,7 +47,11 @@ const CLOCK_LENGTH = 2 * (POD_W - 2 - 2 * CLOCK_R) + 2 * (PLATE_H - 2 - 2 * CLOC
  * room in front of them for their bets, clear of the pot and the board.
  */
 function position(offset: number, count: number, rx: number, ry: number): { x: number; y: number } {
-  const angle = Math.PI / 2 + (2 * Math.PI * offset) / count;
+  let angle = Math.PI / 2 + (2 * Math.PI * offset) / count;
+  // With four or eight round the table a seat would land exactly at each side, on top of the board.
+  // Those two are lifted towards the corners. (Tables seat two, six or nine; a replay seats whoever was dealt in.)
+  if (count % 4 === 0 && offset * 4 === count) angle += count === 4 ? Math.PI / 6 : Math.PI / 18;
+  if (count % 4 === 0 && offset * 4 === count * 3) angle -= count === 4 ? Math.PI / 6 : Math.PI / 18;
   const up = Math.sin(angle);
   return { x: 50 + rx * Math.cos(angle), y: 50 + ry * Math.sign(up) * Math.abs(up) ** 0.7 };
 }
@@ -253,6 +257,8 @@ export function Felt(props: {
         }
 
         const hs = handSeat(seat.seat);
+        // My own cards are held below the table, not drawn at my seat. Someone watching has no seat of their own.
+        const mine = table.me?.seat === seat.seat;
         const acting = hand?.actingSeat === seat.seat;
         const isButton = hand?.buttonSeat === seat.seat;
         const won = winnersBySeat.get(seat.seat);
@@ -298,7 +304,7 @@ export function Felt(props: {
               style={[styles.pod, place]}>
               <View style={[StyleSheet.absoluteFill, faded && { opacity: 0.5 }]}>
                 {/* Face-down cards, tucked behind the player on the side facing the table. They appear as the dealt cards land. */}
-                {hs?.inHand && !hs.folded && !hs.cards && offset !== 0 ? (
+                {hs?.inHand && !hs.folded && !hs.cards && !mine ? (
                   <View style={[styles.backs, cardsLeft ? { left: -2 } : { right: -2 }]}>
                     <Arrive key={hand?.handId} delay={deal?.arrive.get(seat.seat) ?? 0} duration={still ? 1 : 90 * factor} from="above">
                       <View style={{ flexDirection: 'row' }}>
@@ -330,7 +336,7 @@ export function Felt(props: {
               </View>
 
               {/* Cards shown at showdown are turned face up beside the player, on the side facing the table. */}
-              {hs?.inHand && !hs.folded && hs.cards && offset !== 0 ? (
+              {hs?.inHand && !hs.folded && hs.cards && !mine ? (
                 <View style={[styles.shown, cardsLeft ? { right: POD_W - 22, justifyContent: 'flex-end' } : { left: POD_W - 22 }]}>
                   {hs.cards.map((card, i) => (
                     <View key={card} style={{ marginLeft: i === 0 ? 0 : hs.cards!.length > 2 ? -12 : -4, transform: [{ rotate: `${(i - (hs.cards!.length - 1) / 2) * 7}deg` }] }}>

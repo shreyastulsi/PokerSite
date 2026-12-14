@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { Card } from '@poker/protocol';
@@ -20,10 +20,22 @@ const SUIT_PATH: Record<string, string> = {
   c: 'M50 6 C62 6 71 15 71 27 C71 33 69 38 65 42 C68 41 71 40 74 40 C86 40 95 49 95 61 C95 73 86 82 74 82 C65 82 58 78 54 71 C55 81 58 90 63 96 L37 96 C42 90 45 81 46 71 C42 78 35 82 26 82 C14 82 5 73 5 61 C5 49 14 40 26 40 C29 40 32 41 35 42 C31 38 29 33 29 27 C29 15 38 6 50 6 Z',
 };
 
+/** Ids inside a drawing are shared by the whole page on the web, so every drawing makes up its own. */
+const useArtId = () => `pc${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+
 function Suit(props: { suit: string; size: number }) {
+  const id = useArtId();
+  const color = SUIT_COLOR[props.suit] ?? colors.card.spades;
   return (
     <Svg width={props.size} height={props.size} viewBox="0 0 100 100">
-      <Path d={SUIT_PATH[props.suit] ?? SUIT_PATH.s!} fill={`url(#pc-suit-${props.suit})`} />
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0.6" y2="1">
+          <Stop offset="0" stopColor={lighten(color, 0.28)} />
+          <Stop offset="0.5" stopColor={color} />
+          <Stop offset="1" stopColor={darken(color, 0.18)} />
+        </LinearGradient>
+      </Defs>
+      <Path d={SUIT_PATH[props.suit] ?? SUIT_PATH.s!} fill={`url(#${id})`} />
     </Svg>
   );
 }
@@ -63,6 +75,7 @@ function Sheen(props: { width: number; height: number; mode: 'once' | 'loop'; de
 export function PlayingCard(props: {
   card: Card | null; width?: number; dimmed?: boolean; highlight?: boolean; shine?: 'once' | 'loop'; shineDelay?: number;
 }) {
+  const id = useArtId();
   const width = props.width ?? 44;
   const height = Math.round(width * 1.4);
   const corner = Math.max(3, width * 0.13);
@@ -79,17 +92,17 @@ export function PlayingCard(props: {
       <View accessibilityLabel="Face-down card" style={frame}>
         <Svg width={width} height={height} viewBox="0 0 100 140">
           <Defs>
-            <LinearGradient id="pc-back" x1="0" y1="0" x2="1" y2="1">
+            <LinearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="1">
               <Stop offset="0" stopColor={lighten(colors.card.back, 0.22)} />
               <Stop offset="0.55" stopColor={colors.card.back} />
               <Stop offset="1" stopColor={darken(colors.card.back, 0.28)} />
             </LinearGradient>
-            <LinearGradient id="pc-gloss" x1="0" y1="0" x2="0.7" y2="1">
+            <LinearGradient id={`${id}g`} x1="0" y1="0" x2="0.7" y2="1">
               <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.5} />
               <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100" height="140" rx={rx} fill="url(#pc-back)" />
+          <Rect x="0" y="0" width="100" height="140" rx={rx} fill={`url(#${id}b)`} />
           <Rect x="5" y="5" width="90" height="130" rx={Math.max(2, rx - 4)} fill="none" stroke={colors.card.backEdge} strokeWidth={detailed ? 3 : 7} opacity={0.9} />
           {detailed ? (
             <>
@@ -101,7 +114,7 @@ export function PlayingCard(props: {
               <Circle cx="50" cy="70" r="6" fill={colors.card.backEdge} />
             </>
           ) : null}
-          <Path d={`M0 ${rx} Q0 0 ${rx} 0 L78 0 L0 92 Z`} fill="url(#pc-gloss)" />
+          <Path d={`M0 ${rx} Q0 0 ${rx} 0 L78 0 L0 92 Z`} fill={`url(#${id}g)`} />
         </Svg>
       </View>
     );
@@ -117,18 +130,13 @@ export function PlayingCard(props: {
       style={[frame, { opacity: props.dimmed ? 0.45 : 1 }]}>
       <Svg width={width} height={height} viewBox="0 0 100 140" style={{ position: 'absolute', left: 0, top: 0 }}>
         <Defs>
-          <LinearGradient id="pc-face" x1="0" y1="0" x2="1" y2="1">
+          <LinearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor="#FFFFFF" />
             <Stop offset="0.6" stopColor={colors.card.face} />
             <Stop offset="1" stopColor={darken(colors.card.face, 0.12)} />
           </LinearGradient>
-          <LinearGradient id={`pc-suit-${suit}`} x1="0" y1="0" x2="0.6" y2="1">
-            <Stop offset="0" stopColor={lighten(color, 0.28)} />
-            <Stop offset="0.5" stopColor={color} />
-            <Stop offset="1" stopColor={darken(color, 0.18)} />
-          </LinearGradient>
         </Defs>
-        <Rect x="0.75" y="0.75" width="98.5" height="138.5" rx={rx} fill="url(#pc-face)" stroke={props.highlight ? colors.positive : colors.card.edge} strokeWidth={props.highlight ? 4 : 1.5} />
+        <Rect x="0.75" y="0.75" width="98.5" height="138.5" rx={rx} fill={`url(#${id}f)`} stroke={props.highlight ? colors.positive : colors.card.edge} strokeWidth={props.highlight ? 4 : 1.5} />
       </Svg>
       {detailed ? (
         <>
