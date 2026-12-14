@@ -36,6 +36,8 @@ export interface TestOptions {
   config?: Partial<ServerConfig>;
   /** 'ledger' (default) is the real double-entry ledger; 'memory' is a small stand-in that isolates the table code. */
   wallet?: 'ledger' | 'memory';
+  /** Lets a test move the server's clock: the server reads the time as the real time plus `ms`. */
+  clock?: { ms: number };
 }
 
 let phoneCounter = 2_000_000_000 + Math.floor(Math.random() * 1_000_000) * 100;
@@ -64,6 +66,7 @@ export async function startTestApp(options: TestOptions = {}): Promise<TestApp> 
   const decks = new Map<Id, Card[]>();
   const app = await createApp({
     db, config, wallet,
+    ...(options.clock ? { now: () => Date.now() + options.clock!.ms } : {}),
     log: (message, error) => { errors.push(`${message} ${error instanceof Error ? error.stack ?? error.message : String(error ?? '')}`); },
     deckFor: (tableId) => { const deck = decks.get(tableId) ?? null; decks.delete(tableId); return deck; },
     sms: { async sendCode() { /* the code comes back in the API response in development mode */ } },

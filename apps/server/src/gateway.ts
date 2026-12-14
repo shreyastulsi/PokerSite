@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { ClientCommand, Id, ServerEvent } from '@poker/protocol';
+import type { ChatMessage, ClientCommand, Id, ServerEvent } from '@poker/protocol';
 import type { Accounts } from './app/accounts';
 import type { Social } from './app/social';
 import { AppError } from './errors';
@@ -29,6 +29,19 @@ export function createGateway(deps: {
 
   function publish(channel: string, event: ServerEvent): void {
     byChannel.get(channel)?.forEach((c) => c.send(event));
+  }
+
+  /** Hand a chat message to everyone connected who should see it. */
+  function deliverChat(message: ChatMessage): void {
+    publish(message.channel, { type: 'chat.message', message });
+    // Direct messages reach the other person even if they do not have the conversation open.
+    if (message.channel.startsWith('dm:')) {
+      const [, a, b] = message.channel.split(':');
+      for (const userId of [a, b]) {
+        if (!userId) continue;
+        byUser.get(userId)?.forEach((c) => { if (!c.channels.has(message.channel)) c.send({ type: 'chat.message', message }); });
+      }
+    }
   }
 
   /** Push a fresh `me` (balance, eligibility, restrictions) to all of a user's devices. */
@@ -62,15 +75,7 @@ export function createGateway(deps: {
         return;
       case 'chat.send': {
         const message = await deps.social().post(conn.userId, command.channel, command.text, command.replyTo);
-        publish(command.channel, { type: 'chat.message', message });
-        // Direct messages reach the other person even if they do not have the conversation open.
-        if (command.channel.startsWith('dm:')) {
-          const [, a, b] = command.channel.split(':');
-          for (const userId of [a, b]) {
-            if (!userId) continue;
-            byUser.get(userId)?.forEach((c) => { if (!c.channels.has(command.channel)) c.send({ type: 'chat.message', message }); });
-          }
-        }
+        deliverChat(message);
         return;
       }
       default:
@@ -129,5 +134,5 @@ export function createGateway(deps: {
   function closeUser(userId: Id): void { byUser.get(userId)?.forEach((c) => c.socket.close(4403, 'signed out')); }
   function stop(): void { clearInterval(heartbeat); byUser.forEach((set) => set.forEach((c) => c.socket.close(1001, 'server stopping'))); }
 
-  return { accept, isOnline, sendToUser, publish, pushMe, closeUser, stop };
+  return { accept, isOnline, sendToUser, publish, deliverChat, pushMe, closeUser, stop };
 }

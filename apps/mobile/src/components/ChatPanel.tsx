@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ChatMessage } from '@poker/protocol';
-import { MAX_CHAT_LENGTH } from '@poker/protocol';
+import { MAX_CHAT_LENGTH, handShareToken } from '@poker/protocol';
+import { SharedHandCard } from '@/components/HandCard';
 import { Icon } from '@/components/Icons';
 import { Person } from '@/components/Person';
 import { Avatar, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { lookOf } from '@/lib/look';
 import { send, subscribeChat } from '@/lib/socket';
-import { STICKERS, plainText, stickerOf, stickerText } from '@/lib/stickers';
+import { previewText } from '@/lib/inbox';
+import { STICKERS, stickerOf, stickerText } from '@/lib/stickers';
 import { setChat, useStore } from '@/lib/store';
 import { colors, font, radius, space } from '@/theme';
 
@@ -69,6 +71,7 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
         renderItem={({ item }) => {
           const quoted = item.replyTo ? messages.find((m) => m.id === item.replyTo) : null;
           const sticker = stickerOf(item.text);
+          const handToken = handShareToken(item.text);
           return (
             <Pressable onLongPress={() => setReplyTo(item)} accessibilityHint="Long press to reply" style={{ flexDirection: 'row', gap: space.sm }}>
               <Avatar user={item.from} size={props.compact ? 24 : 32} />
@@ -78,9 +81,12 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
                   <Text style={{ color: colors.textFaint, fontWeight: '400' }}>  {new Date(item.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text>
                 </Text>
                 {quoted ? (
-                  <View style={styles.quote}><Txt variant="small" tone="dim" numberOfLines={2}>{quoted.from.displayName}: {plainText(quoted.text)}</Txt></View>
+                  <View style={styles.quote}><Txt variant="small" tone="dim" numberOfLines={2}>{quoted.from.displayName}: {previewText(quoted.text)}</Txt></View>
                 ) : null}
-                {sticker ? (
+                {handToken ? (
+                  // A shared hand: the cards, the board and the result. Tap to watch it play out.
+                  <View style={styles.hand}><SharedHandCard token={handToken} /></View>
+                ) : sticker ? (
                   // A sticker: the sender's own avatar pulling the face, with its caption.
                   <View style={styles.sticker} accessibilityLabel={`Sticker: ${sticker.caption}`}>
                     <Person look={lookOf(item.from)} size={props.compact ? 72 : 96} expression={sticker.face} />
@@ -101,7 +107,7 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
       {error ? <Txt variant="small" tone="negative" style={{ paddingHorizontal: space.md }}>{error}</Txt> : null}
       {replyTo ? (
         <Pressable onPress={() => setReplyTo(null)} style={styles.replying}>
-          <Txt variant="small" tone="dim" numberOfLines={1}>Replying to {replyTo.from.displayName}: {plainText(replyTo.text)}  ✕</Txt>
+          <Txt variant="small" tone="dim" numberOfLines={1}>Replying to {replyTo.from.displayName}: {previewText(replyTo.text)}  ✕</Txt>
         </Pressable>
       ) : null}
       {tray && me ? (
@@ -134,6 +140,7 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
 
 const styles = StyleSheet.create({
   quote: { borderLeftWidth: 3, borderLeftColor: colors.info, backgroundColor: colors.surfaceRaised, padding: space.sm, borderRadius: radius.sm, marginVertical: 2 },
+  hand: { marginTop: 4, maxWidth: 320 },
   sticker: { alignItems: 'flex-start', marginTop: 2 },
   caption: { marginTop: -8, marginLeft: 6, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
   captionText: { color: colors.onAccent, fontWeight: '800', fontSize: 12 },

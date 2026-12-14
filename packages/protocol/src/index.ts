@@ -565,6 +565,50 @@ export function formatCents(cents: Cents, opts: { sign?: boolean } = {}): string
   return opts.sign && cents > 0 ? `+${body}` : body;
 }
 
+// ---------------------------------------------------------------- sharing hands, stories, conversations
+
+/** How long a hand stays on a story. */
+export const STORY_HOURS = 24;
+export const MAX_STORY_CAPTION = 80;
+/** How many friends one share can go to. */
+export const MAX_SHARE_FRIENDS = 8;
+
+/**
+ * A hand shared in a chat travels as a message whose whole text is `[hand:<token>]`. The token is
+ * the hand's share, opened with GET /shared/:token.
+ */
+export const handShareText = (token: string): string => `[hand:${token}]`;
+/** The share token a chat message carries, or null for any other message. */
+export function handShareToken(text: string): string | null {
+  return /^\[hand:([A-Za-z0-9_-]{6,64})\]$/.exec(text.trim())?.[1] ?? null;
+}
+
+/** POST /hands/:id/send */
+export interface ShareHandRequest {
+  /** Friends to send the hand to, as a message each. */
+  to?: Id[];
+  /** Also put it on the sender's story. */
+  story?: boolean;
+  /** A line to go with the story. */
+  caption?: string;
+}
+export interface ShareHandResult { token: string; sent: number; story: StoryItem | null }
+
+/** One hand on a story. */
+export interface StoryItem {
+  id: Id;
+  /** The shared hand: GET /shared/:token. */
+  token: string;
+  caption: string;
+  postedAt: Millis;
+  expiresAt: Millis;
+}
+/** One person's story: the hands they posted in the last day, oldest first. */
+export interface StoryFeed { user: PublicUser; mine: boolean; items: StoryItem[] }
+
+/** A direct conversation in the inbox: who it is with and the latest message. */
+export interface Conversation { user: PublicUser; online: boolean; lastText: string; lastAt: Millis; fromMe: boolean }
+
 export function dmChannel(a: Id, b: Id): string {
   return a < b ? `dm:${a}:${b}` : `dm:${b}:${a}`;
 }

@@ -8,6 +8,7 @@ import { createAccounts, type Accounts } from './app/accounts';
 import { createGroups } from './app/groups';
 import { createHistory } from './app/history';
 import { createSocial } from './app/social';
+import { createStories } from './app/stories';
 import type { ServerConfig } from './config';
 import type { Db } from './db';
 import { AppError } from './errors';
@@ -60,6 +61,8 @@ export async function createApp(deps: AppDeps): Promise<App> {
     tableSummary: (tableId) => tables.summaryOf(tableId),
   });
 
+  const stories = createStories({ db, history, social, now, deliver: gateway.deliverChat });
+
   await accounts.seedStates();
   const defaultGroupId = await groups.ensureDefaultGroup();
   tables = await createTableManager({ db, config, wallet, accounts, groups, history, gateway, now, log, ...(deps.deckFor ? { deckFor: deps.deckFor } : {}) });
@@ -83,7 +86,7 @@ export async function createApp(deps: AppDeps): Promise<App> {
   });
   server.setNotFoundHandler((_req, reply) => { void reply.status(404).send({ error: { code: 'notFound', message: 'Not found.' } }); });
 
-  registerHttp(server, { config, accounts, groups, social, history, wallet, tables, gateway });
+  registerHttp(server, { config, accounts, groups, social, history, stories, wallet, tables, gateway });
   server.get('/admin', async (_req, reply) => reply.type('text/html').header('cache-control', 'no-store').send(ADMIN_PAGE));
   server.get('/ws', { websocket: true }, (socket, req) => {
     const token = (req.query as { token?: string }).token ?? null;

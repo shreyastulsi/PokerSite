@@ -1,4 +1,4 @@
-import type { ChatMessage, Friend, FriendState, FriendTable, Id, Person, TableSummary } from '@poker/protocol';
+import type { ChatMessage, Conversation, Friend, FriendState, FriendTable, Id, Person, TableSummary } from '@poker/protocol';
 import { MAX_CHAT_LENGTH } from '@poker/protocol';
 import type { Db } from '../db';
 import { AppError, forbidden, invalid, notFound } from '../errors';
@@ -62,12 +62,13 @@ export function createSocial(deps: {
     return r.rows.map(toMessage).reverse();
   }
 
-  async function post(userId: Id, channel: string, text: string, replyTo?: Id): Promise<ChatMessage> {
+  /** `unmetered` is for messages the server writes on a player's behalf (a shared hand), which have their own limit. */
+  async function post(userId: Id, channel: string, text: string, replyTo?: Id, options: { unmetered?: boolean } = {}): Promise<ChatMessage> {
     await assertChannel(userId, channel);
     const body = text.trim();
     if (!body) throw invalid('Message is empty.');
     if (body.length > MAX_CHAT_LENGTH) throw invalid('Message is too long.');
-    if (!chatLimiter.allow(userId)) throw new AppError('rateLimited', 'Slow down a little.');
+    if (!options.unmetered && !chatLimiter.allow(userId)) throw new AppError('rateLimited', 'Slow down a little.');
     const r = await db.query<{ id: string }>(
       'INSERT INTO chat_message (channel, from_user, body, reply_to) VALUES ($1, $2, $3, $4) RETURNING id', [channel, userId, body, replyTo ?? null]);
     const full = await db.query<Record<string, unknown>>(
@@ -192,5 +193,21 @@ export function createSocial(deps: {
     await db.query('DELETE FROM friendship WHERE user_a = $1 AND user_b = $2', [a, b]);
   }
 
-  return { assertChannel, history, post, friends, requestFriend, acceptFriend, removeFriend, areFriends, searchPeople, suggestedPeople, linkFriends };
+  /** The player's direct conversations with their friends, latest first, each with its last message. */
+  async function conversations(userId: Id): Promise<Conversation[]> {
+    const r = await db.query<Record<string, unknown>>(
+      `SELECT c.body, c.sent_at, c.from_user, ${userCols('u', 'u_')}
+       FROM (SELECT DISTINCT ON (m.channel) m.channel, m.body, m.sent_at, m.from_user FROM chat_message m
+             WHERE m.channel LIKE $2 OR m.channel LIKE $3 ORDER BY m.channel, m.sent_at DESC) c
+       JOIN app_user u ON u.id::text = CASE WHEN split_part(c.channel, ':', 2) = $1 THEN split_part(c.channel, ':', 3) ELSE split_part(c.channel, ':', 2) END
+       WHERE EXISTS (SELECT 1 FROM friendship f WHERE f.status = 'accepted'
+         AND ((f.user_a::text = $1 AND f.user_b = u.id) OR (f.user_b::text = $1 AND f.user_a = u.id)))
+       ORDER BY c.sent_at DESC LIMIT 60`, [userId, `dm:${userId}:%`, `dm:%:${userId}`]);
+    return r.rows.map((row) => {
+      const user = publicUserFrom(row, 'u_');
+      return { user, online: deps.isOnline(user.id), lastText: row.body as string, lastAt: (row.sent_at as Date).getTime(), fromMe: row.from_user === userId };
+    });
+  }
+
+  return { assertChannel, history, post, conversations, friends, requestFriend, acceptFriend, removeFriend, areFriends, searchPeople, suggestedPeople, linkFriends };
 }

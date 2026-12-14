@@ -8,6 +8,7 @@ import { GAME_LABEL, formatCents } from '@poker/protocol';
 import { ChatPanel } from '@/components/ChatPanel';
 import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
+import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
 import { Controls } from '@/components/table/Controls';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
@@ -19,7 +20,8 @@ import { useRunOut } from '@/lib/runOut';
 import { setWeather } from '@/lib/weather';
 import { QUICK_LINES, REACTIONS, THROWABLES } from '@/lib/reactions';
 import { send, subscribeChat, subscribeTable } from '@/lib/socket';
-import { plainText, stickerOf } from '@/lib/stickers';
+import { previewText } from '@/lib/inbox';
+import { stickerOf } from '@/lib/stickers';
 import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
@@ -29,6 +31,8 @@ const NO_EMOTES: TableEmote[] = [];
 const NO_CHAT: ChatMessage[] = [];
 /** How long a line of table chat stays up as a speech bubble by the speaker's seat. */
 const BUBBLE_MS = 4500;
+/** How long the offer to share a hand stays on the table after the hand ends. */
+const SHARE_OFFER_MS = 40_000;
 
 export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -65,6 +69,14 @@ export default function TableScreen() {
   const [topUp, setTopUp] = useState('');
   const [reacting, setReacting] = useState(false);
   const [playerSeat, setPlayerSeat] = useState<number | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
+  // The last hand I was dealt into here can be shared. The offer shows under my cards for a while after it ends.
+  const lastHand = useStore((s) => s.lastHandNet[tableId] ?? null);
+  // The result reaches the phone before an all-in board has finished being shown, so nothing is offered until the table on screen shows the hand is over.
+  const shownOver = !table?.hand || table.hand.handId !== lastHand?.handId || !!table.hand.winners;
+  const shareable = lastHand && lastHand.net !== null && shownOver ? lastHand : null;
+  const [offerUntil, setOfferUntil] = useState(0);
+  useEffect(() => { if (shareable) setOfferUntil(Date.now() + SHARE_OFFER_MS); }, [shareable?.handId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The table chat is followed all the time the table is open, so what people say shows by their seats.
   const channel = `table:${tableId}`;
@@ -141,7 +153,7 @@ export default function TableScreen() {
   const seatOfUser = new Map(table.seats.filter((s) => s.user).map((s) => [s.user!.id, s.seat]));
   const bubbles: SeatBubble[] = talk
     .filter((m) => now - m.sentAt < BUBBLE_MS && seatOfUser.has(m.from.id))
-    .map((m) => ({ id: m.id, seat: seatOfUser.get(m.from.id)!, text: plainText(m.text), face: stickerOf(m.text)?.face }));
+    .map((m) => ({ id: m.id, seat: seatOfUser.get(m.from.id)!, text: previewText(m.text), face: stickerOf(m.text)?.face }));
   const unread = talk.filter((m) => m.sentAt > readUpTo && m.from.id !== me?.user.id).length;
   const openChat = () => { setReacting(false); setReadUpTo(Infinity); setChat(true); };
   const closeChat = () => { setReadUpTo(now); setChat(false); };
@@ -284,6 +296,7 @@ export default function TableScreen() {
             ) : mySeatView?.status === 'sittingOut' ? (
               <Button testID="sit-in" label="I'm back: deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} />
             ) : (
+              <>
               <Txt tone="dim" center style={{ paddingVertical: space.md }}>
                 {mySeatView?.waiting ? 'New players are dealt in when the big blind reaches their seat.'
                   : hand?.actingSeat != null ? 'Waiting for the other players…'
@@ -292,6 +305,12 @@ export default function TableScreen() {
                         : hand ? 'All in. Dealing the rest of the board…'
                           : 'Waiting for another player to sit down.'}
               </Txt>
+              {/* Between my turns, for a while after a hand I played: one tap to send it to friends or my story. */}
+              {shareable && Date.now() < offerUntil ? (
+                <Button testID="share-last-hand"
+                  label={`Share hand${shareable.net ? `  ${formatCents(shareable.net, { sign: true })}` : ''}`} onPress={() => setSharing(shareable.handId)} />
+              ) : null}
+              </>
             )}
             </View>
           </>
@@ -368,9 +387,12 @@ export default function TableScreen() {
           {table.config.straddle ? ' · straddle on' : ''}{table.config.bombPot.enabled ? ` · bomb pot every ${table.config.bombPot.everyHands} hands` : ''}
           {table.config.runItTwice === 'ask' ? ' · run it twice offered' : ''}
         </Txt>
+        {shareable ? <Button testID="menu-share-hand" label="Share my last hand" onPress={() => { setMenu(false); setSharing(shareable.handId); }} style={{ marginBottom: space.sm }} /> : null}
         <Button kind="secondary" label="Hand history" onPress={() => { setMenu(false); router.push('/hands'); }} style={{ marginBottom: space.sm }} />
         {my ? <Button testID="leave-table" kind="danger" label="Leave table and cash out" onPress={leave} /> : null}
       </Sheet>
+
+      <ShareHandSheet handId={sharing} onClose={() => setSharing(null)} />
 
       <Sheet visible={chat} title="Table chat" onClose={closeChat} scroll={false}>
         <View style={{ height: 380 }}><ChatPanel channel={channel} compact /></View>

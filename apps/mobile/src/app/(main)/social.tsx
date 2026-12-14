@@ -1,32 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import type { Friend, GroupSummary, Person } from '@poker/protocol';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import type { Conversation, Friend, GroupSummary, Person } from '@poker/protocol';
 import { openFriend } from '@/components/FriendsStrip';
+import { StoriesRow } from '@/components/StoriesRow';
 import { Avatar, Bust, Banner, Button, Card, Chip, ChipRow, Empty, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAction, useLoad, usePoll } from '@/lib/hooks';
+import { ago, isUnread, previewText } from '@/lib/inbox';
+import { seenChats } from '@/lib/seen';
 import { friendStatus, sortFriends } from '@/lib/lobby';
 import { colors, space } from '@/theme';
 
 type GroupLists = { mine: GroupSummary[]; discover: GroupSummary[] };
+type Tab = 'friends' | 'messages' | 'groups';
+const isTab = (value: unknown): value is Tab => value === 'friends' || value === 'messages' || value === 'groups';
 
 /**
- * Friends and groups in one place. A single search box looks through your friends, everyone else on the
- * app, and every group you are in or could join, so adding a friend or finding a game starts here.
+ * Friends, messages and groups in one place. Along the top are the stories: hands your friends posted
+ * today. A single search box looks through your friends, everyone else on the app, and every group
+ * you are in or could join, so adding a friend or finding a game starts here.
  */
 export default function Social() {
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<'friends' | 'groups'>(params.tab === 'groups' ? 'groups' : 'friends');
+  const [tab, setTab] = useState<Tab>(isTab(params.tab) ? params.tab : 'friends');
   const [query, setQuery] = useState('');
   const [people, setPeople] = useState<Person[] | null>(null);
   const [code, setCode] = useState('');
   const friends = useLoad(() => api<Friend[]>('GET', '/friends'), []);
   const groups = useLoad(() => api<GroupLists>('GET', '/groups'), []);
   const suggested = useLoad(() => api<Person[]>('GET', '/people/suggested'), []);
+  const chats = useLoad(() => api<Conversation[]>('GET', '/messages'), []);
+  const [seen, setSeen] = useState<Record<string, number>>({});
   const action = useAction();
-  usePoll(() => void friends.reload(), 8000);
-  useEffect(() => { if (params.tab === 'groups' || params.tab === 'friends') setTab(params.tab); }, [params.tab]);
+  usePoll(() => { void friends.reload(); void chats.reload(); }, 8000);
+  // Coming back from a conversation: it has been read, and it may have new messages.
+  useFocusEffect(useCallback(() => { void chats.reload(); void seenChats().then(setSeen); }, [chats.reload]));
+  useEffect(() => { if (isTab(params.tab)) setTab(params.tab); }, [params.tab]);
 
   // Search people on the server a moment after the typing stops.
   const q = query.trim();
@@ -59,6 +69,9 @@ export default function Social() {
   const incoming = list.filter((f) => f.state === 'incoming');
   const outgoing = list.filter((f) => f.state === 'outgoing');
   const byId = new Map(list.map((f) => [f.user.id, f]));
+  const conversations = chats.data ?? [];
+  const unread = conversations.filter((c) => isUnread(c, seen)).length;
+  const quiet = current.filter((f) => !conversations.some((c) => c.user.id === f.user.id));
   const mine = groups.data?.mine ?? [];
   const discover = groups.data?.discover ?? [];
 
@@ -80,6 +93,27 @@ export default function Social() {
         : <Button small kind="secondary" label="Message" onPress={() => message(f)} />}
     </Row>
   );
+
+  const chatRow = (c: Conversation) => {
+    const fresh = isUnread(c, seen);
+    return (
+      <Pressable key={c.user.id} testID={`chat-${c.user.username}`} accessibilityRole="button"
+        accessibilityLabel={`${c.user.displayName}${fresh ? ', new message' : ''}: ${previewText(c.lastText)}`} onPress={() => message(c)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm }}>
+        <Bust user={c.user} size={50} dot={c.online ? colors.positive : undefined} />
+        <View style={{ flex: 1 }}>
+          <Txt numberOfLines={1} style={{ fontWeight: fresh ? '800' : '600' }}>{c.user.displayName}</Txt>
+          <Txt variant="small" tone={fresh ? undefined : 'dim'} numberOfLines={1} style={{ fontWeight: fresh ? '700' : '400' }}>
+            {c.fromMe ? 'You: ' : ''}{previewText(c.lastText)}
+          </Txt>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          <Txt variant="tiny" tone="dim">{ago(c.lastAt)}</Txt>
+          {fresh ? <View testID={`unread-${c.user.username}`} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent }} /> : null}
+        </View>
+      </Pressable>
+    );
+  };
 
   const personRow = (p: Person) => {
     const friend = byId.get(p.user.id);
@@ -144,8 +178,10 @@ export default function Social() {
         </>
       ) : (
         <>
+          <View style={{ marginBottom: space.md }}><StoriesRow /></View>
           <ChipRow>
             <Chip testID="social-friends" label={`Friends${current.length > 0 ? ` · ${current.length}` : ''}`} selected={tab === 'friends'} onPress={() => setTab('friends')} />
+            <Chip testID="social-messages" label={`Messages${unread > 0 ? ` · ${unread} new` : ''}`} selected={tab === 'messages'} onPress={() => setTab('messages')} />
             <Chip testID="social-groups" label={`Groups${mine.length > 0 ? ` · ${mine.length}` : ''}`} selected={tab === 'groups'} onPress={() => setTab('groups')} />
           </ChipRow>
 
@@ -190,6 +226,25 @@ export default function Social() {
                       <Button small kind="ghost" label="Cancel" onPress={() => remove(f.user.id)} />
                     </Row>
                   ))}
+                </Section>
+              ) : null}
+            </>
+          ) : tab === 'messages' ? (
+            <>
+              {chats.error ? <Banner tone="negative" text={chats.error} action={{ label: 'Retry', onPress: () => void chats.reload() }} /> : null}
+              {chats.data && conversations.length === 0 ? <Empty text={current.length > 0 ? 'No messages yet. Pick a friend below to say hello.' : 'No messages yet. Add a friend to start talking.'} /> : null}
+              {conversations.map(chatRow)}
+              {quiet.length > 0 ? (
+                <Section title="Start a chat">
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                    {quiet.map((f) => (
+                      <Pressable key={f.user.id} testID={`start-chat-${f.user.username}`} accessibilityRole="button" accessibilityLabel={`Message ${f.user.displayName}`}
+                        onPress={() => message(f)} style={{ width: 72, alignItems: 'center', gap: 2 }}>
+                        <Bust user={f.user} size={46} dot={f.online || f.playing ? colors.positive : undefined} />
+                        <Txt variant="tiny" numberOfLines={1} style={{ maxWidth: 70 }}>{f.user.displayName}</Txt>
+                      </Pressable>
+                    ))}
+                  </View>
                 </Section>
               ) : null}
             </>

@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type {
   AdminUserRow, AdminWithdrawalRow, AuthVerifyRequest, CreateGroupRequest, DepositRequest, ExclusionPeriod, GameType, Id,
-  IdentitySubmitRequest, IdentityStatus, LocationReport, SetLimitsRequest, TableConfig, WalletView, WithdrawalRequest,
+  IdentitySubmitRequest, IdentityStatus, LocationReport, SetLimitsRequest, ShareHandRequest, TableConfig, WalletView, WithdrawalRequest,
 } from '@poker/protocol';
 import type { Accounts } from './app/accounts';
 import type { Groups } from './app/groups';
 import type { History } from './app/history';
 import type { Social } from './app/social';
+import type { Stories } from './app/stories';
 import { publicUser } from './app/util';
 import { platformConfig, type ServerConfig } from './config';
 import { AppError, forbidden, invalid } from './errors';
@@ -15,14 +16,14 @@ import type { WalletPort } from './ports';
 import type { TableManager } from './tables/types';
 
 export interface HttpDeps {
-  config: ServerConfig; accounts: Accounts; groups: Groups; social: Social; history: History;
+  config: ServerConfig; accounts: Accounts; groups: Groups; social: Social; history: History; stories: Stories;
   wallet: WalletPort; tables: TableManager; gateway: Gateway;
 }
 
 const EXCLUSION_PERIODS: ExclusionPeriod[] = ['24h', '7d', '30d', '6m', '1y', 'permanent'];
 
 export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
-  const { config, accounts, groups, social, history, wallet, tables, gateway } = deps;
+  const { config, accounts, groups, social, history, stories, wallet, tables, gateway } = deps;
 
   const bearer = (req: FastifyRequest): string | null => {
     const header = req.headers.authorization;
@@ -166,6 +167,12 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
   app.get('/hands/:id', async (req) => history.get(await user(req), param(req, 'id')));
   app.post('/hands/:id/share', async (req) => ({ token: await history.share(await user(req), param(req, 'id')) }));
   app.get('/shared/:token', async (req) => history.shared(param(req, 'token')));
+
+  // ---- sharing a hand with friends, stories, the inbox
+  app.post('/hands/:id/send', async (req) => stories.shareHand(await user(req), param(req, 'id'), body<ShareHandRequest>(req)));
+  app.get('/stories', async (req) => stories.feed(await user(req)));
+  app.delete('/stories/:id', async (req) => { await stories.remove(await user(req), param(req, 'id')); return { ok: true }; });
+  app.get('/messages', async (req) => social.conversations(await user(req)));
 
   // ---- wallet
   async function walletView(id: Id): Promise<WalletView> {

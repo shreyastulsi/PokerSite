@@ -5,6 +5,7 @@ import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { BearPeek } from '@/components/Bear';
 import { FriendsStrip } from '@/components/FriendsStrip';
+import { StoriesRow } from '@/components/StoriesRow';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
 import { TableCard } from '@/components/TableCard';
@@ -85,6 +86,7 @@ export default function Home() {
         </View>
       ) : null}
 
+      <View style={{ marginTop: space.md }}><StoriesRow quiet /></View>
       <FriendsStrip friends={friends.data ?? []} />
 
       {mine.data && mine.data.length > 0 ? (

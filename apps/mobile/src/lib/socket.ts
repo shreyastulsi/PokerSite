@@ -1,6 +1,7 @@
 import type { ClientCommand, ServerEvent } from '@poker/protocol';
 import { WS_URL } from './config';
 import { ApiFailure } from './api';
+import { previewText } from './inbox';
 import { addChat, getState, notify, setState } from './store';
 
 type Pending = { resolve: () => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
@@ -83,7 +84,15 @@ function handle(event: ServerEvent): void {
     case 'hand.finished':
       setState((s) => ({ lastHandNet: { ...s.lastHandNet, [event.tableId]: { handId: event.handId, net: event.myNet } } }));
       return;
-    case 'chat.message': addChat(event.message); return;
+    case 'chat.message': {
+      const { message } = event;
+      // A direct message that arrives while its conversation is closed is announced at the top of the screen.
+      if (message.channel.startsWith('dm:') && !chatSubs.has(message.channel) && message.from.id !== getState().me?.user.id) {
+        notify(`${message.from.displayName}: ${previewText(message.text)}`);
+      }
+      addChat(message);
+      return;
+    }
     case 'wallet.balance':
       setState((s) => (s.me ? { me: { ...s.me, balance: event.balance } } : {}));
       return;
