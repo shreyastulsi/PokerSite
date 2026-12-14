@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import type { PublicUser } from '@poker/protocol';
+import { Bear } from '@/components/Bear';
 import { colors, font, radius, space } from '@/theme';
 
 export function Screen(props: {
@@ -193,8 +194,14 @@ export function Banner(props: { text: string; tone?: 'info' | 'warning' | 'negat
   );
 }
 
+/** Shown where a list has nothing in it. The bear keeps an empty screen from feeling broken. */
 export function Empty(props: { text: string }) {
-  return <Txt tone="dim" center style={{ paddingVertical: space.xl }}>{props.text}</Txt>;
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: space.xl }}>
+      <Bear size={56} />
+      <Txt tone="dim" center style={{ marginTop: space.sm }}>{props.text}</Txt>
+    </View>
+  );
 }
 
 export function Loading() {

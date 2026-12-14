@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend } from '@poker/protocol';
+import { Bear } from '@/components/Bear';
 import { Icon } from '@/components/Icons';
 import { Avatar, Row, Tag, Txt } from '@/components/ui';
 import { sortFriends, stakeLabel } from '@/lib/lobby';
@@ -38,7 +39,7 @@ export function FriendsStrip(props: { friends: Friend[] }) {
 
       {friends.length === 0 ? (
         <Pressable testID="friends-empty" accessibilityRole="button" onPress={() => router.replace('/social')} style={styles.emptyCard}>
-          <View style={styles.addCircle}><Icon name="plus" color={colors.accent} size={22} /></View>
+          <Bear size={52} />
           <View style={{ flex: 1 }}>
             <Txt style={{ fontWeight: '700' }}>Add your friends</Txt>
             <Txt variant="small" tone="dim">See who is playing and join their table in one tap.</Txt>

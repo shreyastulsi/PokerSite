@@ -182,7 +182,7 @@ export function Felt(props: {
                 <Text style={[font.tiny, { color: colors.text, flex: 1 }]} numberOfLines={1}>{seat.user.displayName}</Text>
                 {isButton ? <View style={styles.dealer}><Text style={styles.dealerText}>D</Text></View> : null}
               </View>
-              <Text style={[font.small, styles.plateLine, { color: won ? colors.positive : colors.table.stack, fontWeight: '700' }]} numberOfLines={1}>
+              <Text style={[font.small, styles.plateLine, { color: won ? colors.text : colors.table.stack, fontWeight: won ? '800' : '700' }]} numberOfLines={1}>
                 {won ? `+${money(won)}` : hs?.allIn ? 'All in' : seat.status === 'sittingOut' ? 'Sitting out' : seat.disconnected ? 'Reconnecting…' : money(seat.stack)}
               </Text>
               {/* Always present, even when empty, so the plate keeps its height. */}

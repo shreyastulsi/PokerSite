@@ -3,7 +3,8 @@
  * contrast test (test/theme.test.ts) can load it without a phone or a browser.
  *
  * Aurora is the dark theme: a polar night sky, navy to near black, with ice blue
- * for anything you can press and aurora green for "good" and "online".
+ * for anything you can press and gold for "good", "live" and "online". Green is kept
+ * out of text: it appears only in the aurora glow and as one avatar colour.
  * Arctic Horizon is the light theme: snow, frost and glacier blues with deep
  * blue ink. Both keep money gold and the four suit colours, so the table reads
  * the same way in either.
@@ -19,7 +20,7 @@ export interface Palette {
   info: string; warning: string; owner: string; admin: string; mention: string;
   walletPill: string; overlay: string;
   /** The soft glow behind the top of the home and welcome screens: top, middle, and the ribbon across it. */
-  sky: { top: string; mid: string; ribbonA: string; ribbonB: string };
+  sky: { top: string; mid: string; ribbonA: string; ribbonB: string; /** The snow mound the bear looks over. */ ridge: string; ridgeEdge: string };
   table: {
     felt: string; feltEdge: string; rail: string;
     plate: string; plateBorder: string; plateEmpty: string; plateActive: string;
@@ -43,18 +44,18 @@ export const aurora: Palette = {
   accent: '#56B6F2',
   accentPressed: '#3A9BDB',
   onAccent: '#04203A',
-  positive: '#3FE0B0',
+  positive: '#F7D477',
   negative: '#FF7A7F',
   negativePressed: '#EB5A60',
   onNegative: '#2A0608',
   info: '#8CC8F5',
-  warning: '#F7C55A',
+  warning: '#FF9F5A',
   owner: '#F7C55A',
   admin: '#3FD6C6',
   mention: '#A5D4FF',
   walletPill: '#12425F',
   overlay: 'rgba(2,8,14,0.72)',
-  sky: { top: '#0E3554', mid: '#0A2238', ribbonA: '#3FE0B0', ribbonB: '#56B6F2' },
+  sky: { top: '#0E3554', mid: '#0A2238', ribbonA: '#3FE0B0', ribbonB: '#56B6F2', ridge: '#16324A', ridgeEdge: '#2C5673' },
   table: {
     felt: '#0F4B4A',
     feltEdge: '#0B3A3A',
@@ -97,18 +98,18 @@ export const arcticHorizon: Palette = {
   accent: '#1565B0',
   accentPressed: '#0F4F8C',
   onAccent: '#FFFFFF',
-  positive: '#0A7558',
+  positive: '#8A5300',
   negative: '#C22D38',
   negativePressed: '#9F242D',
   onNegative: '#FFFFFF',
   info: '#1A5C9E',
-  warning: '#8A5300',
+  warning: '#A8480A',
   owner: '#8A5300',
   admin: '#0B6B75',
   mention: '#3D4FB8',
   walletPill: '#CFE3F6',
   overlay: 'rgba(13,34,51,0.45)',
-  sky: { top: '#BFD9F0', mid: '#DCEAF7', ribbonA: '#FFFFFF', ribbonB: '#A9CBE8' },
+  sky: { top: '#BFD9F0', mid: '#DCEAF7', ribbonA: '#FFFFFF', ribbonB: '#A9CBE8', ridge: '#FFFFFF', ridgeEdge: '#BCD3E8' },
   table: {
     felt: '#C5DDF1',
     feltEdge: '#A9C8E4',

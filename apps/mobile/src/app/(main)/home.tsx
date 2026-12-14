@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
+import { BearPeek } from '@/components/Bear';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
@@ -16,6 +17,11 @@ import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
 const SAVED_FILTERS = 'lobbyFilters';
+
+function greeting(): string {
+  const hour = new Date().getHours();
+  return hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+}
 
 export default function Home() {
   const me = useStore((s) => s.me);
@@ -51,7 +57,7 @@ export default function Home() {
   const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
 
   return (
-    <Screen backdrop={<Sky />}>
+    <Screen backdrop={<Sky height={300} />}>
       <Row between>
         <Logo size={34} />
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}
@@ -59,6 +65,13 @@ export default function Home() {
           style={{ backgroundColor: colors.walletPill, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
           <Txt style={{ fontWeight: '700' }}>{formatCents(me.balance)}</Txt>
         </Pressable>
+      </Row>
+      <Row between style={{ alignItems: 'flex-end', marginTop: space.md }}>
+        <View style={{ flex: 1, paddingBottom: space.sm }}>
+          <Txt tone="dim">{greeting()},</Txt>
+          <Txt variant="h1" numberOfLines={1}>{me.user.displayName}</Txt>
+        </View>
+        <BearPeek width={132} />
       </Row>
 
       {me.restrictions.suspended || !me.eligibility.canPlay ? (

@@ -1,0 +1,20 @@
+import { SvgXml } from 'react-native-svg';
+import { colors } from '@/theme';
+
+/**
+ * The mascot: a polar bear whose nose is a spade. Our own drawing; the same art as assets/images/bear.svg.
+ * White fur with a soft outline, so it holds its shape on the dark theme and on snow in the light one.
+ */
+const BEAR = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 120\"><g transform=\"translate(60 62) scale(1.0) translate(-60 -62)\">\n<circle cx=\"27\" cy=\"31\" r=\"15\" fill=\"#F4F9FD\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/><circle cx=\"93\" cy=\"31\" r=\"15\" fill=\"#F4F9FD\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/>\n<circle cx=\"27\" cy=\"32\" r=\"7.5\" fill=\"#B9D5EC\"/><circle cx=\"93\" cy=\"32\" r=\"7.5\" fill=\"#B9D5EC\"/>\n<ellipse cx=\"60\" cy=\"64\" rx=\"46\" ry=\"41\" fill=\"#F7FBFE\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/>\n<path d=\"M14 64 A46 41 0 0 0 106 64 A46 30 0 0 1 14 64 Z\" fill=\"#DDEBF7\"/>\n<ellipse cx=\"60\" cy=\"80\" rx=\"23\" ry=\"17.5\" fill=\"#EAF3FB\"/>\n<path d=\"M60 64 C60 64 49.5 72.5 49.5 78.2 C49.5 81.6 52.1 83.8 55.1 83.8 C56.8 83.8 58.2 83.1 58.9 81.9 C58.8 84.6 58.2 87 57 89 L63 89 C61.8 87 61.2 84.6 61.1 81.9 C61.8 83.1 63.2 83.8 64.9 83.8 C67.9 83.8 70.5 81.6 70.5 78.2 C70.5 72.5 60 64 60 64 Z\" fill=\"#10263A\"/>\n<path d=\"M51 90.5 Q55.5 95 60 90.5 Q64.5 95 69 90.5\" fill=\"none\" stroke=\"#10263A\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n<circle cx=\"41\" cy=\"58\" r=\"4.6\" fill=\"#10263A\"/><circle cx=\"79\" cy=\"58\" r=\"4.6\" fill=\"#10263A\"/>\n<circle cx=\"42.6\" cy=\"56.4\" r=\"1.4\" fill=\"#FFFFFF\"/><circle cx=\"80.6\" cy=\"56.4\" r=\"1.4\" fill=\"#FFFFFF\"/>\n</g></svg>";
+const PEEK = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 160 110\">\n<g transform=\"translate(80 62) scale(0.92) translate(-60 -62)\">\n<circle cx=\"27\" cy=\"31\" r=\"15\" fill=\"#F4F9FD\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/><circle cx=\"93\" cy=\"31\" r=\"15\" fill=\"#F4F9FD\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/>\n<circle cx=\"27\" cy=\"32\" r=\"7.5\" fill=\"#B9D5EC\"/><circle cx=\"93\" cy=\"32\" r=\"7.5\" fill=\"#B9D5EC\"/>\n<ellipse cx=\"60\" cy=\"64\" rx=\"46\" ry=\"41\" fill=\"#F7FBFE\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/>\n<path d=\"M14 64 A46 41 0 0 0 106 64 A46 30 0 0 1 14 64 Z\" fill=\"#DDEBF7\"/>\n<ellipse cx=\"60\" cy=\"80\" rx=\"23\" ry=\"17.5\" fill=\"#EAF3FB\"/>\n<path d=\"M60 64 C60 64 49.5 72.5 49.5 78.2 C49.5 81.6 52.1 83.8 55.1 83.8 C56.8 83.8 58.2 83.1 58.9 81.9 C58.8 84.6 58.2 87 57 89 L63 89 C61.8 87 61.2 84.6 61.1 81.9 C61.8 83.1 63.2 83.8 64.9 83.8 C67.9 83.8 70.5 81.6 70.5 78.2 C70.5 72.5 60 64 60 64 Z\" fill=\"#10263A\"/>\n<path d=\"M51 90.5 Q55.5 95 60 90.5 Q64.5 95 69 90.5\" fill=\"none\" stroke=\"#10263A\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n<circle cx=\"41\" cy=\"58\" r=\"4.6\" fill=\"#10263A\"/><circle cx=\"79\" cy=\"58\" r=\"4.6\" fill=\"#10263A\"/>\n<circle cx=\"42.6\" cy=\"56.4\" r=\"1.4\" fill=\"#FFFFFF\"/><circle cx=\"80.6\" cy=\"56.4\" r=\"1.4\" fill=\"#FFFFFF\"/>\n</g>\n<path d=\"M2 110 C14 88 46 82 80 85 C114 88 146 86 158 110 Z\" fill=\"RIDGE\" stroke=\"EDGE\" stroke-width=\"1.5\"/>\n<g>\n<ellipse cx=\"44\" cy=\"84\" rx=\"15\" ry=\"9.5\" fill=\"#F7FBFE\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/><ellipse cx=\"116\" cy=\"84\" rx=\"15\" ry=\"9.5\" fill=\"#F7FBFE\" stroke=\"#C3DAEE\" stroke-width=\"1.5\"/>\n<path d=\"M38 80 L38 86 M44 79 L44 86 M50 80 L50 86 M110 80 L110 86 M116 79 L116 86 M122 80 L122 86\" stroke=\"#B9D5EC\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n</g>\n</svg>".replace('RIDGE', colors.sky.ridge).replace('EDGE', colors.sky.ridgeEdge);
+
+export function Bear(props: { size?: number }) {
+  const size = props.size ?? 64;
+  return <SvgXml xml={BEAR} width={size} height={size} accessibilityLabel="Polar bear" />;
+}
+
+/** The bear looking over a snow mound, paws on top. The mound takes the theme's snow colour. */
+export function BearPeek(props: { width?: number }) {
+  const width = props.width ?? 128;
+  return <SvgXml xml={PEEK} width={width} height={Math.round(width * 110 / 160)} accessibilityLabel="Polar bear" />;
+}
