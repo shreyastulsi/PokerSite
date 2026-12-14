@@ -185,10 +185,10 @@ export const LOUNGERS: { name: string; online: boolean }[] = [
   { name: 'bot_nan', online: false },
 ];
 
-/** "bot_ada" is shown as "Ada (bot)": readable in a friends list, and never mistaken for a person. */
+/** "bot_ada" is shown as plain "Ada". Robots only run in development; the username still starts with "bot_". */
 export function botDisplayName(username: string): string {
   const name = username.replace(/^bot_/, '');
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} (bot)`;
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
 
 /** Robots sign in with numbers from the range set aside for fiction (555-0100 to 555-0199). */
