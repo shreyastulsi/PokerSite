@@ -15,7 +15,8 @@ let counter = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 const pending = new Map<string, Pending>();
 let emoteCounter = 0;
-const tableSubs = new Set<string>();
+// Counted, because the lobby's small live tables and an open table screen can want the same table at once.
+const tableSubs = new Map<string, number>();
 // Counted, because two parts of a screen can want the same channel (the table's speech bubbles and its chat sheet).
 const chatSubs = new Map<string, number>();
 
@@ -28,7 +29,7 @@ function open(): void {
     attempt = 0;
     setState({ connected: true });
     // Restore every subscription after a reconnect; the server re-sends full views.
-    tableSubs.forEach((tableId) => void send({ type: 'table.subscribe', tableId }).catch(() => {}));
+    tableSubs.forEach((_count, tableId) => void send({ type: 'table.subscribe', tableId }).catch(() => {}));
     chatSubs.forEach((_count, channel) => void send({ type: 'chat.subscribe', channel }).catch(() => {}));
   };
   ws.onmessage = (ev) => {
@@ -122,9 +123,15 @@ export function send(body: CommandBody): Promise<void> {
 }
 
 export function subscribeTable(tableId: string): () => void {
-  tableSubs.add(tableId);
-  void send({ type: 'table.subscribe', tableId }).catch(() => {});
+  const holders = tableSubs.get(tableId) ?? 0;
+  tableSubs.set(tableId, holders + 1);
+  if (holders === 0) void send({ type: 'table.subscribe', tableId }).catch(() => {});
+  let released = false;
   return () => {
+    if (released) return;
+    released = true;
+    const left = (tableSubs.get(tableId) ?? 1) - 1;
+    if (left > 0) { tableSubs.set(tableId, left); return; }
     tableSubs.delete(tableId);
     void send({ type: 'table.unsubscribe', tableId }).catch(() => {});
   };

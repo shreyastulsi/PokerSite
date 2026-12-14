@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Friend, TableSummary } from '@poker/protocol';
-import { NO_FILTERS, activeFilterCount, filterTables, friendStatus, friendsByTable, sortFriends, stakeKey } from '../src/lib/lobby';
+import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
+import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey } from '../src/lib/lobby';
 
 const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, look: '', verified: false });
 function table(id: string, over: { game?: 'NLH' | 'PLO4'; sb?: number; bb?: number; seats?: number; seated?: number; group?: string } = {}): TableSummary {
@@ -12,11 +12,12 @@ function table(id: string, over: { game?: 'NLH' | 'PLO4'; sb?: number; bb?: numb
     },
   };
 }
+function spot(at: TableSummary): FriendTable {
+  return { tableId: at.id, name: at.config.name, game: at.config.game, smallBlind: at.config.smallBlind, bigBlind: at.config.bigBlind, seats: at.config.seats, seated: at.seated, groupId: at.groupId, groupName: at.groupName, member: true };
+}
 function friend(name: string, at: TableSummary | null, online = true, state: Friend['state'] = 'friends'): Friend {
-  return {
-    user: user(name), state, online, playingTableId: at?.id ?? null,
-    playing: at ? { tableId: at.id, name: at.config.name, game: at.config.game, smallBlind: at.config.smallBlind, bigBlind: at.config.bigBlind, seats: at.config.seats, seated: at.seated, groupId: at.groupId, groupName: at.groupName, member: true } : null,
-  };
+  const playing = at ? spot(at) : null;
+  return { user: user(name), state, online, playingTableId: at?.id ?? null, playing, tables: playing ? [playing] : [] };
 }
 
 const micro = table('micro', { seated: 3 });
@@ -66,6 +67,19 @@ describe('friends list order', () => {
   it('lists friends at a table first, then online, then offline, and leaves out requests', () => {
     const friends = [friend('zoe', null, false), friend('yan', null, true), friend('xia', micro), friend('amy', null, false), friend('req', null, true, 'incoming')];
     expect(sortFriends(friends).map((f) => f.user.username)).toEqual(['xia', 'yan', 'amy', 'zoe']);
+  });
+
+  it('shows only friends who are at a table or online on the home screen, players first', () => {
+    const friends = [friend('zoe', null, false), friend('yan', null, true), friend('xia', micro), friend('req', omaha, true, 'incoming')];
+    expect(activeFriends(friends).map((f) => f.user.username)).toEqual(['xia', 'yan']);
+  });
+
+  it('counts a friend at two tables at both of them', () => {
+    const both: Friend = { ...friend('ada', micro), tables: [spot(micro), spot(omaha)] };
+    expect(friendTables(both).map((t) => t.tableId)).toEqual(['micro', 'omaha']);
+    const at = friendsByTable([both, friend('bo', omaha)]);
+    expect(at.get('micro')?.map((f) => f.user.username)).toEqual(['ada']);
+    expect(at.get('omaha')?.map((f) => f.user.username)).toEqual(['ada', 'bo']);
   });
 
   it('describes what a friend is doing', () => {

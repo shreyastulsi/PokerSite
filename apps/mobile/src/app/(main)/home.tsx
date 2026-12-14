@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { BearPeek } from '@/components/Bear';
@@ -18,6 +18,8 @@ import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
 const SAVED_FILTERS = 'lobbyFilters';
+/** How many tables in the list are followed live at once. The rest draw an empty table until the list is narrowed. */
+const LIVE_TABLES = 6;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -33,7 +35,10 @@ export default function Home() {
   const mine = useLoad(() => api<TableSummary[]>('GET', '/tables/mine'), []);
   const friends = useLoad(() => api<Friend[]>('GET', '/friends'), []);
   // Friends sit down and get up, and tables fill, without this screen doing anything.
-  usePoll(() => { void friends.reload(); void tables.reload(); }, 8000);
+  usePoll(() => { void friends.reload(); void tables.reload(); void mine.reload(); }, 8000);
+  // The small tables are only followed while this screen is the one in front.
+  const [inFront, setInFront] = useState(false);
+  useFocusEffect(useCallback(() => { setInFront(true); return () => setInFront(false); }, []));
 
   // The blinds, table size and seat filters are a standing preference, so they are remembered. The search box is not.
   useEffect(() => {
@@ -49,10 +54,12 @@ export default function Home() {
   };
 
   const friendsAt = useMemo(() => friendsByTable(friends.data ?? []), [friends.data]);
-  const shown = useMemo(() => filterTables(tables.data ?? [], filters, friendsAt), [tables.data, filters, friendsAt]);
+  const myTables = useMemo(() => (mine.data ?? []).map((t) => t.id), [mine.data]);
+  // A table I am sitting at is shown once, under "Your tables".
+  const shown = useMemo(() => filterTables(tables.data ?? [], filters, friendsAt).filter((t) => !myTables.includes(t.id)), [tables.data, filters, friendsAt, myTables]);
   if (!me) return null;
 
-  const total = tables.data?.length ?? 0;
+  const total = (tables.data ?? []).filter((t) => !myTables.includes(t.id)).length;
   const filterCount = activeFilterCount(filters);
   const narrowed = filterCount > 0 || filters.game !== null || filters.query.trim() !== '';
   const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
@@ -86,12 +93,12 @@ export default function Home() {
         </View>
       ) : null}
 
+      <FriendsStrip friends={friends.data ?? []} myTables={myTables} />
       <View style={{ marginTop: space.md }}><StoriesRow quiet /></View>
-      <FriendsStrip friends={friends.data ?? []} />
 
       {mine.data && mine.data.length > 0 ? (
-        <Section title="Your tables">
-          {mine.data.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} />)}
+        <Section title={mine.data.length === 1 ? 'Your table' : 'Your tables'}>
+          {mine.data.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} live={inFront} mine />)}
         </Section>
       ) : null}
 
@@ -158,7 +165,7 @@ export default function Home() {
               <Button small kind="secondary" label="Show all tables" onPress={() => { setFilters(NO_FILTERS); void setItem(SAVED_FILTERS, null); }} />
             </View>
           ) : null}
-          {shown.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} />)}
+          {shown.map((t, index) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} live={inFront && index < LIVE_TABLES} />)}
         </View>
       </Section>
 

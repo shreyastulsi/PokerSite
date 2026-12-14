@@ -21,7 +21,8 @@ export interface TableManager {
   groupOf(tableId: Id): Id | null;
   /** The lobby summary of one table, or null when there is no such table. */
   summaryOf(tableId: Id): TableSummary | null;
-  playingTable(userId: Id): Id | null;
+  /** Every open table the player has a seat at. */
+  playingTables(userId: Id): Id[];
   subscribe(sub: Subscriber, tableId: Id): Promise<void>;
   unsubscribe(sub: Subscriber, tableId: Id): void;
   dropSubscriber(sub: Subscriber): void;

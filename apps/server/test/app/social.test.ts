@@ -70,9 +70,22 @@ describe('friends, people search and where friends are playing', () => {
     const secret = await ben.api<GroupDetail>('POST', '/groups', { name: 'Back Room', description: '', rules: '', privacy: 'private' });
     const secretTable = await tableIn(ben, secret.id, 'Quiet table');
     await ben.sit(secretTable.id, 0, 10_00);
-    expect(await friendOf(ann, 'ben')).toMatchObject({ online: true, playing: null, playingTableId: null });
-    await ben.send({ type: 'table.leave', tableId: secretTable.id });
-    await ben.until(() => !ben.views.get(secretTable.id)?.me, 'ben to be up');
+    expect(await friendOf(ann, 'ben')).toMatchObject({ online: true, playing: null, playingTableId: null, tables: [] });
+
+    // A friend at several tables: every table the viewer may know about is listed, and the private one never is.
+    const first = await newTable(t, ben, { name: 'First game' });
+    const second = await newTable(t, ben, { name: 'Second game', game: 'PLO4' });
+    await ben.sit(first.id, 0, 10_00);
+    await ben.sit(second.id, 0, 10_00);
+    const seen = await friendOf(ann, 'ben');
+    expect(seen?.tables.map((table) => table.name)).toEqual(['First game', 'Second game']);
+    expect(seen?.playing).toEqual(seen?.tables[0]);
+    expect(JSON.stringify(seen)).not.toContain('Quiet table');
+    for (const table of [first, second, secretTable]) {
+      await ben.send({ type: 'table.leave', tableId: table.id });
+      await ben.until(() => !ben.views.get(table.id)?.me, 'ben to be up');
+    }
+    expect((await friendOf(ann, 'ben'))?.tables).toEqual([]);
   });
 
   it('finds people by the start of a username or part of a display name', async () => {

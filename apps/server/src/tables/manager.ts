@@ -908,7 +908,7 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
     listAll: () => [...tables.values()].map(summary),
     groupOf: (tableId) => tables.get(tableId)?.groupId ?? null,
     summaryOf: (tableId) => { const table = tables.get(tableId); return table ? summary(table) : null; },
-    playingTable: (userId) => tablesOf(userId)[0]?.id ?? null,
+    playingTables: (userId) => tablesOf(userId).map((t) => t.id),
 
     async subscribe(sub, tableId) {
       const table = must(tableId);

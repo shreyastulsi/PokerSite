@@ -1,4 +1,4 @@
-import type { Cents, Friend, GameType, Id, TableSummary } from '@poker/protocol';
+import type { Cents, Friend, FriendTable, GameType, Id, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 
 /** What the player has asked the lobby to show. Plain data, so it can be saved and tested. */
@@ -26,14 +26,24 @@ export function activeFilterCount(f: LobbyFilters): number {
   return f.stakes.length + (f.seats === null ? 0 : 1) + (f.openOnly ? 1 : 0) + (f.friendsOnly ? 1 : 0);
 }
 
-/** Friends seated at each table, from the friends list. */
+/** Every table a friend is at that the viewer may know about. */
+export function friendTables(friend: Friend): FriendTable[] {
+  return friend.tables ?? (friend.playing ? [friend.playing] : []);
+}
+
+/** Friends seated at each table, from the friends list. A friend at two tables is counted at both. */
 export function friendsByTable(friends: Friend[]): Map<Id, Friend[]> {
   const out = new Map<Id, Friend[]>();
   for (const friend of friends) {
-    if (friend.state !== 'friends' || !friend.playing) continue;
-    out.set(friend.playing.tableId, [...(out.get(friend.playing.tableId) ?? []), friend]);
+    if (friend.state !== 'friends') continue;
+    for (const table of friendTables(friend)) out.set(table.tableId, [...(out.get(table.tableId) ?? []), friend]);
   }
   return out;
+}
+
+/** The friends shown first on the home screen: at a table, then online. Friends who are offline are left to the full list. */
+export function activeFriends(friends: Friend[]): Friend[] {
+  return sortFriends(friends).filter((f) => f.playing !== null || f.online);
 }
 
 /**

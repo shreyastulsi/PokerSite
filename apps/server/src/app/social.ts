@@ -10,7 +10,7 @@ export type Social = ReturnType<typeof createSocial>;
 export function createSocial(deps: {
   db: Db; groups: Groups;
   isOnline: (userId: Id) => boolean;
-  playingTable: (userId: Id) => Id | null;
+  playingTables: (userId: Id) => Id[];
   /** The lobby summary of an open table, or null. */
   tableSummary: (tableId: Id) => TableSummary | null;
   /** Which group a table belongs to, for table-chat permission checks. */
@@ -110,12 +110,14 @@ export function createSocial(deps: {
       const user = publicUserFrom(row, 'u_');
       const accepted = row.status === 'accepted';
       const state: FriendState = accepted ? 'friends' : row.requested_by === userId ? 'outgoing' : 'incoming';
-      return { user, state, online: accepted && deps.isOnline(user.id), tableId: accepted ? deps.playingTable(user.id) : null };
+      return { user, state, online: accepted && deps.isOnline(user.id), tableIds: accepted ? deps.playingTables(user.id) : [] };
     });
-    const tables = await visibleTables(userId, rows.map((row) => row.tableId).filter((id): id is Id => id !== null));
+    const visible = await visibleTables(userId, [...new Set(rows.flatMap((row) => row.tableIds))]);
     return rows.map((row): Friend => {
-      const playing = row.tableId ? tables.get(row.tableId) ?? null : null;
-      return { user: row.user, state: row.state, online: row.online, playingTableId: playing?.tableId ?? null, playing };
+      // A friend can sit at several tables. Only the ones the viewer may know about are listed.
+      const tables = row.tableIds.map((id) => visible.get(id)).filter((t): t is FriendTable => t !== undefined);
+      const playing = tables[0] ?? null;
+      return { user: row.user, state: row.state, online: row.online, playingTableId: playing?.tableId ?? null, playing, tables };
     });
   }
 

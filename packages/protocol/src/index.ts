@@ -460,6 +460,8 @@ export interface Friend {
    */
   playingTableId: Id | null;
   playing: FriendTable | null;
+  /** Every table the friend is at that the viewer may know about. `playing` is the first of these. */
+  tables: FriendTable[];
 }
 /** A person found by search or suggested from the viewer's groups. */
 export interface Person {
