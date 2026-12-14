@@ -9,20 +9,21 @@ import { Crew } from './crew';
  * them from the app.
  *
  *   BOTS_URL=http://localhost:8787   the server to join (this is the default)
- *   BOTS_THINK_MS=250-700            how long a robot takes over a move, in milliseconds (this is the default)
+ *   BOTS_THINK_MS=250-700            makes every move take a time in this range, in milliseconds, instead of the
+ *                                    human pace the robots keep by default (see pace.ts)
  *   ADMIN_TOKEN=dev-admin-token      the server's admin token, used to make some robots friends of each person who signs up
  */
 const url = (process.env.BOTS_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-let thinkMs: [number, number];
+let thinkMs: [number, number] | null;
 try { thinkMs = thinkRange(process.env.BOTS_THINK_MS); }
 catch (error) { console.error((error as Error).message); process.exit(1); }
 let crew: Crew | null = null;
 let quitting = false;
 
-/** Reads "250-700" (or a single number such as "500"). */
-function thinkRange(raw: string | undefined): [number, number] {
-  if (raw === undefined || raw === '') return [250, 700];
+/** Reads "250-700" (or a single number such as "500"). Nothing set means the human pace. */
+function thinkRange(raw: string | undefined): [number, number] | null {
+  if (raw === undefined || raw === '') return null;
   const match = /^(\d+)(?:-(\d+))?$/.exec(raw.trim());
   const lo = match ? Number(match[1]) : NaN;
   const hi = match ? Number(match[2] ?? match[1]) : NaN;
@@ -36,8 +37,10 @@ async function serverUp(): Promise<boolean> {
 
 async function session(): Promise<void> {
   const current = new Crew({
-    // With nobody watching, the robots take three times as long, so an idle server is not kept busy.
-    url, mode: 'play', thinkMs, idleThinkMs: [thinkMs[0] * 3, thinkMs[1] * 3], tickMs: 1000, actionSeconds: 20,
+    // At a fixed pace the robots take three times as long with nobody seated, so an idle server is not kept busy.
+    // The human pace is the same everywhere: a table looked at from the lobby should move like one with people at it.
+    url, mode: 'play', pace: thinkMs ? 'fixed' : 'human',
+    thinkMs: thinkMs ?? [250, 700], idleThinkMs: thinkMs ? [thinkMs[0] * 3, thinkMs[1] * 3] : [750, 2100], tickMs: 1000, actionSeconds: 20,
     // Nobody lets a clock run out here: to a person at the table it looks like the game has frozen.
     // The hands-off check still does it, to exercise the timeout rules.
     sleepyOneIn: Number.POSITIVE_INFINITY, wanderOneIn: 1_000_000, chatOneIn: 6, log: (line) => console.log(line),
@@ -50,7 +53,9 @@ async function session(): Promise<void> {
   console.log('');
   console.log('The robots are playing. Open the app: they are at tables in the main room and in three groups you can join,');
   console.log('and some of them are already your friends.');
-  console.log(`They take ${thinkMs[0] / 1000} to ${thinkMs[1] / 1000} seconds over a move, and three times that while no person is seated.`);
+  console.log(thinkMs
+    ? `They take ${thinkMs[0] / 1000} to ${thinkMs[1] / 1000} seconds over a move, and three times that while no person is seated.`
+    : 'They play at a human pace: a second or two to fold, a few seconds to check or call, longer over a big bet. BOTS_THINK_MS=250-700 makes them quick.');
   console.log('Press Ctrl+C to send them home.');
 
   let reported = 0;

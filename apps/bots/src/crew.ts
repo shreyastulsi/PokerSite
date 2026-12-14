@@ -2,6 +2,7 @@ import { EMOTES, THROWS, type AdminUserRow, type GroupDetail, type GroupSummary,
 import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
+import { humanThinkMs, runItTwiceMs } from './pace';
 import { GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
 
 export interface CrewOptions {
@@ -9,6 +10,11 @@ export interface CrewOptions {
   url: string;
   /** 'check' also seats the robots that stand in for people, so every table plays with nobody watching. */
   mode: 'play' | 'check';
+  /**
+   * 'human': each move takes as long as it would take a person (see pace.ts), and the two ranges below are not used.
+   * 'fixed': every move takes a time between the two ends of thinkMs, for tests and quick looks.
+   */
+  pace: 'human' | 'fixed';
   /** How long a robot waits before it moves, in milliseconds: shortest and longest. */
   thinkMs: [number, number];
   /** The slower pace used while no person is seated at a table. */
@@ -383,11 +389,17 @@ export class Crew {
         agent.handled = decisionKey(first);
         return;
       }
-      await sleep(this.thinkTime(first));
+      // At a human pace the move is settled first, because how long it takes depends on what it is.
+      const planned = this.options.pace === 'human' && first.me?.legal
+        ? chooseAction(first.me.legal, spec.style, first.hand!.game, this.rng) : null;
+      await sleep(planned
+        ? humanThinkMs({ action: planned, legal: first.me!.legal!, street: first.hand!.street, bigBlind: first.config.bigBlind, clockMs: first.config.actionSeconds * 1000 }, this.rng)
+        : this.thinkTime(first));
       const view = stillMyTurn();
       if (!view || !view.me?.legal || agent.leaving || this.stopping) return;
       const legal = view.me.legal;
-      const action = chooseAction(legal, spec.style, view.hand!.game, this.rng);
+      // The offer cannot change while it is this seat's turn; if it somehow has, pick again from the new one.
+      const action = planned && decisionKey(view) === decisionKey(first) ? planned : chooseAction(legal, spec.style, view.hand!.game, this.rng);
       agent.handled = decisionKey(view);
       try {
         await client.send({ type: 'table.action', tableId, handId, action });
@@ -407,7 +419,7 @@ export class Crew {
   }
 
   private async answerRunItTwice(agent: Agent, handId: Id, view: TableView): Promise<void> {
-    await sleep(this.thinkTime(view) / 2);
+    await sleep(this.options.pace === 'human' ? runItTwiceMs(this.rng) : this.thinkTime(view) / 2);
     if (agent.leaving || this.stopping) return;
     try {
       // Mostly yes, so that two boards are actually dealt: one "no" from anyone means the board is run once.

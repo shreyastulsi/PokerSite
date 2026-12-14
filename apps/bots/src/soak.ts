@@ -82,7 +82,7 @@ export async function runCheck(options: CheckOptions): Promise<CheckReport> {
   const closedWorld = server !== null;
 
   const crew = new Crew({
-    url, mode: 'check', thinkMs: [5, 40], idleThinkMs: [5, 40], tickMs: 150, actionSeconds,
+    url, mode: 'check', pace: 'fixed', thinkMs: [5, 40], idleThinkMs: [5, 40], tickMs: 150, actionSeconds,
     sleepyOneIn: 25, wanderOneIn: 80, chatOneIn: 12, log, ...(options.rng ? { rng: options.rng } : {}),
   });
   const problems = crew.monitor.problems;
