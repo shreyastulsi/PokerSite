@@ -80,3 +80,25 @@ export function friendStatus(f: Friend): string {
   if (f.playing) return `${f.playing.game} ${stakeLabel(f.playing)}`;
   return f.online ? 'Online' : 'Offline';
 }
+
+/** How many rows of friends the home screen shows before it is opened out. */
+export const FRIEND_ROWS = 2;
+
+/**
+ * The friends grid: how many faces fit across a row of this width, and the space between them so
+ * a row runs edge to edge. Never fewer than four across.
+ */
+export function friendGrid(width: number, tile: number, minGap = 12): { columns: number; gap: number } {
+  const columns = Math.max(4, Math.floor((width + minGap) / (tile + minGap)));
+  return { columns, gap: Math.max(4, Math.floor((width - columns * tile) / (columns - 1))) };
+}
+
+/**
+ * The faces to draw: everyone when the grid is opened out, the first two rows when it is not.
+ * `hidden` is how many more the button under the grid would bring out; zero means no button.
+ */
+export function friendsShown<T>(sorted: T[], columns: number, open: boolean): { shown: T[]; hidden: number } {
+  const room = columns * FRIEND_ROWS;
+  if (sorted.length <= room) return { shown: sorted, hidden: 0 };
+  return open ? { shown: sorted, hidden: sorted.length - room } : { shown: sorted.slice(0, room), hidden: sorted.length - room };
+}

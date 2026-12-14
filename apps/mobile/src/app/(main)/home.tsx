@@ -18,8 +18,6 @@ import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
 const SAVED_FILTERS = 'lobbyFilters';
-/** How many tables in the list are followed live at once. The rest draw an empty table until the list is narrowed. */
-const LIVE_TABLES = 6;
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -165,7 +163,7 @@ export default function Home() {
               <Button small kind="secondary" label="Show all tables" onPress={() => { setFilters(NO_FILTERS); void setItem(SAVED_FILTERS, null); }} />
             </View>
           ) : null}
-          {shown.map((t, index) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} live={inFront && index < LIVE_TABLES} />)}
+          {shown.map((t, index) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} />)}
         </View>
       </Section>
 

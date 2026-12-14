@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
-import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey } from '../src/lib/lobby';
+import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
 
 const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, look: '', verified: false });
 function table(id: string, over: { game?: 'NLH' | 'PLO4'; sb?: number; bb?: number; seats?: number; seated?: number; group?: string } = {}): TableSummary {
@@ -86,5 +86,28 @@ describe('friends list order', () => {
     expect(friendStatus(friend('a', omaha))).toBe('PLO4 $0.25/$0.50');
     expect(friendStatus(friend('a', null, true))).toBe('Online');
     expect(friendStatus(friend('a', null, false))).toBe('Offline');
+  });
+});
+
+describe('the friends grid on the home screen', () => {
+  it('fits five faces across a phone and runs the row edge to edge', () => {
+    const grid = friendGrid(358, 58);
+    expect(grid.columns).toBe(5);
+    expect(grid.columns * 58 + (grid.columns - 1) * grid.gap).toBeLessThanOrEqual(358);
+    expect(friendGrid(200, 58).columns).toBe(4);
+    expect(friendGrid(1000, 58).columns).toBeGreaterThan(10);
+  });
+
+  it('shows two rows, and everyone once opened out', () => {
+    const fourteen = Array.from({ length: 14 }, (_, i) => i);
+    expect(friendsShown(fourteen, 5, false)).toEqual({ shown: fourteen.slice(0, 10), hidden: 4 });
+    expect(friendsShown(fourteen, 5, true)).toEqual({ shown: fourteen, hidden: 4 });
+  });
+
+  it('has nothing to open out when everyone fits in two rows', () => {
+    const eight = Array.from({ length: 8 }, (_, i) => i);
+    expect(friendsShown(eight, 5, false)).toEqual({ shown: eight, hidden: 0 });
+    expect(friendsShown(eight, 5, true)).toEqual({ shown: eight, hidden: 0 });
+    expect(friendsShown([], 5, false)).toEqual({ shown: [], hidden: 0 });
   });
 });

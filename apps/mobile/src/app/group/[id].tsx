@@ -56,7 +56,7 @@ export default function GroupScreen() {
       {isMember && tab === 'tables' ? (
         <Section title="Tables" right={<Button small testID="group-new-table" label="Start a table" onPress={() => router.push(`/new-table?groupId=${g.id}`)} />}>
           {g.tables.length === 0 ? <Empty text="No tables running. Any member can start one." /> : null}
-          {g.tables.map((t, index) => <TableCard key={t.id} table={t} live={isMember && index < 4} />)}
+          {g.tables.map((t) => <TableCard key={t.id} table={t} canPreview={isMember} />)}
         </Section>
       ) : null}
 

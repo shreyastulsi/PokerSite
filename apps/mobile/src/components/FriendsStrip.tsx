@@ -1,19 +1,17 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, FriendTable } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
 import { Icon } from '@/components/Icons';
 import { Person } from '@/components/Person';
 import { Sheet } from '@/components/Sheet';
-import { LiveTableCard, fromFriendTable } from '@/components/TableCard';
+import { TableListCard, fromFriendTable } from '@/components/TableCard';
 import { Button, Row, Tag, Txt, type AvatarUser } from '@/components/ui';
-import { activeFriends, friendTables, sortFriends } from '@/lib/lobby';
+import { activeFriends, friendGrid, friendTables, friendsShown, sortFriends } from '@/lib/lobby';
 import { lookOf, type Expression } from '@/lib/look';
+import { getItem, setItem } from '@/lib/storage';
 import { colors, radius, space } from '@/theme';
-
-/** How many faces the row on the home screen holds before it ends in the tile that opens everyone. */
-export const STRIP_FRIENDS = 10;
 
 /** Where a table a friend is at leads: the table when you may sit there, its group when you must join that first. */
 export function openFriendTable(table: FriendTable): void {
@@ -62,7 +60,7 @@ function FriendTile(props: { friend: Friend; size: number; onPress: () => void }
   );
 }
 
-/** One friend: who they are, and every table they are at, each one small and live. Tap a table to go there. */
+/** One friend: who they are, and every table they are at. Each table has a Preview that opens it playing live, and a button to go there. */
 function FriendDetail(props: { friend: Friend; myTables?: string[]; go: (action: () => void) => void }) {
   const { friend, go } = props;
   const tables = friendTables(friend);
@@ -83,9 +81,10 @@ function FriendDetail(props: { friend: Friend; myTables?: string[]; go: (action:
           {tables.map((table) => {
             const mine = props.myTables?.includes(table.tableId) ?? false;
             return (
-              <LiveTableCard key={table.tableId} testID={`friend-table-${table.tableId}`} compact table={fromFriendTable(table)}
+              <TableListCard key={table.tableId} testID={`friend-table-${table.tableId}`} previewTestID={`friend-preview-${table.tableId}`} compact
+                table={fromFriendTable(table)}
                 // Only a table in one of your own groups can be watched before joining.
-                live={table.member}
+                canPreview={table.member}
                 action={mine ? 'Back to my seat' : table.member ? `Join ${friend.user.displayName}` : `See ${table.groupName}`} quiet={mine || !table.member}
                 onPress={() => go(() => openFriendTable(table))} />
             );
@@ -100,24 +99,30 @@ function FriendDetail(props: { friend: Friend; myTables?: string[]; go: (action:
   );
 }
 
-/** What the popout is showing: everyone, or one friend (and whether "back" returns to everyone). */
-type Showing = { friendId: string | null; fromAll: boolean } | null;
+const TILE = 58;
+const OPEN_KEY = 'friends.open';
 
 /**
- * The first thing on the home screen: the friends who are around right now, as one row of faces and
- * nothing else. Friends at a table have a lit frame and come first. Tap a face to see their tables.
- * The row ends in a tile that opens everyone, and so does "See all".
+ * The first thing on the home screen: your friends as two rows of faces and nothing else. Friends
+ * at a table have a lit frame and come first, then friends who are online, then the rest, asleep
+ * and faded. The bar under the rows opens the grid out to everyone and folds it back; the choice
+ * is remembered. Tap a face to see the tables that friend is at.
  */
 export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) {
-  const [showing, setShowing] = useState<Showing>(null);
+  const [friendId, setFriendId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [width, setWidth] = useState(0);
+  useEffect(() => { void getItem(OPEN_KEY).then((saved) => { if (saved === 'yes') setOpen(true); }); }, []);
+  const toggle = () => { setOpen((was) => { void setItem(OPEN_KEY, was ? 'no' : 'yes'); return !was; }); };
+
   const all = sortFriends(props.friends);
-  const active = activeFriends(props.friends);
-  const strip = active.slice(0, STRIP_FRIENDS);
-  const more = all.length - strip.length;
+  const active = activeFriends(props.friends).length;
+  const grid = friendGrid(width, TILE);
+  const { shown, hidden } = friendsShown(all, grid.columns, open);
   const requests = props.friends.filter((f) => f.state === 'incoming').length;
   // Looked up afresh each time, so the popout follows the friend as they sit down and get up.
-  const friend = showing?.friendId ? props.friends.find((f) => f.user.id === showing.friendId) ?? null : null;
-  const close = () => setShowing(null);
+  const friend = friendId ? props.friends.find((f) => f.user.id === friendId) ?? null : null;
+  const close = () => setFriendId(null);
   const go = (action: () => void) => { close(); action(); };
 
   return (
@@ -125,12 +130,12 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
       <Row between style={{ marginBottom: space.sm }}>
         <Row>
           <Txt variant="h3">Friends</Txt>
-          {all.length > 0 ? <Txt variant="small" tone={active.length > 0 ? 'positive' : 'dim'}>{active.length} active</Txt> : null}
+          {all.length > 0 ? <Txt variant="small" tone={active > 0 ? 'positive' : 'dim'}>{active} active</Txt> : null}
           {requests > 0 ? <Tag label={`${requests} ${requests === 1 ? 'request' : 'requests'}`} color={colors.accent} /> : null}
         </Row>
-        <Pressable testID="friends-see-all" accessibilityRole="button" hitSlop={10}
-          onPress={() => (all.length > 0 ? setShowing({ friendId: null, fromAll: true }) : router.replace('/social'))}>
-          <Txt variant="small" tone="accent" style={{ fontWeight: '700' }}>{all.length > 0 ? `See all (${all.length})` : 'Find people'}</Txt>
+        <Pressable testID="friends-add" accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={8} onPress={() => router.replace('/social')} style={styles.add}>
+          <Icon name="plus" color={colors.accent} size={16} />
+          <Txt variant="small" tone="accent" style={{ fontWeight: '800' }}>Add</Txt>
         </Pressable>
       </Row>
 
@@ -143,55 +148,40 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
           </View>
         </Pressable>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} testID="friends-strip">
-          {strip.map((f) => <FriendTile key={f.user.id} friend={f} size={58} onPress={() => setShowing({ friendId: f.user.id, fromAll: false })} />)}
-          {strip.length === 0 ? <Txt variant="small" tone="dim" style={{ alignSelf: 'center', marginRight: space.sm }}>Nobody is on right now.</Txt> : null}
-          {more > 0 ? (
-            <Pressable testID="friends-more" accessibilityRole="button" accessibilityLabel={`${more} more friends. See everyone.`}
-              onPress={() => setShowing({ friendId: null, fromAll: true })} style={{ width: 58, alignItems: 'center' }}>
-              <View style={styles.more}><Txt style={{ fontWeight: '800', color: colors.accent }}>+{more}</Txt></View>
-              <Txt variant="small" style={[styles.name, { color: colors.accent, fontWeight: '700' }]}>All</Txt>
+        <View testID="friends-strip" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {width > 0 ? (
+            <View style={[styles.grid, { columnGap: grid.gap }]}>
+              {shown.map((f) => <FriendTile key={f.user.id} friend={f} size={TILE} onPress={() => setFriendId(f.user.id)} />)}
+            </View>
+          ) : null}
+          {hidden > 0 ? (
+            <Pressable testID="friends-toggle" accessibilityRole="button" accessibilityState={{ expanded: open }}
+              accessibilityLabel={open ? 'Show fewer friends' : `Show all ${all.length} friends`} onPress={toggle}
+              style={({ pressed }) => [styles.toggle, pressed && { backgroundColor: colors.border }]}>
+              <View style={{ transform: [{ rotate: open ? '90deg' : '-90deg' }] }}><Icon name="back" color={colors.accent} size={16} /></View>
+              <Txt variant="small" tone="accent" style={{ fontWeight: '800' }}>{open ? 'Show less' : `${hidden} more`}</Txt>
             </Pressable>
           ) : null}
-          <Pressable testID="friends-add" accessibilityRole="button" accessibilityLabel="Add friends" onPress={() => router.replace('/social')} style={{ width: 58, alignItems: 'center' }}>
-            <View style={styles.add}><Icon name="plus" color={colors.accent} size={22} /></View>
-            <Txt variant="small" style={styles.name}>Add</Txt>
-          </Pressable>
-        </ScrollView>
+        </View>
       )}
 
-      <Sheet visible={showing !== null} title={friend ? friend.user.displayName : `Friends · ${active.length} active`} onClose={close}>
-        {friend ? (
-          <>
-            {showing?.fromAll ? (
-              <Pressable testID="friends-back" accessibilityRole="button" hitSlop={10} onPress={() => setShowing({ friendId: null, fromAll: true })} style={{ marginBottom: space.md }}>
-                <Txt variant="small" tone="accent" style={{ fontWeight: '700' }}>‹ All friends</Txt>
-              </Pressable>
-            ) : null}
-            <FriendDetail friend={friend} myTables={props.myTables} go={go} />
-          </>
-        ) : showing ? (
-          // Everyone: at a table first, then online, then the rest, asleep and faded.
-          <View testID="friends-all">
-            <View style={styles.grid}>
-              {all.map((f) => <FriendTile key={f.user.id} friend={f} size={66} onPress={() => setShowing({ friendId: f.user.id, fromAll: true })} />)}
-            </View>
-            <Button small kind="secondary" label="Find people" style={{ marginTop: space.lg, alignSelf: 'flex-start' }} onPress={() => go(() => router.replace('/social'))} />
-          </View>
-        ) : null}
+      <Sheet visible={friend !== null} title={friend?.user.displayName ?? ''} onClose={close}>
+        {friend ? <FriendDetail friend={friend} myTables={props.myTables} go={go} /> : null}
       </Sheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: { gap: space.md, paddingRight: space.lg, alignItems: 'flex-start' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: space.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
   name: { marginTop: space.xs, maxWidth: 70, textAlign: 'center' },
   square: { backgroundColor: colors.surfaceRaised, borderWidth: 2, overflow: 'hidden' },
   dot: { position: 'absolute', right: -3, bottom: -3, width: 15, height: 15, borderRadius: 8, backgroundColor: colors.positive, borderWidth: 2.5, borderColor: colors.bg },
   count: { position: 'absolute', right: -5, bottom: -5, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  add: { width: 58, height: 58, borderRadius: 15, borderWidth: 1.5, borderColor: colors.accent, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-  more: { width: 58, height: 58, borderRadius: 15, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.accent },
+  toggle: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, marginTop: space.md, borderRadius: radius.md,
+    backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border,
+  },
   emptyCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg },
 });
