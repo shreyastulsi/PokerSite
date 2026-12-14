@@ -87,12 +87,17 @@ function Seat(props: { seat: MiniSeat; width: number; height: number; head: numb
  * the last thing each player did. With a live `view` it moves as the game does. Without one it is
  * an empty table with the right number of seats.
  */
-export function MiniTable(props: { view: TableView | null; seats: number; width: number; height: number; testID?: string }) {
+export function MiniTable(props: {
+  view: TableView | null; seats: number; width: number; height: number; testID?: string;
+  /** Draws the same table larger, for the preview popout and the tiles of the all-tables view. */
+  scale?: number;
+}) {
   const { view, width, height } = props;
+  const scale = props.scale ?? 1;
   const still = useStore((s) => s.motion === 'off');
   const mini = useMemo(() => (view ? miniTable(view) : emptyMiniTable(props.seats)), [view, props.seats]);
   const head = mini.seats.length > 6 ? 19 : 23;
-  return (
+  const table = (
     <View testID={props.testID} accessibilityLabel={view ? `Live table, pot ${shortMoney(mini.pot)}` : 'Table'} style={[styles.frame, { width, height }]}>
       <View style={styles.felt} />
       <View style={styles.middle} pointerEvents="none">
@@ -110,6 +115,13 @@ export function MiniTable(props: { view: TableView | null; seats: number; width:
           <Text allowFontScaling={false} style={styles.liveText}>LIVE</Text>
         </View>
       ) : null}
+    </View>
+  );
+  if (scale === 1) return table;
+  // Drawn at its own size and scaled as one picture, so every label keeps its place.
+  return (
+    <View style={{ width: width * scale, height: height * scale }}>
+      <View style={{ position: 'absolute', left: (width * scale - width) / 2, top: (height * scale - height) / 2, transform: [{ scale }] }}>{table}</View>
     </View>
   );
 }

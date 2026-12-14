@@ -31,6 +31,11 @@ export interface TableSpec {
   /** The public group the table belongs to, by name (see GROUPS). Left out: the main room. */
   group?: string;
   bots: BotSpec[];
+  /**
+   * Robots from other tables who also sit here, by username, so some robots play two tables at once and a
+   * friends list shows what that looks like. Only where people are expected: the hands-off check leaves them out.
+   */
+  guests?: string[];
 }
 
 /** Public groups the robots run besides the main room, so there are groups to find and join. */
@@ -67,6 +72,7 @@ export const TABLES: TableSpec[] = [
     name: 'Bots: Omaha',
     purpose: 'four-card hands, pot-limit bet sizes',
     settings: { game: 'PLO4', seats: 6, runItTwice: 'off' },
+    guests: ['bot_ada'],
     bots: [
       { name: 'bot_gus', style: 'caller' },
       { name: 'bot_hal', style: 'mixed' },
@@ -93,6 +99,7 @@ export const TABLES: TableSpec[] = [
     purpose: 'a bigger blind level in the main room',
     settings: { game: 'NLH', seats: 6, runItTwice: 'off' },
     stake: 2,
+    guests: ['bot_jo'],
     bots: [
       { name: 'bot_nia', style: 'mixed', friend: true },
       { name: 'bot_oz', style: 'caller' },
@@ -166,6 +173,7 @@ export const TABLES: TableSpec[] = [
     settings: { game: 'NLH', seats: 6, straddle: true, runItTwice: 'ask' },
     stake: 4,
     group: 'High Tide',
+    guests: ['bot_cal'],
     bots: [
       { name: 'bot_hope', style: 'mixed', friend: true },
       { name: 'bot_ike', style: 'caller' },

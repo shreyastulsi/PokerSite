@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { MiniTable, useLiveTable } from '@/components/MiniTable';
-import { Avatar, Row, Tag, Txt } from '@/components/ui';
+import { PlayingCard } from '@/components/PlayingCard';
+import { Sheet } from '@/components/Sheet';
+import { Avatar, Button, Row, Tag, Txt } from '@/components/ui';
 import { seatsLabel, stakeLabel } from '@/lib/lobby';
 import { colors, radius, space } from '@/theme';
 
@@ -86,7 +89,77 @@ export function TableCard(props: { table: TableSummary; friends?: Friend[]; live
   );
 }
 
+/** A table playing live in a popout: the small table drawn large, with a way to go and sit. */
+export function TablePreviewSheet(props: { table: CardTable | null; action: string; onClose: () => void; onGo: () => void }) {
+  const t = props.table;
+  const view = useLiveTable(t?.id ?? '', !!t);
+  return (
+    <Sheet visible={!!t} title={t?.name ?? ''} onClose={props.onClose}>
+      {t ? (
+        <View testID="table-preview" style={{ alignItems: 'center' }}>
+          <MiniTable view={view} seats={t.seats} width={172} height={152} scale={1.9} />
+          <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>{t.game} · {stakeLabel(t)} · {seatsLabel(t.seats)}</Txt>
+          <Button testID="table-preview-go" label={props.action} style={{ alignSelf: 'stretch', marginTop: space.md }} onPress={props.onGo} />
+        </View>
+      ) : null}
+    </Sheet>
+  );
+}
+
+/**
+ * A table you are sitting at, as a plain row that keeps itself up to date: your cards, your chips,
+ * the pot, and whether it is your turn. Preview opens the table playing live in a popout; a tap
+ * anywhere else goes back to your seat.
+ */
+export function MyTableCard(props: { table: TableSummary; live: boolean; friends?: Friend[] }) {
+  const t = props.table;
+  const [preview, setPreview] = useState(false);
+  const view = useLiveTable(t.id, props.live);
+  const me = view?.me ?? null;
+  const seat = me ? view!.seats.find((s) => s.seat === me.seat) ?? null : null;
+  const hand = view?.hand ?? null;
+  const myTurn = !!me?.legal;
+  const inHand = !!me && me.holeCards.length > 0 && !!hand && !hand.winners;
+  const status = myTurn ? 'Your turn' : seat?.status === 'sittingOut' ? 'Sitting out' : inHand ? 'In the hand' : seat?.waiting ? 'Waiting for the big blind' : 'Between hands';
+  const go = () => router.push(`/table/${t.id}`);
+  return (
+    <>
+      <Pressable testID={`table-card-${t.id}`} accessibilityRole="button" accessibilityLabel={`${t.config.name}, ${status}. Back to my seat.`} onPress={go}
+        style={({ pressed }) => [styles.mine, myTurn && { borderColor: colors.accent, borderWidth: 2 }, pressed && { backgroundColor: colors.surfaceRaised }]}>
+        <Row gap={space.md}>
+          <View style={styles.myCards}>
+            {me && me.holeCards.length > 0
+              ? me.holeCards.map((card, i) => <View key={card} style={{ marginLeft: i === 0 ? 0 : -10 }}><PlayingCard card={card} width={me.holeCards.length > 2 ? 24 : 30} /></View>)
+              : <Txt variant="tiny" tone="faint">No cards</Txt>}
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Row between>
+              <Txt variant="h3" numberOfLines={1} style={{ flex: 1 }}>{t.config.name}</Txt>
+              <View style={[styles.status, myTurn && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
+                <Txt testID={`my-table-status-${t.id}`} variant="tiny" style={{ fontWeight: '800', color: myTurn ? colors.onAccent : colors.textDim }}>{status.toUpperCase()}</Txt>
+              </View>
+            </Row>
+            <Txt variant="small" tone="dim" numberOfLines={1}>{t.config.game} · {stakeLabel(t.config)} · {seatsLabel(t.config.seats)} · {view ? view.seats.filter((s) => s.user).length : t.seated}/{t.config.seats}</Txt>
+            <Row gap={space.md} style={{ marginTop: 2 }}>
+              <Txt variant="small" numberOfLines={1}>Stack <Txt variant="small" tone="positive" style={{ fontWeight: '800' }}>{formatCents(seat?.stack ?? 0)}</Txt></Txt>
+              {hand && hand.totalPot > 0 ? <Txt variant="small" numberOfLines={1}>Pot <Txt variant="small" tone="positive" style={{ fontWeight: '800' }}>{formatCents(hand.totalPot)}</Txt></Txt> : null}
+            </Row>
+          </View>
+        </Row>
+        <Row style={{ marginTop: space.sm }}>
+          <Button testID={`preview-${t.id}`} small kind="secondary" label="Preview" style={{ flex: 1 }} onPress={() => setPreview(true)} />
+          <Button small label="Back to my seat" style={{ flex: 1.6 }} onPress={go} />
+        </Row>
+      </Pressable>
+      <TablePreviewSheet table={preview ? fromSummary(t) : null} action="Back to my seat" onClose={() => setPreview(false)} onGo={() => { setPreview(false); go(); }} />
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  mine: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
+  myCards: { width: 54, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  status: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8, paddingVertical: 2 },
   card: {
     flexDirection: 'row', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     padding: 10, marginBottom: space.sm,

@@ -8,7 +8,7 @@ import { FriendsStrip } from '@/components/FriendsStrip';
 import { StoriesRow } from '@/components/StoriesRow';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
-import { TableCard } from '@/components/TableCard';
+import { MyTableCard, TableCard } from '@/components/TableCard';
 import { Banner, Button, Card, Chip, ChipRow, Empty, Input, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLoad, usePoll } from '@/lib/hooks';
@@ -98,7 +98,7 @@ export default function Home() {
 
       {mine.data && mine.data.length > 0 ? (
         <Section title={mine.data.length === 1 ? 'Your table' : 'Your tables'}>
-          {mine.data.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} live={inFront} mine />)}
+          {mine.data.map((t) => <MyTableCard key={t.id} table={t} friends={friendsAt.get(t.id)} live={inFront} />)}
         </Section>
       ) : null}
 

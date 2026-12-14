@@ -118,7 +118,7 @@ export class Crew {
   }
 
   get tableNames(): string[] { return TABLES.map((t) => t.name); }
-  get robotCount(): number { return this.agents.length; }
+  get robotCount(): number { return new Set(this.agents.map((agent) => agent.client)).size; }
 
   async start(): Promise<void> {
     const { url, mode, log } = this.options;
@@ -162,6 +162,24 @@ export class Crew {
           spec, table, client, tableId: '', buyIn, busy: false, handled: null, ritAnswered: new Set(), chattedHand: null,
           tending: false, awayUntil: 0, straddleAsked: false, leaving: false,
         });
+      }
+    }
+    // Robots who play a second table. They share the one sign-in, so the server sees one player at two tables.
+    if (mode === 'play') {
+      for (const table of TABLES) {
+        for (const name of table.guests ?? []) {
+          const home = this.agents.find((agent) => agent.spec.name === name);
+          if (!home) throw new Error(`${table.name} has a guest that is not a robot at another table: ${name}`);
+          const wallet = await home.client.api<WalletView>('GET', '/wallet');
+          if (wallet.balance < buyInOf(table) * 5) {
+            const after = await home.client.api<WalletView>('POST', '/wallet/grant');
+            this.granted += after.balance - wallet.balance;
+          }
+          this.agents.push({
+            spec: home.spec, table, client: home.client, tableId: '', buyIn: buyInOf(table), busy: false, handled: null, ritAnswered: new Set(),
+            chattedHand: null, tending: false, awayUntil: 0, straddleAsked: false, leaving: false,
+          });
+        }
       }
     }
     // The robots that never sit. Only where people are expected: the hands-off check has no use for them.
@@ -216,7 +234,9 @@ export class Crew {
       }
       for (const agent of seated) {
         agent.tableId = id;
-        agent.client.onView = (view) => this.handleView(agent, view);
+        // A robot at two tables gets both tables' views on the one connection: each goes to the seat it is for.
+        const client = agent.client;
+        client.onView = (view) => { for (const other of this.agents) if (other.client === client && other.tableId === view.id) this.handleView(other, view); };
         await agent.client.send({ type: 'table.subscribe', tableId: id });
       }
       log(`  ${table.name}${table.group ? ` (${table.group})` : ''}: ${seated.length} robot${seated.length === 1 ? '' : 's'} (${table.purpose})`);
@@ -295,7 +315,8 @@ export class Crew {
 
   /** The robots' wallets added together. */
   async wallets(): Promise<{ balance: number; inPlay: number }> {
-    const all = await Promise.all(this.agents.map((agent) => agent.client.api<WalletView>('GET', '/wallet')));
+    const clients = [...new Set(this.agents.map((agent) => agent.client))];
+    const all = await Promise.all(clients.map((client) => client.api<WalletView>('GET', '/wallet')));
     return { balance: all.reduce((sum, w) => sum + w.balance, 0), inPlay: all.reduce((sum, w) => sum + w.inPlay, 0) };
   }
 
