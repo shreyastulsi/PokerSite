@@ -24,6 +24,7 @@ import { previewText } from '@/lib/inbox';
 import { stickerOf } from '@/lib/stickers';
 import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
+import { offeredHand, shareableHand } from '@/lib/shareOffer';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space, themeName } from '@/theme';
 
@@ -32,7 +33,6 @@ const NO_CHAT: ChatMessage[] = [];
 /** How long a line of table chat stays up as a speech bubble by the speaker's seat. */
 const BUBBLE_MS = 4500;
 /** How long the offer to share a hand stays on the table after the hand ends. */
-const SHARE_OFFER_MS = 40_000;
 
 export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,6 +55,7 @@ export default function TableScreen() {
       const saved = await getItem('motion');
       if (saved === 'normal' || saved === 'fast' || saved === 'off') setState({ motion: saved });
       else if (await AccessibilityInfo.isReduceMotionEnabled().catch(() => false)) setState({ motion: 'off' });
+      if ((await getItem('share.ask')) === 'off') setState({ askShare: false });
     })();
   }, []);
   const chooseMotion = (speed: MotionSpeed) => { setState({ motion: speed }); void setItem('motion', speed); };
@@ -70,13 +71,15 @@ export default function TableScreen() {
   const [reacting, setReacting] = useState(false);
   const [playerSeat, setPlayerSeat] = useState<number | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
-  // The last hand I was dealt into here can be shared. The offer shows under my cards for a while after it ends.
+  // The last hand I was dealt into here can be shared from the menu. The offer under my cards shows only
+  // from the end of that hand until the next deal, and not at all once the player has said not to ask.
   const lastHand = useStore((s) => s.lastHandNet[tableId] ?? null);
-  // The result reaches the phone before an all-in board has finished being shown, so nothing is offered until the table on screen shows the hand is over.
-  const shownOver = !table?.hand || table.hand.handId !== lastHand?.handId || !!table.hand.winners;
-  const shareable = lastHand && lastHand.net !== null && shownOver ? lastHand : null;
-  const [offerUntil, setOfferUntil] = useState(0);
-  useEffect(() => { if (shareable) setOfferUntil(Date.now() + SHARE_OFFER_MS); }, [shareable?.handId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const askShare = useStore((s) => s.askShare);
+  const shownHand = table?.hand ? { handId: table.hand.handId, over: !!table.hand.winners } : null;
+  const shareable = shareableHand(lastHand, shownHand);
+  const offered = offeredHand(askShare, lastHand, shownHand);
+  const chooseAskShare = (ask: boolean) => { setState({ askShare: ask }); void setItem('share.ask', ask ? 'on' : 'off'); };
+  const stopAsking = () => { chooseAskShare(false); notify('Okay, no more asking. Share any hand from the table menu.'); };
 
   // The table chat is followed all the time the table is open, so what people say shows by their seats.
   const channel = `table:${tableId}`;
@@ -269,7 +272,7 @@ export default function TableScreen() {
               </Txt>
               <Txt variant="small" tone="dim">Stack {money(mySeatView?.stack ?? 0)}</Txt>
             </View>
-            {shareable && Date.now() < offerUntil ? <Button testID="share-last-hand" small kind="secondary" label="Share hand" onPress={() => setSharing(shareable.handId)} /> : null}
+            {offered ? <Button testID="share-last-hand" small kind="secondary" label="Share hand" onPress={() => setSharing(offered.handId)} /> : null}
             {mySeatView?.status === 'sittingOut' ? <Button testID="sit-in" small label="Deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} /> : null}
           </Row>
         ) : my ? (
@@ -322,10 +325,13 @@ export default function TableScreen() {
                         : hand ? 'All in. Dealing the rest of the board…'
                           : 'Waiting for another player to sit down.'}
               </Txt>
-              {/* Between my turns, for a while after a hand I played: one tap to send it to friends or my story. */}
-              {shareable && Date.now() < offerUntil ? (
-                <Button testID="share-last-hand"
-                  label={`Share hand${shareable.net ? `  ${formatCents(shareable.net, { sign: true })}` : ''}`} onPress={() => setSharing(shareable.handId)} />
+              {/* Right after a hand I played, until the next deal: one tap to send it to friends or my story. */}
+              {offered ? (
+                <Row>
+                  <Button testID="share-last-hand" style={{ flex: 1 }}
+                    label={`Share hand${offered.net ? `  ${formatCents(offered.net, { sign: true })}` : ''}`} onPress={() => setSharing(offered.handId)} />
+                  <Button testID="share-dont-ask" kind="ghost" label="Don't ask" onPress={stopAsking} />
+                </Row>
               ) : null}
               </>
             )}
@@ -376,6 +382,10 @@ export default function TableScreen() {
         <Row between style={styles.menuRow}>
           <Txt>{themeName === 'dark' ? 'Moving northern lights' : 'Falling snow'}</Txt>
           <Switch testID="menu-weather" accessibilityLabel="Weather effects" value={weatherOn} onValueChange={setWeather} trackColor={{ true: colors.accent, false: colors.border }} />
+        </Row>
+        <Row between style={styles.menuRow}>
+          <Txt>Offer to share after each hand</Txt>
+          <Switch testID="menu-ask-share" accessibilityLabel="Offer to share after each hand" value={askShare} onValueChange={chooseAskShare} trackColor={{ true: colors.accent, false: colors.border }} />
         </Row>
         {my ? (
           <>

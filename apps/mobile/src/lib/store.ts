@@ -21,11 +21,13 @@ export interface AppState {
   motion: MotionSpeed;
   /** Whether the sky moves: falling snow in the light theme, shifting northern lights in the dark one. Set under Me > Appearance or in the table menu. */
   weather: boolean;
+  /** Whether the table offers to share a hand right after it ends. Set from the table menu, or by "Don't ask" on the offer. */
+  askShare: boolean;
 }
 
 let state: AppState = {
   ready: false, token: null, me: null, config: null, connected: false,
-  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {}, motion: 'normal', weather: true,
+  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {}, motion: 'normal', weather: true, askShare: true,
 };
 const listeners = new Set<() => void>();
 
