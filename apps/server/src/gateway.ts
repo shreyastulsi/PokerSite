@@ -17,6 +17,8 @@ export type Gateway = ReturnType<typeof createGateway>;
 export function createGateway(deps: {
   accounts: Accounts; social: () => Social; tables: () => TableManager;
   log: (message: string, error?: unknown) => void;
+  /** A connected person is told "stories changed" at most once in this long. */
+  storiesChangedMs?: number;
 }) {
   const byUser = new Map<Id, Set<Conn>>();
   const byChannel = new Map<string, Set<Conn>>();
@@ -43,6 +45,33 @@ export function createGateway(deps: {
       }
     }
   }
+
+  /**
+   * Tell people that the stories they can see have changed, so their app fetches the tray again. The caller has
+   * already chosen who: only people who pass the audience check. The event carries nothing. However much changes,
+   * one person gets at most one of these per interval: the first goes at once and anything after it waits.
+   */
+  const storiesGap = deps.storiesChangedMs ?? 10_000;
+  const storiesSent = new Map<Id, number>();
+  const storiesWaiting = new Map<Id, NodeJS.Timeout>();
+  function storiesChanged(userIds: Id[]): void {
+    const now = Date.now();
+    for (const userId of new Set(userIds)) {
+      if (!isOnline(userId) || storiesWaiting.has(userId)) continue;
+      const wait = (storiesSent.get(userId) ?? 0) + storiesGap - now;
+      const send = (): void => {
+        storiesWaiting.delete(userId);
+        if (!isOnline(userId)) { storiesSent.delete(userId); return; }
+        storiesSent.set(userId, Date.now());
+        sendToUser(userId, { type: 'stories.changed' });
+      };
+      if (wait <= 0) { send(); continue; }
+      const timer = setTimeout(send, wait);
+      timer.unref();
+      storiesWaiting.set(userId, timer);
+    }
+  }
+  const onlineUsers = (): Id[] => [...byUser.keys()];
 
   /** Push a fresh `me` (balance, eligibility, restrictions) to all of a user's devices. */
   async function pushMe(userId: Id): Promise<void> {
@@ -116,7 +145,7 @@ export function createGateway(deps: {
       byUser.get(userId)?.delete(conn);
       conn.channels.forEach((ch) => byChannel.get(ch)?.delete(conn));
       deps.tables().dropSubscriber(conn);
-      if (!isOnline(userId)) { byUser.delete(userId); deps.tables().setConnected(userId, false); }
+      if (!isOnline(userId)) { byUser.delete(userId); storiesSent.delete(userId); deps.tables().setConnected(userId, false); }
     });
     socket.on('error', () => socket.close());
   }
@@ -132,7 +161,7 @@ export function createGateway(deps: {
   heartbeat.unref();
 
   function closeUser(userId: Id): void { byUser.get(userId)?.forEach((c) => c.socket.close(4403, 'signed out')); }
-  function stop(): void { clearInterval(heartbeat); byUser.forEach((set) => set.forEach((c) => c.socket.close(1001, 'server stopping'))); }
+  function stop(): void { clearInterval(heartbeat); storiesWaiting.forEach((timer) => clearTimeout(timer)); storiesWaiting.clear(); byUser.forEach((set) => set.forEach((c) => c.socket.close(1001, 'server stopping'))); }
 
-  return { accept, isOnline, sendToUser, publish, deliverChat, pushMe, closeUser, stop };
+  return { accept, isOnline, onlineUsers, sendToUser, publish, deliverChat, storiesChanged, pushMe, closeUser, stop };
 }

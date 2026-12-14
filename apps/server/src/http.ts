@@ -1,11 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type {
-  AdminUserRow, AdminWithdrawalRow, AuthVerifyRequest, CreateGroupRequest, DepositRequest, ExclusionPeriod, GameType, Id,
-  IdentitySubmitRequest, IdentityStatus, LocationReport, SetLimitsRequest, ShareHandRequest, TableConfig, WalletView, WithdrawalRequest,
+  AdminReportAction, AdminUserRow, AdminWithdrawalRow, AuthVerifyRequest, CreateGroupRequest, DepositRequest, ExclusionPeriod, GameType, Id,
+  IdentitySubmitRequest, IdentityStatus, LocationReport, PostStoryRequest, ReportRequest, SetLimitsRequest, ShareHandRequest, TableConfig, WalletView,
+  WithdrawalRequest,
 } from '@poker/protocol';
 import type { Accounts } from './app/accounts';
 import type { Groups } from './app/groups';
 import type { History } from './app/history';
+import type { Profiles } from './app/profiles';
+import type { Reports } from './app/reports';
+import type { Safety } from './app/safety';
 import type { Social } from './app/social';
 import type { Stories } from './app/stories';
 import { publicUser } from './app/util';
@@ -17,13 +21,14 @@ import type { TableManager } from './tables/types';
 
 export interface HttpDeps {
   config: ServerConfig; accounts: Accounts; groups: Groups; social: Social; history: History; stories: Stories;
+  safety: Safety; reports: Reports; profiles: Profiles;
   wallet: WalletPort; tables: TableManager; gateway: Gateway;
 }
 
 const EXCLUSION_PERIODS: ExclusionPeriod[] = ['24h', '7d', '30d', '6m', '1y', 'permanent'];
 
 export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
-  const { config, accounts, groups, social, history, stories, wallet, tables, gateway } = deps;
+  const { config, accounts, groups, social, history, stories, safety, reports, profiles, wallet, tables, gateway } = deps;
 
   const bearer = (req: FastifyRequest): string | null => {
     const header = req.headers.authorization;
@@ -158,6 +163,20 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
   });
   app.get('/people/search', async (req) => social.searchPeople(await user(req), String((req.query as { q?: string }).q ?? '')));
   app.get('/people/suggested', async (req) => social.suggestedPeople(await user(req)));
+  // Another player's profile: who they are to the viewer, how much they play, their pinned stories. No money figures.
+  app.get('/people/:id', async (req) => profiles.get(await user(req), param(req, 'id')));
+  app.post('/chat/:channel/read', async (req) => { await social.markRead(await user(req), param(req, 'channel')); return { ok: true }; });
+  app.get('/close-friends', async (req) => social.closeFriends(await user(req)));
+  app.put('/close-friends/:id', async (req) => { await social.addCloseFriend(await user(req), param(req, 'id')); return { ok: true }; });
+  app.delete('/close-friends/:id', async (req) => { await social.removeCloseFriend(await user(req), param(req, 'id')); return { ok: true }; });
+
+  // ---- safety: blocks, reports, the community rules
+  app.get('/blocks', async (req) => safety.blocks(await user(req)));
+  app.put('/blocks/:id', async (req) => { await safety.block(await user(req), param(req, 'id')); return { ok: true }; });
+  app.delete('/blocks/:id', async (req) => { await safety.unblock(await user(req), param(req, 'id')); return { ok: true }; });
+  app.post('/reports', async (req) => reports.report(await user(req), body<ReportRequest>(req)));
+  app.get('/me/social', async (req) => safety.state(await user(req)));
+  app.post('/me/social-rules', async (req) => safety.acceptRules(await user(req)));
   app.post('/friends/:userId/accept', async (req) => { await social.acceptFriend(await user(req), param(req, 'userId')); return { ok: true }; });
   app.delete('/friends/:userId', async (req) => { await social.removeFriend(await user(req), param(req, 'userId')); return { ok: true }; });
 
@@ -165,12 +184,27 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
   app.get('/hands', async (req) => history.listFor(await user(req)));
   app.get('/me/stats', async (req) => history.stats(await user(req)));
   app.get('/hands/:id', async (req) => history.get(await user(req), param(req, 'id')));
-  app.post('/hands/:id/share', async (req) => ({ token: await history.share(await user(req), param(req, 'id')) }));
-  app.get('/shared/:token', async (req) => history.shared(param(req, 'token')));
+  // A posted or shared hand is a frozen copy of the hand, cut down when it is made (app/snapshot.ts). These routes hand
+  // out the copy: none of them opens the hand record.
+  app.post('/hands/:id/share', async (req) => stories.shareLink(await user(req), param(req, 'id'), (req.body as { amounts?: unknown; hideNames?: unknown } | null) ?? {}));
+  // No sign-in needed. Without one the reader gets the anonymous version: "Player N", big blinds, no account ids.
+  app.get('/shared/:token', async (req) => stories.sharedHand(param(req, 'token'), await optionalUser(req)));
 
   // ---- sharing a hand with friends, stories, the inbox
   app.post('/hands/:id/send', async (req) => stories.shareHand(await user(req), param(req, 'id'), body<ShareHandRequest>(req)));
   app.get('/stories', async (req) => stories.feed(await user(req)));
+  app.post('/stories', async (req) => stories.create(await user(req), body<PostStoryRequest>(req)));
+  app.get('/stories/tray', async (req) => stories.tray(await user(req), (req.query as { cursor?: string }).cursor));
+  app.get('/stories/user/:id', async (req) => stories.userStories(await user(req), param(req, 'id')));
+  app.post('/stories/views', async (req) => stories.markViewed(await user(req), body<{ ids: unknown }>(req).ids));
+  app.get('/stories/:id/hand', async (req) => stories.hand(await user(req), param(req, 'id')));
+  app.get('/stories/:id/viewers', async (req) => stories.viewers(await user(req), param(req, 'id')));
+  app.post('/stories/:id/reaction', async (req) => { await stories.react(await user(req), param(req, 'id'), body<{ emote: unknown }>(req).emote); return { ok: true }; });
+  app.delete('/stories/:id/reaction', async (req) => { await stories.unreact(await user(req), param(req, 'id')); return { ok: true }; });
+  app.post('/stories/:id/vote', async (req) => stories.vote(await user(req), param(req, 'id'), body<{ option: unknown }>(req).option));
+  app.post('/stories/:id/reply', async (req) => stories.reply(await user(req), param(req, 'id'), body<{ text: unknown }>(req).text));
+  app.put('/stories/:id/pin', async (req) => stories.pin(await user(req), param(req, 'id'), true));
+  app.delete('/stories/:id/pin', async (req) => stories.pin(await user(req), param(req, 'id'), false));
   app.delete('/stories/:id', async (req) => { await stories.remove(await user(req), param(req, 'id')); return { ok: true }; });
   app.get('/messages', async (req) => social.conversations(await user(req)));
 
@@ -240,7 +274,7 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
       const b = await wallet.balances(u.id);
       return {
         user: publicUser(u), phoneLast4: u.phone_last4, identity: u.identity_status as IdentityStatus, status: u.status,
-        balance: b.balance, held: b.held, state: u.last_state, createdAt: u.created_at.getTime(),
+        balance: b.balance, held: b.held, state: u.last_state, createdAt: u.created_at.getTime(), socialStatus: u.social_status,
       };
     }));
   });
@@ -320,6 +354,22 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
     await accounts.userRow(userId);
     await accounts.userRow(friendId);
     await social.linkFriends(userId, friendId);
+    return { ok: true };
+  });
+  // Reports of stories, messages and people. Every decision is written to the audit log.
+  app.get('/admin/api/reports', async (req) => { await admin(req); return reports.adminList(); });
+  app.post('/admin/api/reports/:id', async (req) => {
+    const actor = await admin(req);
+    const b = body<{ action: AdminReportAction; reason?: string }>(req);
+    await reports.adminDecide(param(req, 'id'), b.action, actor, String(b.reason ?? ''));
+    return { ok: true };
+  });
+  // Stop an account from posting, or let it post again. Separate from suspension: play and money are untouched.
+  app.post('/admin/api/users/:id/social-status', async (req) => {
+    const actor = await admin(req);
+    const status = body<{ status: 'ok' | 'muted' }>(req).status;
+    await safety.setSocialStatus(param(req, 'id'), status);
+    await wallet.audit(actor, status === 'muted' ? 'user.mute_posting' : 'user.unmute_posting', `user:${param(req, 'id')}`, '');
     return { ok: true };
   });
   app.get('/admin/api/audit', async (req) => { await admin(req); return wallet.adminAudit(200); });

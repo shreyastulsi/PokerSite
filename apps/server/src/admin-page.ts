@@ -26,7 +26,7 @@ export const ADMIN_PAGE = `<!doctype html>
 </header>
 <nav id="nav"></nav><div id="msg" role="status" class="dim"></div><main id="main"></main>
 <script>
-const TABS=['States','Users','Withdrawals','Tables','Groups','Reconcile','Audit'];let tab='States';
+const TABS=['States','Users','Withdrawals','Reports','Tables','Groups','Reconcile','Audit'];let tab='States';
 const $=(s)=>document.querySelector(s);const esc=(v)=>String(v??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=(c)=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toFixed(2);
 const token=()=>sessionStorage.getItem('adminToken')||'';
@@ -43,10 +43,15 @@ const views={
     return '<h2>Users</h2><p><input id="q" value="'+esc(q)+'" placeholder="username, name or last 4 digits"> <button data-act="search">Search</button></p><div class="wrap"><table><tr><th>User</th><th>Phone</th><th>Identity</th><th>State</th><th>Balance</th><th>Held</th><th>Status</th><th></th></tr>'+
       u.map((x)=>'<tr><td>'+esc(x.user.displayName)+' <span class="dim">@'+esc(x.user.username)+'</span></td><td>…'+esc(x.phoneLast4)+'</td><td>'+esc(x.identity)+'</td><td>'+esc(x.state||'—')+'</td><td>'+money(x.balance)+'</td><td>'+money(x.held)+'</td><td class="'+(x.status==='active'?'pos':'neg')+'">'+esc(x.status)+'</td><td>'+
         (x.status==='active'?'<button class="danger" data-act="suspend" data-id="'+esc(x.user.id)+'">Suspend</button>':'<button class="ok" data-act="unsuspend" data-id="'+esc(x.user.id)+'">Lift</button>')+
+        (x.socialStatus==='muted'?' <button class="ok" data-act="unmute" data-id="'+esc(x.user.id)+'">Allow posting</button>':'')+
         ' <button data-act="hold" data-id="'+esc(x.user.id)+'">Hold funds</button>'+(x.held>0?' <button data-act="release" data-id="'+esc(x.user.id)+'">Release</button>':'')+'</td></tr>').join('')+'</table></div>';},
   async Withdrawals(){const w=await api('GET','/withdrawals');
     return '<h2>Withdrawals in review</h2>'+(w.length?'<div class="wrap"><table><tr><th>User</th><th>Amount</th><th>Fee</th><th>Speed</th><th>Requested</th><th>Why in review</th><th></th></tr>'+
       w.map((x)=>'<tr><td>'+esc(x.user.displayName)+'</td><td>'+money(x.amount)+'</td><td>'+money(x.fee)+'</td><td>'+esc(x.speed)+'</td><td>'+new Date(x.requestedAt).toLocaleString()+'</td><td>'+esc(x.reviewReason||'')+'</td><td><button class="ok" data-act="approve" data-id="'+esc(x.id)+'">Approve</button> <button class="danger" data-act="reject" data-id="'+esc(x.id)+'">Reject</button></td></tr>').join('')+'</table></div>':'<p class="dim">Nothing waiting.</p>');},
+  async Reports(){const r=await api('GET','/reports');
+    return '<h2>Reports</h2><p class="dim">One row per story, message or person reported. The words are as the reporters saw them. A story reported by three people is hidden until it is decided here. Mute takes the content down and stops its author posting; it does not touch play or money. Every decision goes to the audit log.</p>'+(r.length?'<div class="wrap"><table><tr><th>First reported</th><th>What</th><th>About</th><th>Reported words</th><th>Reasons</th><th>Reports</th><th></th></tr>'+
+      r.map((x)=>'<tr><td>'+new Date(x.firstAt).toLocaleString()+'</td><td>'+esc(x.kind)+(x.hidden?' <span class="neg">(hidden)</span>':'')+'</td><td>'+(x.subject?esc(x.subject.displayName)+' <span class="dim">@'+esc(x.subject.username)+'</span>'+(x.subjectSocialStatus==='muted'?' <span class="neg">(muted)</span>':''):'—')+'</td><td>'+esc(x.content)+(x.notes.length?'<br><span class="dim">Notes: '+x.notes.map(esc).join(' · ')+'</span>':'')+'</td><td>'+x.reasons.map(esc).join(', ')+'</td><td>'+x.reporters+'</td><td>'+
+        '<button data-act="report-dismiss" data-id="'+esc(x.id)+'">Dismiss</button>'+(x.kind==='user'?'':' <button class="danger" data-act="report-remove" data-id="'+esc(x.id)+'">Remove</button>')+' <button class="danger" data-act="report-mute" data-id="'+esc(x.id)+'">Mute from posting</button></td></tr>').join('')+'</table></div>':'<p class="dim">Nothing waiting.</p>');},
   async Tables(){const t=await api('GET','/tables');
     return '<h2>Live tables</h2>'+(t.length?'<div class="wrap"><table><tr><th>Table</th><th>Group</th><th>Game</th><th>Blinds</th><th>Seated</th><th>Hands</th><th></th></tr>'+
       t.map((x)=>'<tr><td>'+esc(x.config.name)+'</td><td>'+esc(x.groupName)+'</td><td>'+esc(x.config.game)+'</td><td>'+money(x.config.smallBlind)+' / '+money(x.config.bigBlind)+'</td><td>'+x.seated+'/'+x.config.seats+'</td><td>'+x.handsPlayed+'</td><td><button class="danger" data-act="close" data-id="'+esc(x.id)+'">Close</button></td></tr>').join('')+'</table></div>':'<p class="dim">No tables open.</p>');},
@@ -72,6 +77,10 @@ document.addEventListener('click',(e)=>{const b=e.target.closest('button');if(!b
     if(act==='unsuspend')await api('POST','/users/'+id+'/unsuspend',{});
     if(act==='hold'){const amt=prompt('Amount to hold, in dollars:');const reason=amt&&prompt('Reason:');if(!amt||!reason)return;await api('POST','/users/'+id+'/hold',{amount:Math.round(parseFloat(amt)*100),reason});}
     if(act==='release')await api('POST','/users/'+id+'/release',{});
+    if(act==='unmute')await api('POST','/users/'+id+'/social-status',{status:'ok'});
+    if(act==='report-dismiss')await api('POST','/reports/'+id,{action:'dismiss'});
+    if(act==='report-remove'){const reason=prompt('Reason for removing:');if(!reason)return;await api('POST','/reports/'+id,{action:'remove',reason});}
+    if(act==='report-mute'){const reason=prompt('Reason for muting this person from posting:');if(!reason)return;await api('POST','/reports/'+id,{action:'mute',reason});}
     if(act==='approve')await api('POST','/withdrawals/'+id,{approve:true});
     if(act==='reject'){const reason=prompt('Reason for rejecting:');if(!reason)return;await api('POST','/withdrawals/'+id,{approve:false,reason});}
     if(act==='close-group'){const reason=prompt('Reason for closing this group:');if(!reason)return;await api('POST','/groups/'+id+'/close',{reason});}

@@ -145,9 +145,16 @@ describe('accounts, groups and social features over the API', () => {
     const hands = await ann.api<HandHistorySummary[]>('GET', '/hands');
     const handId = hands[0]!.handId;
     const { token } = await ann.api<{ token: string }>('POST', `/hands/${handId}/share`);
-    const shared = await t.api<HandHistory>('GET', `/shared/${token}`);
+    // Someone who played the hand sees it as before: the sharer's cards, not their own folded ones.
+    const shared = await ben.api<HandHistory>('GET', `/shared/${token}`);
     expect(shared.players.find((p) => p.user.id === ann.id)?.cards).toHaveLength(2);
     expect(shared.players.find((p) => p.user.id === ben.id)?.cards).toBeNull();
+    // A reader who is not signed in gets the same cards and nobody's name or account id.
+    const open = await t.api<HandHistory>('GET', `/shared/${token}`);
+    expect(open.players.map((p) => p.cards?.length ?? null).sort()).toEqual([2, null]);
+    expect(open.myCards).toEqual(shared.myCards);
+    expect(open.players.map((p) => [p.user.id, p.user.username])).toEqual([['', ''], ['', '']]);
+    for (const secret of [ann.id, ben.id, 'ann', 'ben']) expect(JSON.stringify(open.players)).not.toContain(secret);
     const eve = await t.player('eve2');
     await expect(eve.api('GET', `/hands/${handId}`)).rejects.toMatchObject({ code: 'forbidden' });
     await expect(eve.api('POST', `/hands/${handId}/share`)).rejects.toMatchObject({ code: 'forbidden' });

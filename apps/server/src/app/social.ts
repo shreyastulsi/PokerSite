@@ -1,9 +1,9 @@
-import type { ChatMessage, Conversation, Friend, FriendState, FriendTable, Id, Person, TableSummary } from '@poker/protocol';
+import type { ChatMessage, Conversation, Friend, FriendState, FriendTable, Id, Person, PublicUser, StoryRef, TableSummary } from '@poker/protocol';
 import { MAX_CHAT_LENGTH } from '@poker/protocol';
 import type { Db } from '../db';
 import { AppError, forbidden, invalid, notFound } from '../errors';
 import type { Groups } from './groups';
-import { RateLimiter, publicUserFrom, userCols } from './util';
+import { RateLimiter, isUuid, publicUserFrom, userCols } from './util';
 
 export type Social = ReturnType<typeof createSocial>;
 
@@ -15,12 +15,21 @@ export function createSocial(deps: {
   tableSummary: (tableId: Id) => TableSummary | null;
   /** Which group a table belongs to, for table-chat permission checks. */
   tableGroup: (tableId: Id) => Id | null;
+  /** The quoted story for each message that replies to one, as this reader may see it. Supplied by the stories module. */
+  storyRefs: (viewerId: Id, storyIds: Id[]) => Promise<Map<Id, StoryRef>>;
 }) {
   const { db } = deps;
   const chatLimiter = new RateLimiter(6, 5000);
   const searchLimiter = new RateLimiter(30, 10_000);
 
   const pair = (a: Id, b: Id): [Id, Id] => (a < b ? [a, b] : [b, a]);
+  /** SQL: true when the viewer (`$n`) and the account in `other` have a block between them, either way. */
+  const blockedSql = (viewer: string, other: string): string =>
+    `EXISTS (SELECT 1 FROM user_block ub WHERE (ub.blocker_id = ${viewer} AND ub.blocked_id = ${other}) OR (ub.blocker_id = ${other} AND ub.blocked_id = ${viewer}))`;
+  async function blocked(a: Id, b: Id): Promise<boolean> {
+    const r = await db.query('SELECT 1 FROM user_block WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1', [a, b]);
+    return r.rowCount > 0;
+  }
 
   async function areFriends(a: Id, b: Id): Promise<boolean> {
     const [x, y] = pair(a, b);
@@ -41,40 +50,78 @@ export function createSocial(deps: {
     if (kind === 'dm' && a && b) {
       if (userId !== a && userId !== b) throw forbidden('Not your conversation.');
       if (a >= b) throw invalid('Malformed channel.');
-      if (!(await areFriends(a, b))) throw forbidden('You can message friends only.');
+      // Blocking ends the friendship, so this alone closes the conversation; the block is checked as well in case a
+      // friendship row is ever left behind.
+      if (!isUuid(a) || !isUuid(b) || !(await areFriends(a, b)) || (await blocked(a, b))) throw forbidden('You can message friends only.');
       return;
     }
     throw invalid('Unknown channel.');
   }
 
-  function toMessage(r: Record<string, unknown>): ChatMessage {
+  function toMessage(r: Record<string, unknown>, refs: Map<Id, StoryRef>): ChatMessage {
+    const storyId = (r.story_id as string | null) ?? null;
     return {
       id: r.id as string, channel: r.channel as string, from: publicUserFrom(r, 'u_'), text: r.body as string,
       replyTo: (r.reply_to as string | null) ?? null, sentAt: (r.sent_at as Date).getTime(),
+      // A reply to a story quotes it. Once the story is over, or this reader may no longer see it, only "ended" is left.
+      ...(storyId ? { story: refs.get(storyId) ?? { id: storyId, ended: true, kind: null, preview: null } } : {}),
     };
+  }
+  const MESSAGE_SELECT = `SELECT m.id, m.channel, m.body, m.reply_to, m.sent_at, m.story_id, ${userCols('u', 'u_')}
+       FROM chat_message m JOIN app_user u ON u.id = m.from_user`;
+  async function toMessages(userId: Id, rows: Record<string, unknown>[]): Promise<ChatMessage[]> {
+    const storyIds = [...new Set(rows.map((r) => r.story_id as string | null).filter((id): id is string => id !== null))];
+    const refs = storyIds.length > 0 ? await deps.storyRefs(userId, storyIds) : new Map<Id, StoryRef>();
+    return rows.map((r) => toMessage(r, refs));
   }
 
   async function history(userId: Id, channel: string, limit = 100): Promise<ChatMessage[]> {
     await assertChannel(userId, channel);
-    const r = await db.query<Record<string, unknown>>(
-      `SELECT m.id, m.channel, m.body, m.reply_to, m.sent_at, ${userCols('u', 'u_')}
-       FROM chat_message m JOIN app_user u ON u.id = m.from_user WHERE m.channel = $1 ORDER BY m.sent_at DESC LIMIT $2`, [channel, limit]);
-    return r.rows.map(toMessage).reverse();
+    const r = await db.query<Record<string, unknown>>(`${MESSAGE_SELECT} WHERE m.channel = $1 ORDER BY m.sent_at DESC LIMIT $2`, [channel, limit]);
+    return (await toMessages(userId, r.rows)).reverse();
   }
 
-  /** `unmetered` is for messages the server writes on a player's behalf (a shared hand), which have their own limit. */
-  async function post(userId: Id, channel: string, text: string, replyTo?: Id, options: { unmetered?: boolean } = {}): Promise<ChatMessage> {
+  /**
+   * `unmetered` is for messages the server writes on a player's behalf (a shared hand), which have their own limit.
+   * `storyId` marks a reply to a story; the caller has already checked that the sender may see that story.
+   */
+  async function post(userId: Id, channel: string, text: string, replyTo?: Id, options: { unmetered?: boolean; storyId?: Id } = {}): Promise<ChatMessage> {
     await assertChannel(userId, channel);
     const body = text.trim();
     if (!body) throw invalid('Message is empty.');
     if (body.length > MAX_CHAT_LENGTH) throw invalid('Message is too long.');
+    if (replyTo !== undefined && !isUuid(replyTo)) throw invalid('Unknown message.');
     if (!options.unmetered && !chatLimiter.allow(userId)) throw new AppError('rateLimited', 'Slow down a little.');
     const r = await db.query<{ id: string }>(
-      'INSERT INTO chat_message (channel, from_user, body, reply_to) VALUES ($1, $2, $3, $4) RETURNING id', [channel, userId, body, replyTo ?? null]);
-    const full = await db.query<Record<string, unknown>>(
-      `SELECT m.id, m.channel, m.body, m.reply_to, m.sent_at, ${userCols('u', 'u_')}
-       FROM chat_message m JOIN app_user u ON u.id = m.from_user WHERE m.id = $1`, [r.rows[0]!.id]);
-    return toMessage(full.rows[0]!);
+      'INSERT INTO chat_message (channel, from_user, body, reply_to, story_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [channel, userId, body, replyTo ?? null, options.storyId ?? null]);
+    const full = await db.query<Record<string, unknown>>(`${MESSAGE_SELECT} WHERE m.id = $1`, [r.rows[0]!.id]);
+    return (await toMessages(userId, full.rows))[0]!;
+  }
+
+  /** Remember that the player has read a conversation up to now. Unread counts start again from here. */
+  async function markRead(userId: Id, channel: string): Promise<void> {
+    await assertChannel(userId, channel);
+    await db.query(
+      'INSERT INTO chat_read (user_id, channel, read_at) VALUES ($1, $2, now()) ON CONFLICT (user_id, channel) DO UPDATE SET read_at = now()', [userId, channel]);
+  }
+
+  /** One message with its channel, for a report. Null when there is no such message. */
+  async function message(messageId: Id): Promise<{ id: Id; channel: string; fromUser: Id; text: string } | null> {
+    if (!isUuid(messageId)) return null;
+    const r = await db.query<{ id: string; channel: string; from_user: string; body: string }>('SELECT id, channel, from_user, body FROM chat_message WHERE id = $1', [messageId]);
+    const row = r.rows[0];
+    return row ? { id: row.id, channel: row.channel, fromUser: row.from_user, text: row.body } : null;
+  }
+  /** May this player read the channel's messages for the purpose of reporting one? A direct conversation stays reportable after a block. */
+  async function canReport(userId: Id, channel: string): Promise<boolean> {
+    const [kind, a, b] = channel.split(':');
+    if (kind === 'dm') return userId === a || userId === b;
+    try { await assertChannel(userId, channel); return true; } catch { return false; }
+  }
+  /** Take a message down after a report. */
+  async function removeMessage(messageId: Id): Promise<void> {
+    await db.query('DELETE FROM chat_message WHERE id = $1', [messageId]);
   }
 
   /**
@@ -145,7 +192,7 @@ export function createSocial(deps: {
     const like = q.replace(/[\\%_]/g, (c) => `\\${c}`);
     const r = await db.query<Record<string, unknown>>(
       `${PERSON_SELECT}
-       WHERE u.id <> $1 AND u.status = 'active' AND (u.username_lower LIKE $2 OR lower(u.display_name) LIKE $3)
+       WHERE u.id <> $1 AND u.status = 'active' AND NOT ${blockedSql('$1', 'u.id')} AND (u.username_lower LIKE $2 OR lower(u.display_name) LIKE $3)
        ORDER BY (u.username_lower = $4) DESC, shared DESC, u.username_lower LIMIT 20`, [userId, `${like}%`, `%${like}%`, q]);
     return r.rows.map((row) => toPerson(userId, row));
   }
@@ -154,7 +201,7 @@ export function createSocial(deps: {
   async function suggestedPeople(userId: Id, limit = 12): Promise<Person[]> {
     const r = await db.query<Record<string, unknown>>(
       `${PERSON_SELECT}
-       WHERE u.id <> $1 AND u.status = 'active' AND f.status IS NULL
+       WHERE u.id <> $1 AND u.status = 'active' AND f.status IS NULL AND NOT ${blockedSql('$1', 'u.id')}
          AND EXISTS (SELECT 1 FROM group_member a JOIN group_member b ON b.group_id = a.group_id WHERE a.user_id = $1 AND b.user_id = u.id)
        ORDER BY shared DESC, u.created_at DESC LIMIT 60`, [userId]);
     // People who are around right now come first; the viewer cannot tell more than that from the order.
@@ -173,6 +220,8 @@ export function createSocial(deps: {
 
   async function requestFriend(userId: Id, targetId: Id): Promise<void> {
     if (userId === targetId) throw invalid('That is you.');
+    // A blocked person looks, from either side, as if they were not there.
+    if (await blocked(userId, targetId)) throw new AppError('notFound', 'Nobody has that username.');
     const [a, b] = pair(userId, targetId);
     const existing = await db.query<{ status: string; requested_by: string }>('SELECT status, requested_by FROM friendship WHERE user_a = $1 AND user_b = $2', [a, b]);
     const row = existing.rows[0];
@@ -185,20 +234,41 @@ export function createSocial(deps: {
   }
 
   async function acceptFriend(userId: Id, otherId: Id): Promise<void> {
+    if (!isUuid(otherId) || (await blocked(userId, otherId))) throw notFound('Friend request');
     const [a, b] = pair(userId, otherId);
     const r = await db.query(`UPDATE friendship SET status = 'accepted' WHERE user_a = $1 AND user_b = $2 AND requested_by = $3 AND status = 'pending'`, [a, b, otherId]);
     if (r.rowCount === 0) throw notFound('Friend request');
   }
 
   async function removeFriend(userId: Id, otherId: Id): Promise<void> {
+    if (!isUuid(otherId)) return;
     const [a, b] = pair(userId, otherId);
     await db.query('DELETE FROM friendship WHERE user_a = $1 AND user_b = $2', [a, b]);
+    // Someone who is no longer a friend is no longer a close friend, in either direction.
+    await db.query('DELETE FROM close_friend WHERE (owner_id = $1 AND friend_id = $2) OR (owner_id = $2 AND friend_id = $1)', [userId, otherId]);
+  }
+
+  /** The player's close-friends list: the audience of a story posted to "close". Nobody else is shown it. */
+  async function closeFriends(userId: Id): Promise<PublicUser[]> {
+    const r = await db.query<Record<string, unknown>>(
+      `SELECT ${userCols('u', 'u_')} FROM close_friend c JOIN app_user u ON u.id = c.friend_id WHERE c.owner_id = $1 ORDER BY u.display_name`, [userId]);
+    return r.rows.map((row) => publicUserFrom(row, 'u_'));
+  }
+  async function addCloseFriend(userId: Id, friendId: Id): Promise<void> {
+    if (!isUuid(friendId) || userId === friendId || !(await areFriends(userId, friendId))) throw forbidden('Only a friend can be a close friend.');
+    await db.query('INSERT INTO close_friend (owner_id, friend_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, friendId]);
+  }
+  async function removeCloseFriend(userId: Id, friendId: Id): Promise<void> {
+    if (!isUuid(friendId)) return;
+    await db.query('DELETE FROM close_friend WHERE owner_id = $1 AND friend_id = $2', [userId, friendId]);
   }
 
   /** The player's direct conversations with their friends, latest first, each with its last message. */
   async function conversations(userId: Id): Promise<Conversation[]> {
     const r = await db.query<Record<string, unknown>>(
-      `SELECT c.body, c.sent_at, c.from_user, ${userCols('u', 'u_')}
+      `SELECT c.body, c.sent_at, c.from_user, ${userCols('u', 'u_')},
+              (SELECT count(*)::int FROM chat_message x WHERE x.channel = c.channel AND x.from_user::text <> $1
+                 AND x.sent_at > COALESCE((SELECT cr.read_at FROM chat_read cr WHERE cr.user_id::text = $1 AND cr.channel = c.channel), '-infinity'::timestamptz)) AS unread
        FROM (SELECT DISTINCT ON (m.channel) m.channel, m.body, m.sent_at, m.from_user FROM chat_message m
              WHERE m.channel LIKE $2 OR m.channel LIKE $3 ORDER BY m.channel, m.sent_at DESC) c
        JOIN app_user u ON u.id::text = CASE WHEN split_part(c.channel, ':', 2) = $1 THEN split_part(c.channel, ':', 3) ELSE split_part(c.channel, ':', 2) END
@@ -207,9 +277,15 @@ export function createSocial(deps: {
        ORDER BY c.sent_at DESC LIMIT 60`, [userId, `dm:${userId}:%`, `dm:%:${userId}`]);
     return r.rows.map((row) => {
       const user = publicUserFrom(row, 'u_');
-      return { user, online: deps.isOnline(user.id), lastText: row.body as string, lastAt: (row.sent_at as Date).getTime(), fromMe: row.from_user === userId };
+      return {
+        user, online: deps.isOnline(user.id), lastText: row.body as string, lastAt: (row.sent_at as Date).getTime(), fromMe: row.from_user === userId,
+        unread: Number(row.unread ?? 0),
+      };
     });
   }
 
-  return { assertChannel, history, post, conversations, friends, requestFriend, acceptFriend, removeFriend, areFriends, searchPeople, suggestedPeople, linkFriends };
+  return {
+    assertChannel, history, post, markRead, message, canReport, removeMessage, conversations, friends, requestFriend, acceptFriend, removeFriend, areFriends,
+    closeFriends, addCloseFriend, removeCloseFriend, searchPeople, suggestedPeople, linkFriends, visibleTables,
+  };
 }

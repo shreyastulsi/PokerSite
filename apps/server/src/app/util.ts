@@ -12,6 +12,10 @@ export function newInviteCode(length = 8): string {
   return out;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** True for text shaped like one of our ids. Checked before an id from a request reaches a uuid column. */
+export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+
 export const millis = (d: Date | null | undefined): number | null => (d ? d.getTime() : null);
 
 export interface UserRow {

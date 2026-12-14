@@ -1,7 +1,8 @@
 import type { Card, HandHistory, HandHistoryEvent, HandHistorySummary, Id, PublicUser, WinnerView } from '@poker/protocol';
 import type { Db } from '../db';
 import { forbidden, notFound } from '../errors';
-import { newToken } from './util';
+import type { SnapshotSource } from './snapshot';
+import { isUuid } from './util';
 
 /** Everything the table records about one finished hand. Hole cards of every player are stored server-side only. */
 export interface HandRecord {
@@ -72,6 +73,7 @@ export function createHistory(deps: { db: Db }) {
   }
 
   async function get(userId: Id, handId: Id): Promise<HandHistory> {
+    if (!isUuid(handId)) throw notFound('Hand');
     const r = await db.query<Row>(`${SELECT} WHERE h.id = $1`, [handId]);
     const row = r.rows[0];
     if (!row) throw notFound('Hand');
@@ -79,22 +81,30 @@ export function createHistory(deps: { db: Db }) {
     return toHistory(row, userId);
   }
 
-  async function share(userId: Id, handId: Id): Promise<string> {
-    await get(userId, handId);
-    const existing = await db.query<{ token: string }>('SELECT token FROM hand_share WHERE hand_id = $1 AND shared_by = $2', [handId, userId]);
-    if (existing.rows[0]) return existing.rows[0].token;
-    const token = newToken(12);
-    await db.query('INSERT INTO hand_share (token, hand_id, shared_by) VALUES ($1, $2, $3)', [token, handId, userId]);
-    return token;
-  }
-
-  /** A shared hand is shown from the sharer's point of view: their cards plus shown cards. */
-  async function shared(token: string): Promise<HandHistory> {
-    const s = await db.query<{ hand_id: string; shared_by: string }>('SELECT hand_id, shared_by FROM hand_share WHERE token = $1', [token]);
-    if (!s.rows[0]) throw notFound('Shared hand');
-    const r = await db.query<Row>(`${SELECT} WHERE h.id = $1`, [s.rows[0].hand_id]);
-    if (!r.rows[0]) throw notFound('Shared hand');
-    return toHistory(r.rows[0], s.rows[0].shared_by);
+  /**
+   * What the snapshot builder needs to make a frozen copy of a hand for one of its players: the finished hand
+   * with every seat's cards and whether they were shown, so the builder can decide what may be copied.
+   * Written out field by field, and the deck order (deck_reveal) is not among the fields: it never leaves this module.
+   *
+   * A hand has a record only once it is over (finishHand writes it after the pot is paid), so a hand still
+   * being played cannot be shared: there is nothing here to find.
+   */
+  async function source(userId: Id, handId: Id): Promise<SnapshotSource> {
+    if (!isUuid(handId)) throw notFound('Hand');
+    const r = await db.query<Row & { group_id: string }>(
+      `SELECT h.id, h.table_id, h.hand_number, h.game, h.small_blind, h.big_blind, h.button_seat, h.total_pot, h.boards, h.players, h.events,
+              h.winners, h.deck_commitment, h.played_at, (t.config->>'name') AS table_name, t.group_id
+       FROM hand_record h JOIN poker_table t ON t.id = h.table_id WHERE h.id = $1`, [handId]);
+    const row = r.rows[0];
+    if (!row) throw notFound('Hand');
+    if (!row.players.some((p) => p.user.id === userId)) throw forbidden('You can open only hands you played.');
+    return {
+      handId: row.id, tableId: row.table_id, groupId: row.group_id, tableName: row.table_name, handNumber: Number(row.hand_number), game: row.game,
+      smallBlind: Number(row.small_blind), bigBlind: Number(row.big_blind), buttonSeat: row.button_seat, totalPot: Number(row.total_pot),
+      boards: row.boards, playedAt: row.played_at.getTime(),
+      players: row.players.map((p) => ({ seat: p.seat, userId: p.user.id, startStack: p.startStack, net: p.net, cards: p.cards, shown: p.shown === true })),
+      events: row.events, winners: row.winners, deckCommitment: row.deck_commitment,
+    };
   }
 
   /** Lifetime totals for one player. */
@@ -104,5 +114,5 @@ export function createHistory(deps: { db: Db }) {
     return { hands: r.rows[0]?.hands ?? 0, rakeSaved: Number(r.rows[0]?.saved ?? 0) };
   }
 
-  return { save, listFor, get, share, shared, stats };
+  return { save, listFor, get, source, stats };
 }

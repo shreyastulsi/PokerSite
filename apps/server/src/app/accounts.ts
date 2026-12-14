@@ -12,6 +12,7 @@ import { RateLimiter, millis, newCode, newToken, publicUser, sha256, type UserRo
 interface FullUserRow extends UserRow {
   phone_last4: string; status: 'active' | 'suspended' | 'closed'; suspension_reason: string | null; is_admin: boolean;
   last_state: string | null; last_location_at: Date | null; date_of_birth: Date | string; created_at: Date;
+  social_status: 'ok' | 'muted';
 }
 
 export interface AccountsDeps {

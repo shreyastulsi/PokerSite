@@ -49,6 +49,21 @@ export interface ServerConfig {
    * Always 5 in production. Higher in development so that test robots can all sign in from one machine.
    */
   signInCodesPerWindow: number;
+  /** Limits of the social layer. */
+  social: {
+    /** Stories one player may post in an hour. */
+    postsPerHour: number;
+    /** Stories one player may have up at once. */
+    activeStories: number;
+    /** Tray, story and posted-hand reads one player may make in a minute. */
+    readsPerMinute: number;
+    /** Views batches, reactions and votes (each counted by itself) one player may make in a minute. */
+    actionsPerMinute: number;
+    /** A connected viewer is told "stories changed" at most once in this long. */
+    changedEventMs: number;
+    /** How often stories past their day are marked as over. Reads never wait for this. */
+    sweepMs: number;
+  };
   /** Size of one play-money top-up. A player can take up to five in any 24 hours. */
   playMoneyGrant: number;
   /** States switched off in the play-money seed, to exercise blocking. Not a legal determination. */
@@ -78,6 +93,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     buyIn: { minBigBlinds: 40, maxBigBlinds: 200, defaultBigBlinds: 100 },
     actionSecondsOptions: [10, 20, 30, 45],
     timeBank: { initialSeconds: 30, refillEveryHands: 10, refillSeconds: 5, maxSeconds: 60 },
+    social: { postsPerHour: 10, activeStories: 20, readsPerMinute: 120, actionsPerMinute: 30, changedEventMs: 10_000, sweepMs: 5 * 60_000 },
     locationMaxAgeMs: Number(env.LOCATION_MAX_AGE_MS ?? 12 * 60 * 60 * 1000),
     disconnectGraceMs: Number(env.DISCONNECT_GRACE_MS ?? 60_000),
     sitOutMaxMs: Number(env.SIT_OUT_MAX_MS ?? 10 * 60 * 1000),

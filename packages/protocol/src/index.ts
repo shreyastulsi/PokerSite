@@ -169,6 +169,8 @@ export interface ChatMessage {
   text: string;
   replyTo: Id | null;
   sentAt: Millis;
+  /** Set when the message is a reply to a story: a small reference to quote above it. */
+  story?: StoryRef | null;
 }
 
 // ---------------------------------------------------------------- tables
@@ -517,6 +519,8 @@ export type ServerEvent =
   | { type: 'chat.message'; message: ChatMessage }
   | { type: 'wallet.balance'; balance: Cents }
   | { type: 'me.changed'; me: Me }
+  /** Someone the viewer can see posted or took down a story. Carries nothing: fetch GET /stories/tray again. */
+  | { type: 'stories.changed' }
   | { type: 'notice'; level: 'info' | 'warning'; text: string };
 
 // ---------------------------------------------------------------- admin (HTTP)
@@ -530,6 +534,8 @@ export interface AdminUserRow {
   held: Cents;
   state: string | null;
   createdAt: Millis;
+  /** 'muted': stopped from posting stories after a report. Play and money are not affected. */
+  socialStatus?: 'ok' | 'muted';
 }
 
 export interface AdminWithdrawalRow {
@@ -597,23 +603,202 @@ export interface ShareHandRequest {
   story?: boolean;
   /** A line to go with the story. */
   caption?: string;
+  /** How amounts are shown. Default 'bb'. */
+  amounts?: HandAmounts;
+  /** Show the other players as "Player N" to everybody. */
+  hideNames?: boolean;
+  /** Who sees the story. Default 'friends'. */
+  audience?: StoryAudience;
+  /** The group, when the audience is 'group'. */
+  audienceGroupId?: Id;
 }
 export interface ShareHandResult { token: string; sent: number; story: StoryItem | null }
 
-/** One hand on a story. */
+export type StoryKind = 'hand' | 'text' | 'poll' | 'recap' | 'invite' | 'live';
+/** Who a story is for: the poster's friends, their close-friends list, or the members of one group. */
+export type StoryAudience = 'friends' | 'close' | 'group';
+/** How a posted hand shows money: in cents, or in hundredths of a big blind with no stakes. */
+export type HandAmounts = 'exact' | 'bb';
+/** In a hand with `amounts: 'bb'` every amount is in these units: 100 is one big blind. */
+export const BB_UNITS = 100;
+export const MAX_STORY_TEXT = 120;
+export const MAX_POLL_OPTION = 40;
+/** Posters per page of the tray. */
+export const STORY_TRAY_PAGE = 30;
+/** Stories one player can keep pinned to their profile. */
+export const MAX_PINNED_STORIES = 12;
+/** Story ids one POST /stories/views may carry. */
+export const MAX_VIEW_BATCH = 50;
+
+/**
+ * A posted or shared hand as one reader may see it: GET /shared/:token and GET /stories/:id/hand.
+ * It has the shape of a hand history so the replayer can play it, but it is a frozen, cut-down copy:
+ * `handId`, `tableId` are always empty, and the cards are the poster's own (`myCards`) plus cards
+ * shown at the table.
+ *
+ * With `amounts: 'bb'` every amount (stakes, stacks, bets, pots, results) is in hundredths of a big
+ * blind (BB_UNITS), `tableName` is empty and `handNumber` is 0. Print "2.5 BB", never dollars.
+ *
+ * With `anonymous: true` the other players are "Player N": `user.id` and `user.username` are empty.
+ * A reader who is not signed in gets every seat that way, the poster's included.
+ */
+export interface SharedHand extends HandHistory {
+  amounts: HandAmounts;
+  anonymous: boolean;
+}
+
+/** What a story holds, by kind. */
+export type StoryBody =
+  | { kind: 'hand'; amounts: HandAmounts; hideNames: boolean }
+  | { kind: 'text'; text: string; style: string }
+  | {
+    kind: 'poll'; text: string; options: [string, string];
+    /** The viewer's own vote. */
+    myVote: 0 | 1 | null;
+    /** Votes per option. Null until the viewer has voted; the poster always sees them. */
+    votes: [number, number] | null;
+    /** True once the poll's day is over: no more votes. */
+    closed: boolean;
+  }
+  | {
+    kind: 'recap'; hours: number; hands: number;
+    /** The biggest pot of those hands, in hundredths of a big blind. */
+    biggestPotBb: number;
+    /** Only when the poster chose to show it: the total and the best single hand, in hundredths of a big blind. */
+    result: { netBb: number; bestBb: number } | null;
+  }
+  | {
+    kind: 'invite';
+    /** Set for a table invite. */
+    table: FriendTable | null;
+    /** Set for a group invite. The code lets the viewer join a private group. */
+    group: { id: Id; name: string; privacy: GroupPrivacy; memberCount: number; member: boolean; inviteCode: string } | null;
+  }
+  | { kind: 'live'; table: FriendTable };
+
+/** One item on a story. */
 export interface StoryItem {
   id: Id;
-  /** The shared hand: GET /shared/:token. */
+  kind: StoryKind;
+  audience: StoryAudience;
+  audienceGroupId: Id | null;
+  /** For a hand: the shared hand, GET /shared/:token or GET /stories/:id/hand. Empty for every other kind. */
   token: string;
   caption: string;
   postedAt: Millis;
   expiresAt: Millis;
+  /** Pinned to the poster's profile. A pinned item stays after its day is over. */
+  pinned: boolean;
+  /** 'hidden' is only ever sent to the poster: the item was reported and is waiting for review. */
+  status: 'live' | 'hidden';
+  /** Whether the viewer has opened it. Always true for the poster. */
+  seen: boolean;
+  /** The viewer's own reaction (one of EMOTES). */
+  myReaction: string | null;
+  /** For the poster only: how many people opened it and how many reacted. */
+  activity: { views: number; reactions: number } | null;
+  body: StoryBody;
 }
-/** One person's story: the hands they posted in the last day, oldest first. */
+/** One person's story: what they posted in the last day, oldest first. */
 export interface StoryFeed { user: PublicUser; mine: boolean; items: StoryItem[] }
 
+/** POST /stories */
+export type PostStoryRequest = {
+  /** Default 'friends'. */
+  audience?: StoryAudience;
+  /** The group, when the audience is 'group'. */
+  audienceGroupId?: Id;
+  caption?: string;
+} & (
+  | { kind: 'hand'; handId: Id; amounts?: HandAmounts; hideNames?: boolean }
+  | { kind: 'text'; text: string; style?: string }
+  | { kind: 'poll'; text: string; options: [string, string] }
+  | { kind: 'recap'; showResult?: boolean }
+  /** Exactly one of tableId and groupId. */
+  | { kind: 'invite'; tableId?: Id; groupId?: Id }
+  | { kind: 'live'; tableId: Id }
+);
+
+/** One poster in the tray. */
+export interface StoryTrayEntry {
+  user: PublicUser;
+  mine: boolean;
+  /** Items the viewer can open. */
+  count: number;
+  unseen: number;
+  latestAt: Millis;
+  /** Set while the poster has an "I'm at this table" item up for a table the viewer may see. */
+  live: FriendTable | null;
+}
+/** GET /stories/tray?cursor= */
+export interface StoryTray { entries: StoryTrayEntry[]; nextCursor: string | null }
+
+/** GET /stories/:id/viewers, for the poster. */
+export interface StoryViewer { user: PublicUser; viewedAt: Millis; reaction: string | null }
+/** POST /stories/:id/vote */
+export interface PollResult { myVote: 0 | 1; votes: [number, number] }
+
+/** The story a message replies to. Once the story is over (or the reader may no longer see it) only `ended` is left. */
+export interface StoryRef { id: Id; ended: boolean; kind: StoryKind | null; preview: string | null }
+
+/** GET /me/social */
+export interface SocialState {
+  /** When the player accepted the community rules, or null. Posting through POST /stories needs it. */
+  rulesAcceptedAt: Millis | null;
+  /** 'muted': an administrator has stopped this account from posting. */
+  status: 'ok' | 'muted';
+  /** False when real money is on and the account is not verified: no text posts or polls. */
+  canPostText: boolean;
+}
+
+export type ReportTarget = 'story' | 'message' | 'user';
+export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'threat', 'sexual', 'cheating', 'scam', 'other'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+/** POST /reports */
+export interface ReportRequest { kind: ReportTarget; id: Id; reason: ReportReason; note?: string }
+/** A story is hidden, until an administrator looks, once this many different people have reported it. */
+export const REPORTS_TO_HIDE = 3;
+
+/** GET /people/:id */
+export interface Profile {
+  user: PublicUser;
+  relation: FriendState | 'none' | 'me' | 'blocked';
+  online: boolean;
+  /** Whether this person is on the viewer's close-friends list. */
+  closeFriend: boolean;
+  handsPlayed: number;
+  groupsInCommon: { id: Id; name: string }[];
+  mutualFriends: number;
+  /** The stories this person pinned that the viewer may see, oldest first. */
+  pinned: StoryItem[];
+}
+
+/** One row of the admin Reports tab: everything reported about one story, message or person. */
+export interface AdminReportRow {
+  /** Pass this to POST /admin/api/reports/:id. */
+  id: Id;
+  kind: ReportTarget;
+  targetId: Id;
+  /** Who posted the story, sent the message, or was reported. */
+  subject: PublicUser | null;
+  subjectSocialStatus: 'ok' | 'muted';
+  /** What the reporters saw, copied when the first report was made. */
+  content: string;
+  reasons: string[];
+  notes: string[];
+  reporters: number;
+  firstAt: Millis;
+  /** For a story: whether it is hidden right now. */
+  hidden: boolean;
+}
+export type AdminReportAction = 'dismiss' | 'remove' | 'mute';
+
 /** A direct conversation in the inbox: who it is with and the latest message. */
-export interface Conversation { user: PublicUser; online: boolean; lastText: string; lastAt: Millis; fromMe: boolean }
+export interface Conversation {
+  user: PublicUser; online: boolean; lastText: string; lastAt: Millis; fromMe: boolean;
+  /** Messages from the other person since the viewer last marked the conversation read (POST /chat/:channel/read). */
+  unread: number;
+}
 
 export function dmChannel(a: Id, b: Id): string {
   return a < b ? `dm:${a}:${b}` : `dm:${b}:${a}`;

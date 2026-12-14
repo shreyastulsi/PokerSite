@@ -98,6 +98,8 @@ export interface TableManagerDeps {
   log: (message: string, error?: unknown) => void;
   /** Test hook: supply the deck for the next hand at a table instead of shuffling. */
   deckFor?: (tableId: Id, handNumber: number) => Card[] | null;
+  /** Told whenever a player gives up a seat, for whatever reason. Ends their "I'm at this table" story. */
+  onSeatLeft?: (userId: Id, tableId: Id) => void;
 }
 
 const HOLE_CARDS: Record<GameType, number> = { NLH: 2, PLO4: 4 };
@@ -599,6 +601,7 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
     if (occupied(table).length === 0) table.emptySince = now();
     if (seat.leaving) notice(seat.user.id, seat.leaving);
     void gateway.pushMe(seat.user.id);
+    deps.onSeatLeft?.(seat.user.id, table.id);
   }
 
   async function applyTopUp(table: Table, seat: Seat): Promise<void> {
