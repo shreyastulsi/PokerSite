@@ -150,6 +150,9 @@ export function Felt(props: {
   const clock = Date.now();
   const throws = props.emotes.filter((e) => e.target !== null && clock - e.at < 1400);
 
+  // Where the seats are, so the table's decoration can keep clear of them.
+  const seatPoints = useMemo(() => table.seats.map((seat) => geometry.plate(seat.seat)), [table.seats.length, geometry]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const winnerSeats = [...winnersBySeat.keys()];
   const winnerLine = !hand?.winners || winnerSeats.length === 0 ? null
     : winnerSeats.length > 1 ? 'Split pot'
@@ -164,10 +167,10 @@ export function Felt(props: {
           <Stars width={size.w} count={12} rim everyMs={13000} />
         </>
       ) : null}
-      <TableArt width={size.w} height={size.h} />
+      <TableArt width={size.w} height={size.h} moving={weather} seats={seatPoints} />
       {/* Light theme: snow drifts down across the felt, under the cards and the players. */}
       {weather && !dark ? <Snow width={size.w} height={size.h} count={22} /> : null}
-      <View style={styles.watermark} pointerEvents="none"><Bear size={44} /></View>
+      <View style={styles.watermark} pointerEvents="none"><Bear size={42} /></View>
 
       {/* Three slots of fixed height (pot, board, notes), so the pot and the board never move. */}
       <View style={styles.center} pointerEvents="none">
@@ -385,7 +388,8 @@ export function Felt(props: {
 const styles = StyleSheet.create({
   wrap: { flex: 1, minHeight: 340 },
   lights: { position: 'absolute', left: 0, right: 0, top: -6, height: '62%', opacity: 0.7 },
-  watermark: { position: 'absolute', left: 0, right: 0, top: '50%', marginTop: 74, alignItems: 'center', opacity: 0.16 },
+  // The mascot at the heart of the table: in the middle of the great snow crystal (light) or the star chart (dark). The board lies over it once it is dealt.
+  watermark: { position: 'absolute', left: 0, right: 0, top: '50%', marginTop: -21, alignItems: 'center', opacity: 0.3 },
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 6 },
   potSlot: { height: 30, alignItems: 'center', justifyContent: 'center' },
   boardSlot: { height: BOARD_SLOT_H, alignItems: 'center', justifyContent: 'center', gap: 6 },
