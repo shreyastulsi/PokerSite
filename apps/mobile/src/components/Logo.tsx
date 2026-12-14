@@ -1,7 +1,7 @@
 import { View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop, SvgXml } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, Polygon, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg';
 import { Txt } from '@/components/ui';
-import { APP_NAME, colors, space } from '@/theme';
+import { APP_NAME, colors, space, themeName } from '@/theme';
 
 /**
  * The mark: the polar bear mascot (the one in Bear.tsx, with a spade for a nose) looking over its two hole cards,
@@ -25,32 +25,84 @@ export function Logo(props: { size?: number }) {
   );
 }
 
+/** Where each ray of the northern lights stands: [left edge, width, lower edge, height, strength], on a 100 by 100 sheet. */
+const RAY_COUNT = 64;
+const RAYS: readonly (readonly [number, number, number, number, number])[] = Array.from({ length: RAY_COUNT }, (_, i) => {
+  const x = i * (100 / RAY_COUNT);
+  // The lower edge wanders like the hem of a curtain; it stays above the greeting so no text sits on the bright part.
+  const lower = 27 + 5 * Math.sin(i * 0.21 + 0.6) + 2.5 * Math.sin(i * 0.57);
+  const height = 25 + 6 * Math.sin(i * 0.45 + 2) + 3 * Math.sin(i * 1.15);
+  const strength = Math.max(0.12, 0.5 + 0.3 * Math.sin(i * 0.26 + 0.4) + 0.2 * Math.sin(i * 0.95 + 1));
+  return [x, 100 / RAY_COUNT + 0.2, lower, height, strength] as const;
+});
+const STARS: readonly (readonly [number, number, number, number])[] = [
+  [6, 7, 0.45, 0.9], [14, 19, 0.3, 0.6], [23, 5, 0.35, 0.7], [31, 13, 0.25, 0.5], [39, 4, 0.4, 0.8], [47, 16, 0.3, 0.55],
+  [55, 8, 0.35, 0.75], [63, 3, 0.3, 0.6], [71, 12, 0.45, 0.9], [79, 6, 0.3, 0.6], [88, 15, 0.35, 0.7], [95, 5, 0.4, 0.8],
+];
+/** The glacier in the light theme: flat faces of ice, [points, colour key, opacity]. */
+const FACETS: readonly (readonly [string, 'a' | 'b' | 'c', number])[] = [
+  ['0,0 38,0 16,34 0,26', 'b', 0.55], ['38,0 70,0 46,30 16,34', 'a', 0.7], ['70,0 100,0 100,22 76,36 46,30', 'b', 0.4],
+  ['0,26 16,34 8,58 0,54', 'a', 0.6], ['16,34 46,30 34,62 8,58', 'b', 0.42], ['46,30 76,36 66,64 34,62', 'a', 0.5],
+  ['76,36 100,22 100,60 66,64', 'b', 0.5], ['16,34 22,33 13,57 8,58', 'c', 0.16], ['76,36 80,34 70,63 66,64', 'c', 0.14],
+  ['46,30 49,31 37,62 34,62', 'c', 0.1],
+];
+
 /**
- * The glow behind the top of the home and welcome screens: a polar night with an
- * aurora ribbon in the dark theme, a pale horizon in the light one. Decoration only.
+ * The sky behind the top of the home and welcome screens. Dark theme: the northern lights, a curtain of rays that is
+ * brightest along its lower edge and rises into violet, over a few stars. Light theme: the faces of a glacier under a
+ * low sun. It fades into the page colour before any text sits on it. Decoration only.
  */
 export function Sky(props: { height?: number }) {
   const height = props.height ?? 230;
-  const { top, mid, ribbonA, ribbonB } = colors.sky;
+  const { top, mid, ribbonA, ribbonB, ribbonC, star } = colors.sky;
+  const dark = themeName === 'dark';
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
-          <LinearGradient id="sky-fade" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id="sky-base" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={top} stopOpacity={1} />
-            <Stop offset="0.55" stopColor={mid} stopOpacity={0.7} />
+            <Stop offset="0.6" stopColor={mid} stopOpacity={dark ? 0.85 : 0.9} />
             <Stop offset="1" stopColor={colors.bg} stopOpacity={0} />
           </LinearGradient>
-          <LinearGradient id="sky-ribbon" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={ribbonA} stopOpacity={0} />
-            <Stop offset="0.3" stopColor={ribbonA} stopOpacity={0.55} />
-            <Stop offset="0.75" stopColor={ribbonB} stopOpacity={0.45} />
-            <Stop offset="1" stopColor={ribbonB} stopOpacity={0} />
+          {/* One ray: nothing at the top, violet, then the bright lower edge. */}
+          <LinearGradient id="sky-ray" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={ribbonC} stopOpacity={0} />
+            <Stop offset="0.3" stopColor={ribbonB} stopOpacity={0.42} />
+            <Stop offset="0.72" stopColor={ribbonA} stopOpacity={0.62} />
+            <Stop offset="0.96" stopColor={ribbonA} stopOpacity={0.95} />
+            <Stop offset="1" stopColor={ribbonA} stopOpacity={0} />
+          </LinearGradient>
+          <RadialGradient id="sky-glow" cx="0.5" cy="0.5" r="0.5">
+            <Stop offset="0" stopColor={dark ? ribbonA : star} stopOpacity={dark ? 0.3 : 0.95} />
+            <Stop offset="1" stopColor={dark ? ribbonA : star} stopOpacity={0} />
+          </RadialGradient>
+          <LinearGradient id="sky-fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
           </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#sky-fade)" />
-        <Path d="M0 30 C20 8 38 44 60 20 S90 14 100 6 L100 26 C88 36 74 28 60 40 S22 56 0 54 Z" fill="url(#sky-ribbon)" opacity={0.55} />
-        <Path d="M0 50 C22 34 42 60 66 42 S92 38 100 30 L100 40 C88 48 76 46 64 54 S22 70 0 66 Z" fill="url(#sky-ribbon)" opacity={0.28} />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#sky-base)" />
+        {dark ? (
+          <>
+            {STARS.map(([x, y, r, o]) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={star} opacity={o} />)}
+            <Ellipse cx="46" cy="31" rx="62" ry="15" fill="url(#sky-glow)" />
+            {RAYS.filter((_, i) => i % 2 === 0).map(([x, w, lower, h, o], i) => (
+              <Rect key={`back-${i}`} x={x + 2} y={lower - h - 9} width={w * 2} height={h * 0.8} fill="url(#sky-ray)" opacity={o * 0.28} />
+            ))}
+            {RAYS.map(([x, w, lower, h, o], i) => (
+              <Rect key={`ray-${i}`} x={x} y={lower - h} width={w} height={h} fill="url(#sky-ray)" opacity={o} />
+            ))}
+          </>
+        ) : (
+          <>
+            {FACETS.map(([points, key, o]) => (
+              <Polygon key={points} points={points} fill={key === 'a' ? ribbonA : key === 'b' ? ribbonB : ribbonC} opacity={o} />
+            ))}
+            <Ellipse cx="84" cy="10" rx="34" ry="26" fill="url(#sky-glow)" />
+          </>
+        )}
+        <Rect x="0" y={dark ? 40 : 36} width="100" height={dark ? 60 : 64} fill="url(#sky-fade)" />
       </Svg>
     </View>
   );

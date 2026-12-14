@@ -60,7 +60,7 @@ export default function Profile() {
           <ChipRow>
             {(['system', 'dark', 'light'] as const).map((choice) => (
               <Chip key={choice} testID={`theme-${choice}`} selected={themeChoice === choice}
-                label={choice === 'system' ? 'Match phone' : choice === 'dark' ? 'Aurora (dark)' : 'Arctic Horizon (light)'}
+                label={choice === 'system' ? 'Match phone' : choice === 'dark' ? 'Northern Lights (dark)' : 'Glacier (light)'}
                 onPress={() => { if (choice !== themeChoice) void chooseTheme(choice); }} />
             ))}
           </ChipRow>

@@ -2,12 +2,16 @@
  * Polar Poker's two palettes. This file is plain data with no imports, so the
  * contrast test (test/theme.test.ts) can load it without a phone or a browser.
  *
- * Aurora is the dark theme: a polar night sky, navy to near black, with ice blue
- * for anything you can press and gold for "good", "live" and "online". Green is kept
- * out of text: it appears only in the aurora glow and as one avatar colour.
- * Arctic Horizon is the light theme: snow, frost and glacier blues with deep
- * blue ink. Both keep money gold and the four suit colours, so the table reads
- * the same way in either.
+ * Aurora is the dark theme, after the northern lights over Alaska: a night sky that
+ * is almost black with indigo in it, ice cyan for anything you can press, gold for
+ * money and for "good", "live" and "online", and violet for the quieter accents. The
+ * lights themselves (a teal-green curtain rising into violet and magenta) are drawn
+ * only in the sky behind the top of a screen. Green is never used for text, buttons,
+ * the felt or avatars.
+ * Arctic Horizon is the light theme, after a polar glacier: snow white, pale ice,
+ * and the deep blue of compressed ice for ink, buttons and the table rail.
+ * Both keep money gold and the four suit colours, so the table reads the same way
+ * in either.
  *
  * Every pair that carries text or meaning is picked by measured contrast, and
  * the test pins the floors for both palettes.
@@ -19,8 +23,16 @@ export interface Palette {
   positive: string; negative: string; negativePressed: string; onNegative: string;
   info: string; warning: string; owner: string; admin: string; mention: string;
   walletPill: string; overlay: string;
-  /** The soft glow behind the top of the home and welcome screens: top, middle, and the ribbon across it. */
-  sky: { top: string; mid: string; ribbonA: string; ribbonB: string; /** The snow mound the bear looks over. */ ridge: string; ridgeEdge: string };
+  /** The sky behind the top of the home and welcome screens. */
+  sky: {
+    top: string; mid: string;
+    /** Dark: the low, bright part of the lights, the violet above it and the magenta fringe. Light: snow, ice and the deep blue in a crevasse. */
+    ribbonA: string; ribbonB: string; ribbonC: string;
+    /** Stars in the dark theme; the sun's glare in the light one. */
+    star: string;
+    /** The snow mound the bear looks over. */
+    ridge: string; ridgeEdge: string;
+  };
   table: {
     felt: string; feltEdge: string; rail: string;
     plate: string; plateBorder: string; plateEmpty: string; plateActive: string;
@@ -33,111 +45,111 @@ export interface Palette {
 }
 
 export const aurora: Palette = {
-  bg: '#06101A',
-  surface: '#0C1C2A',
-  surfaceRaised: '#13293B',
-  surfaceSunken: '#030A11',
-  border: '#22405A',
-  text: '#EAF4FB',
-  textDim: '#9FB7CA',
-  textFaint: '#7391A8',
-  accent: '#56B6F2',
-  accentPressed: '#3A9BDB',
-  onAccent: '#04203A',
-  positive: '#F7D477',
-  negative: '#FF7A7F',
-  negativePressed: '#EB5A60',
-  onNegative: '#2A0608',
-  info: '#8CC8F5',
-  warning: '#FF9F5A',
-  owner: '#F7C55A',
-  admin: '#3FD6C6',
-  mention: '#A5D4FF',
-  walletPill: '#12425F',
-  overlay: 'rgba(2,8,14,0.72)',
-  sky: { top: '#0E3554', mid: '#0A2238', ribbonA: '#3FE0B0', ribbonB: '#56B6F2', ridge: '#16324A', ridgeEdge: '#2C5673' },
+  bg: '#050A16',
+  surface: '#0B1428',
+  surfaceRaised: '#132040',
+  surfaceSunken: '#02050C',
+  border: '#24365E',
+  text: '#EFF5FF',
+  textDim: '#A8B8D8',
+  textFaint: '#788BB0',
+  accent: '#4DD4F7',
+  accentPressed: '#2DB6DC',
+  onAccent: '#02202E',
+  positive: '#FFD166',
+  negative: '#FF6F7D',
+  negativePressed: '#EC5163',
+  onNegative: '#2A0509',
+  info: '#9FE3FA',
+  warning: '#FFA45C',
+  owner: '#FFD166',
+  admin: '#B9A0FF',
+  mention: '#C7B6FF',
+  walletPill: '#16295A',
+  overlay: 'rgba(2,5,12,0.74)',
+  sky: { top: '#1B1458', mid: '#0A1840', ribbonA: '#2FE6C0', ribbonB: '#8E6BFF', ribbonC: '#E668C8', star: '#FFFFFF', ridge: '#101D3A', ridgeEdge: '#CFE2FF' },
   table: {
-    felt: '#0F4B4A',
-    feltEdge: '#0B3A3A',
-    rail: '#3A6F96',
-    plate: '#07131D',
-    plateBorder: '#8FAEC6',
-    plateEmpty: 'rgba(7,19,29,0.55)',
-    plateActive: '#56B6F2',
-    stack: '#F7D477',
-    pot: '#FFD98A',
-    potPill: '#082C2D',
+    felt: '#0F2F6B',
+    feltEdge: '#0A2252',
+    rail: '#5C86CC',
+    plate: '#060C1C',
+    plateBorder: '#9DB5E6',
+    plateEmpty: 'rgba(6,12,28,0.55)',
+    plateActive: '#4DD4F7',
+    stack: '#FFD166',
+    pot: '#FFE08F',
+    potPill: '#081B45',
     betPill: 'rgba(0,0,0,0.5)',
     chip: '#F2C14E',
-    chipEdge: '#04203A',
-    dealer: '#EAF4FB',
-    onDealer: '#06101A',
+    chipEdge: '#02202E',
+    dealer: '#EFF5FF',
+    onDealer: '#050A16',
   },
   card: {
-    face: '#F7FAFD',
-    edge: '#F7FAFD',
-    back: '#2A6DB0',
-    backEdge: '#CFE9FF',
+    face: '#F7FAFF',
+    edge: '#F7FAFF',
+    back: '#3358C4',
+    backEdge: '#D6E4FF',
     spades: '#111C26',
     hearts: '#D92D3F',
     diamonds: '#2476F0',
     clubs: '#1B8F4D',
   },
-  avatars: ['#56B6F2', '#3FE0B0', '#F7C55A', '#FF9DB5', '#3FD6C6', '#B9A8FF', '#FF9A6B', '#A8DD6A'],
+  avatars: ['#4DD4F7', '#B9A0FF', '#FFD166', '#FF9DB5', '#7FA8FF', '#E6A3F0', '#FF9A6B', '#9FE3FA'],
 };
 
 export const arcticHorizon: Palette = {
-  bg: '#EEF3FA',
+  bg: '#F0F7FB',
   surface: '#FFFFFF',
-  surfaceRaised: '#E3ECF6',
-  surfaceSunken: '#DCE7F3',
-  border: '#BCCEE0',
-  text: '#0D2233',
-  textDim: '#44607A',
-  textFaint: '#5C748C',
-  accent: '#1565B0',
-  accentPressed: '#0F4F8C',
+  surfaceRaised: '#E1F0F7',
+  surfaceSunken: '#D6E8F1',
+  border: '#B3D0DF',
+  text: '#08202F',
+  textDim: '#3B5B6E',
+  textFaint: '#587486',
+  accent: '#086A9F',
+  accentPressed: '#06557F',
   onAccent: '#FFFFFF',
   positive: '#8A5300',
   negative: '#C22D38',
   negativePressed: '#9F242D',
   onNegative: '#FFFFFF',
-  info: '#1A5C9E',
+  info: '#0B5F8F',
   warning: '#A8480A',
   owner: '#8A5300',
-  admin: '#0B6B75',
+  admin: '#5B45C2',
   mention: '#3D4FB8',
-  walletPill: '#CFE3F6',
-  overlay: 'rgba(13,34,51,0.45)',
-  sky: { top: '#BFD9F0', mid: '#DCEAF7', ribbonA: '#FFFFFF', ribbonB: '#A9CBE8', ridge: '#FFFFFF', ridgeEdge: '#BCD3E8' },
+  walletPill: '#CFE8F4',
+  overlay: 'rgba(8,32,47,0.45)',
+  sky: { top: '#7FCBEA', mid: '#CFEBF7', ribbonA: '#FFFFFF', ribbonB: '#8FD3EE', ribbonC: '#1C8FC0', star: '#FFFFFF', ridge: '#FFFFFF', ridgeEdge: '#A6D2E6' },
   table: {
-    felt: '#C5DDF1',
-    feltEdge: '#A9C8E4',
-    rail: '#5F88B0',
+    felt: '#AEDDF0',
+    feltEdge: '#8CCBE6',
+    rail: '#0F6C9C',
     plate: '#FFFFFF',
-    plateBorder: '#3F678E',
+    plateBorder: '#2F6F92',
     plateEmpty: 'rgba(255,255,255,0.5)',
-    plateActive: '#1565B0',
+    plateActive: '#086A9F',
     stack: '#8A5300',
     pot: '#6B4000',
     potPill: '#FFF6E0',
     betPill: 'rgba(255,255,255,0.85)',
     chip: '#A86400',
     chipEdge: '#FFFFFF',
-    dealer: '#0D2233',
+    dealer: '#08202F',
     onDealer: '#FFFFFF',
   },
   card: {
     face: '#FFFFFF',
-    edge: '#557999',
-    back: '#1B4E86',
-    backEdge: '#0F2F52',
+    edge: '#4F7C96',
+    back: '#0F6C9C',
+    backEdge: '#083D5A',
     spades: '#111C26',
     hearts: '#D92D3F',
     diamonds: '#2476F0',
     clubs: '#1B8F4D',
   },
-  avatars: ['#1565B0', '#0A7558', '#8A5300', '#B0306A', '#0B6B75', '#5B45C2', '#B5441A', '#3F6B12'],
+  avatars: ['#086A9F', '#5B45C2', '#8A5300', '#B0306A', '#1F5FBF', '#3D4FB8', '#B5441A', '#3E6480'],
 };
 
 export const PALETTES = { dark: aurora, light: arcticHorizon } as const;
