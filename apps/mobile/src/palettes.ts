@@ -18,6 +18,8 @@
  */
 export interface Palette {
   bg: string; surface: string; surfaceRaised: string; surfaceSunken: string; border: string;
+  /** The panel under the table that holds my cards and the betting controls. */
+  dock: string;
   text: string; textDim: string; textFaint: string;
   accent: string; accentPressed: string; onAccent: string;
   positive: string; negative: string; negativePressed: string; onNegative: string;
@@ -35,6 +37,12 @@ export interface Palette {
   };
   table: {
     felt: string; feltEdge: string; rail: string;
+    /** The brightest part of the felt, in the middle. */
+    feltCore: string;
+    /** Words written straight on the felt: a quiet note, and one that should be noticed. */
+    onFelt: string; onFeltLoud: string;
+    /** Light: the pale ice of the rail and the shards round it, against the deep ice of the playing surface. Dark: not drawn. */
+    frost: string;
     plate: string; plateBorder: string; plateEmpty: string; plateActive: string;
     stack: string; pot: string; potPill: string; betPill: string;
     chip: string; chipEdge: string; dealer: string; onDealer: string;
@@ -47,6 +55,7 @@ export interface Palette {
 export const aurora: Palette = {
   bg: '#050A16',
   surface: '#0B1428',
+  dock: '#0B1428',
   surfaceRaised: '#132040',
   surfaceSunken: '#02050C',
   border: '#24365E',
@@ -72,6 +81,10 @@ export const aurora: Palette = {
     felt: '#0F2F6B',
     feltEdge: '#0A2252',
     rail: '#5C86CC',
+    feltCore: '#314C80',
+    onFelt: '#A8B8D8',
+    onFeltLoud: '#FFE08F',
+    frost: '#5C86CC',
     plate: '#060C1C',
     plateBorder: '#9DB5E6',
     plateEmpty: 'rgba(6,12,28,0.55)',
@@ -101,6 +114,8 @@ export const aurora: Palette = {
 export const arcticHorizon: Palette = {
   bg: '#F0F7FB',
   surface: '#FFFFFF',
+  // A breath of blue, so white cards and white buttons stand on it instead of dissolving into it.
+  dock: '#DCEEF7',
   surfaceRaised: '#E1F0F7',
   surfaceSunken: '#D6E8F1',
   border: '#B3D0DF',
@@ -123,13 +138,19 @@ export const arcticHorizon: Palette = {
   overlay: 'rgba(8,32,47,0.45)',
   sky: { top: '#7FCBEA', mid: '#CFEBF7', ribbonA: '#FFFFFF', ribbonB: '#8FD3EE', ribbonC: '#1C8FC0', star: '#FFFFFF', ridge: '#FFFFFF', ridgeEdge: '#A6D2E6' },
   table: {
-    felt: '#AEDDF0',
-    feltEdge: '#8CCBE6',
+    // Deep glacier ice to play on, so the white cards, name plates and snow crystals stand out; the rail stays pale and frosted.
+    felt: '#166C9E',
+    feltEdge: '#0A4A73',
     rail: '#0F6C9C',
+    feltCore: '#2382B8',
+    onFelt: '#FFFFFF',
+    onFeltLoud: '#FFE7A8',
+    frost: '#AEDDF0',
     plate: '#FFFFFF',
     plateBorder: '#2F6F92',
     plateEmpty: 'rgba(255,255,255,0.5)',
-    plateActive: '#086A9F',
+    // The seat whose turn it is: a ring of low sun, the one warm thing on the ice.
+    plateActive: '#FFC83D',
     stack: '#8A5300',
     pot: '#6B4000',
     potPill: '#FFF6E0',
@@ -142,8 +163,9 @@ export const arcticHorizon: Palette = {
   card: {
     face: '#FFFFFF',
     edge: '#4F7C96',
-    back: '#0F6C9C',
-    backEdge: '#083D5A',
+    // Frosted backs with the pattern in glacier blue: a blue back would vanish on the deep-ice table.
+    back: '#DFF1FA',
+    backEdge: '#0F6C9C',
     spades: '#111C26',
     hearts: '#D92D3F',
     diamonds: '#2476F0',

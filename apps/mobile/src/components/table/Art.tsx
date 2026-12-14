@@ -16,7 +16,7 @@ interface Shape { w: number; h: number; x: number; y: number; tw: number; th: nu
 /**
  * The table. Two designs, one per theme, both our own:
  *
- * Light, a table cut from ice: a rail of frosted ice blocks, a frozen surface engraved with snow
+ * Light, a table cut from ice: a rail of pale frosted ice blocks, a surface of deep glacier ice engraved with snow
  * crystals and hairline cracks, and shards of ice growing from behind the rail.
  *
  * Dark, a star chart: midnight felt engraved like a sky map (a ring of tick marks, scattered stars,
@@ -84,7 +84,7 @@ function Shard(props: { base: RimPoint; lean: number; length: number; width: num
   return (
     <>
       <Polygon points={`${at(0, -half * 0.7)} ${at(props.length * 0.58, -half)} ${tip} ${at(0, 0)}`} fill="#FFFFFF" opacity={0.95} />
-      <Polygon points={`${at(0, half * 0.7)} ${at(props.length * 0.58, half)} ${tip} ${at(0, 0)}`} fill={lighten(colors.table.felt, 0.15)} />
+      <Polygon points={`${at(0, half * 0.7)} ${at(props.length * 0.58, half)} ${tip} ${at(0, 0)}`} fill={lighten(colors.table.frost, 0.15)} />
       <Polygon points={`${at(0, -half * 0.7)} ${at(props.length * 0.58, -half)} ${tip} ${at(props.length * 0.58, half)} ${at(0, half * 0.7)}`} fill="none" stroke={colors.table.rail} strokeWidth={1} strokeLinejoin="round" opacity={0.55} />
     </>
   );
@@ -129,12 +129,12 @@ function IceTable(props: { shape: Shape; moving: boolean; seats: readonly { x: n
         {/* Frosted ice: white where the light lands, deepening to glacier blue underneath. */}
         <LinearGradient id={ids.rail} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#FFFFFF" />
-          <Stop offset="0.5" stopColor={lighten(colors.table.felt, 0.5)} />
-          <Stop offset="1" stopColor={mix(colors.table.feltEdge, colors.table.rail, 0.35)} />
+          <Stop offset="0.5" stopColor={lighten(colors.table.frost, 0.5)} />
+          <Stop offset="1" stopColor={mix(colors.table.frost, colors.table.rail, 0.5)} />
         </LinearGradient>
         <RadialGradient id={ids.felt} cx="50%" cy="40%" r="66%">
-          <Stop offset="0" stopColor={lighten(colors.table.felt, 0.55)} />
-          <Stop offset="0.55" stopColor={lighten(colors.table.felt, 0.12)} />
+          <Stop offset="0" stopColor={colors.table.feltCore} />
+          <Stop offset="0.55" stopColor={colors.table.felt} />
           <Stop offset="1" stopColor={colors.table.feltEdge} />
         </RadialGradient>
         <ClipPath id={ids.clip}><Rect x={felt.x} y={felt.y} width={felt.w} height={felt.h} rx={r - RAIL} /></ClipPath>
@@ -177,7 +177,7 @@ function IceTable(props: { shape: Shape; moving: boolean; seats: readonly { x: n
           stroke="#FFFFFF" strokeWidth={1} strokeLinejoin="round" fill="none" opacity={0.6} />
       </G>
       {/* The betting line. */}
-      <Rect x={felt.x + 20} y={felt.y + 20} width={felt.w - 40} height={felt.h - 40} rx={r - RAIL - 20} fill="none" stroke={colors.table.rail} strokeWidth={1.2} strokeDasharray="2 6" strokeLinecap="round" opacity={0.4} />
+      <Rect x={felt.x + 20} y={felt.y + 20} width={felt.w - 40} height={felt.h - 40} rx={r - RAIL - 20} fill="none" stroke="#FFFFFF" strokeWidth={1.2} strokeDasharray="2 6" strokeLinecap="round" opacity={0.45} />
     </Svg>
     {/* Glints where the ice catches the sun. On their own layer so they can twinkle. */}
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: twinkle }]}>
@@ -242,7 +242,7 @@ function StarChartTable(props: { shape: Shape; moving: boolean }) {
             <Stop offset="1" stopColor={darken(stone, 0.45)} />
           </LinearGradient>
           <RadialGradient id={ids.felt} cx="50%" cy="42%" r="64%">
-            <Stop offset="0" stopColor={lighten(colors.table.felt, 0.14)} />
+            <Stop offset="0" stopColor={colors.table.feltCore} />
             <Stop offset="0.55" stopColor={colors.table.felt} />
             <Stop offset="1" stopColor={darken(colors.table.feltEdge, 0.45)} />
           </RadialGradient>

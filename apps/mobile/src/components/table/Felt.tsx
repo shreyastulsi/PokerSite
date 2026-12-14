@@ -226,16 +226,16 @@ export function Felt(props: {
               })}
             </View>
           ))}
-          {!hand ? <Text style={[font.small, { color: colors.textDim, textAlign: 'center' }]}>Waiting for players…</Text> : null}
+          {!hand ? <Text style={[font.small, { color: colors.table.onFelt, textAlign: 'center' }]}>Waiting for players…</Text> : null}
         </View>
         <View style={styles.noteSlot}>
           {winnerLine && (!reveal || picked) ? (
             <Pop still={still}><View style={styles.winnerPill}><Text style={styles.winnerText} numberOfLines={1}>{winnerLine}</Text></View></Pop>
           ) : (
             <>
-              {hand?.isBombPot ? <Text style={[font.tiny, { color: colors.table.pot }]}>BOMB POT</Text> : null}
+              {hand?.isBombPot ? <Text style={[font.tiny, { color: colors.table.onFeltLoud }]}>BOMB POT</Text> : null}
               {hand && hand.pots.length > 1 ? (
-                <Text style={[font.tiny, { color: colors.textDim }]} numberOfLines={1}>
+                <Text style={[font.tiny, { color: colors.table.onFelt }]} numberOfLines={1}>
                   {hand.pots.map((p, i) => `${i === 0 ? 'Main' : `Side ${i}`} ${money(p.amount)}`).join(' · ')}
                 </Text>
               ) : null}

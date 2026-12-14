@@ -54,17 +54,22 @@ describe.each(Object.entries(PALETTES) as [string, Palette][])('%s theme contras
 
   it('the table reads: plates, stacks, pot, chips and the dealer button', () => {
     const t = colors.table;
-    expect(contrast(t.plateBorder, t.felt)).toBeGreaterThanOrEqual(SHAPE);
+    // A name plate stands off the felt by its face or, where the face is as dark as the felt, by its edge.
+    expect(Math.max(contrast(t.plate, t.felt), contrast(t.plateBorder, t.felt))).toBeGreaterThanOrEqual(SHAPE);
     expect(contrast(t.plateActive, t.felt)).toBeGreaterThanOrEqual(SHAPE);
     expect(contrast(t.stack, t.plate)).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(colors.text, t.plate)).toBeGreaterThanOrEqual(7);
     expect(contrast(colors.textDim, t.plate)).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(colors.positive, t.plate)).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(t.pot, t.potPill)).toBeGreaterThanOrEqual(7);
-    expect(contrast(t.pot, t.felt)).toBeGreaterThanOrEqual(TEXT);
-    expect(contrast(t.chip, t.felt)).toBeGreaterThanOrEqual(SHAPE);
-    expect(contrast(colors.text, t.felt)).toBeGreaterThanOrEqual(7);
-    expect(contrast(colors.textDim, t.felt)).toBeGreaterThanOrEqual(TEXT);
+    // Words written straight on the felt, out at the felt's own colour and in the brighter middle.
+    expect(contrast(t.onFelt, t.felt)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(t.onFelt, t.feltCore)).toBeGreaterThanOrEqual(SHAPE);
+    expect(contrast(t.onFeltLoud, t.felt)).toBeGreaterThanOrEqual(TEXT);
+    // A chip shows on the felt by its body or by its edge.
+    expect(Math.max(contrast(t.chip, t.felt), contrast(t.chipEdge, t.felt))).toBeGreaterThanOrEqual(SHAPE);
+    // Face-down cards must not sink into the felt: the back or its edge stands off it.
+    expect(Math.max(contrast(colors.card.back, t.felt), contrast(colors.card.backEdge, t.felt))).toBeGreaterThanOrEqual(SHAPE);
     expect(contrast(t.onDealer, t.dealer)).toBeGreaterThanOrEqual(7);
   });
 
