@@ -2,7 +2,7 @@ import type { TableConfig } from '@poker/protocol';
 import type { Style } from './brain';
 
 export interface BotSpec {
-  /** The robot's username. */
+  /** The robot's first name, in small letters. Its display name and its username are made from it (see botDisplayName, botUsername). */
   name: string;
   style: Style;
   /** Now and then lets its clock run out, to exercise the timeout and sit-out rules. */
@@ -32,7 +32,7 @@ export interface TableSpec {
   group?: string;
   bots: BotSpec[];
   /**
-   * Robots from other tables who also sit here, by username, so some robots play two tables at once and a
+   * Robots from other tables who also sit here, by name, so some robots play two tables at once and a
    * friends list shows what that looks like. Only where people are expected: the hands-off check leaves them out.
    */
   guests?: string[];
@@ -40,7 +40,7 @@ export interface TableSpec {
 
 /** Public groups the robots run besides the main room, so there are groups to find and join. */
 export const GROUPS: GroupSpec[] = [
-  { name: 'Night Owls', description: 'Small-stakes games that run late. Hold\'em and Omaha, robots keep the seats warm.' },
+  { name: 'Night Owls', description: 'Small-stakes games that run late. Hold\'em and Omaha, most nights.' },
   { name: 'Omaha Club', description: 'Four cards only. Pot-limit Omaha at two levels, six-handed and heads-up.' },
   { name: 'High Tide', description: 'The bigger games: a nine-handed table and a deep six-max.' },
 ];
@@ -48,62 +48,62 @@ export const GROUPS: GroupSpec[] = [
 /** The ready-made tables. Every seat not listed here is left open for people. */
 export const TABLES: TableSpec[] = [
   {
-    name: "Bots: Hold'em",
+    name: "Friday Night Hold'em",
     purpose: 'ordinary six-handed play, blinds moving round',
     settings: { game: 'NLH', seats: 6, runItTwice: 'off' },
     bots: [
-      { name: 'bot_ada', style: 'caller', friend: true },
-      { name: 'bot_bo', style: 'mixed' },
-      { name: 'bot_cy', style: 'mixed' },
-      { name: 'bot_dee', style: 'mixed', sleepy: true },
-      { name: 'bot_zed', style: 'mixed', wanders: true, checkOnly: true },
+      { name: 'ada', style: 'caller', friend: true },
+      { name: 'bo', style: 'mixed' },
+      { name: 'cy', style: 'mixed' },
+      { name: 'dee', style: 'mixed', sleepy: true },
+      { name: 'zed', style: 'mixed', wanders: true, checkOnly: true },
     ],
   },
   {
-    name: 'Bots: Heads-up',
+    name: 'Heads-up Grudge Match',
     purpose: 'one opponent, fast hands, heads-up blinds',
     settings: { game: 'NLH', seats: 2, runItTwice: 'off' },
     bots: [
-      { name: 'bot_eli', style: 'mixed', friend: true },
-      { name: 'bot_fay', style: 'mixed', checkOnly: true },
+      { name: 'eli', style: 'mixed', friend: true },
+      { name: 'fay', style: 'mixed', checkOnly: true },
     ],
   },
   {
-    name: 'Bots: Omaha',
+    name: 'Four Card Friday',
     purpose: 'four-card hands, pot-limit bet sizes',
     settings: { game: 'PLO4', seats: 6, runItTwice: 'off' },
-    guests: ['bot_ada'],
+    guests: ['ada'],
     bots: [
-      { name: 'bot_gus', style: 'caller' },
-      { name: 'bot_hal', style: 'mixed' },
-      { name: 'bot_ivy', style: 'shover', friend: true },
+      { name: 'gus', style: 'caller' },
+      { name: 'hal', style: 'mixed' },
+      { name: 'ivy', style: 'shover', friend: true },
     ],
   },
   {
-    name: 'Bots: Action',
+    name: 'Action Only',
     purpose: 'all-ins, side pots, straddles, bomb pots, run it twice, busting and rebuying',
     settings: {
       game: 'NLH', seats: 6, straddle: true, runItTwice: 'ask',
       bombPot: { enabled: true, everyHands: 5, anteBigBlinds: 5 },
     },
     bots: [
-      { name: 'bot_jo', style: 'shover', friend: true },
-      { name: 'bot_kit', style: 'shover' },
-      { name: 'bot_lou', style: 'mixed' },
-      { name: 'bot_max', style: 'caller' },
+      { name: 'jo', style: 'shover', friend: true },
+      { name: 'kit', style: 'shover' },
+      { name: 'lou', style: 'mixed' },
+      { name: 'max', style: 'caller' },
     ],
   },
   // New tables go below this line: a robot's phone number comes from its place in this list.
   {
-    name: 'Bots: Quarter game',
+    name: 'Quarter Game',
     purpose: 'a bigger blind level in the main room',
     settings: { game: 'NLH', seats: 6, runItTwice: 'off' },
     stake: 2,
-    guests: ['bot_jo'],
+    guests: ['jo'],
     bots: [
-      { name: 'bot_nia', style: 'mixed', friend: true },
-      { name: 'bot_oz', style: 'caller' },
-      { name: 'bot_pam', style: 'mixed' },
+      { name: 'nia', style: 'mixed', friend: true },
+      { name: 'oz', style: 'caller' },
+      { name: 'pam', style: 'mixed' },
     ],
   },
   {
@@ -113,9 +113,9 @@ export const TABLES: TableSpec[] = [
     stake: 1,
     group: 'Night Owls',
     bots: [
-      { name: 'bot_quin', style: 'mixed', friend: true },
-      { name: 'bot_ray', style: 'caller' },
-      { name: 'bot_sue', style: 'shover' },
+      { name: 'quin', style: 'mixed', friend: true },
+      { name: 'ray', style: 'caller' },
+      { name: 'sue', style: 'shover' },
     ],
   },
   {
@@ -125,9 +125,9 @@ export const TABLES: TableSpec[] = [
     stake: 1,
     group: 'Night Owls',
     bots: [
-      { name: 'bot_tom', style: 'mixed' },
-      { name: 'bot_uma', style: 'caller', friend: true },
-      { name: 'bot_vic', style: 'mixed' },
+      { name: 'tom', style: 'mixed' },
+      { name: 'uma', style: 'caller', friend: true },
+      { name: 'vic', style: 'mixed' },
     ],
   },
   {
@@ -137,9 +137,9 @@ export const TABLES: TableSpec[] = [
     stake: 2,
     group: 'Omaha Club',
     bots: [
-      { name: 'bot_wes', style: 'mixed', friend: true },
-      { name: 'bot_xan', style: 'caller' },
-      { name: 'bot_yul', style: 'mixed' },
+      { name: 'wes', style: 'mixed', friend: true },
+      { name: 'xan', style: 'caller' },
+      { name: 'yul', style: 'mixed' },
     ],
   },
   {
@@ -149,8 +149,8 @@ export const TABLES: TableSpec[] = [
     stake: 3,
     group: 'Omaha Club',
     bots: [
-      { name: 'bot_abe', style: 'mixed' },
-      { name: 'bot_bea', style: 'mixed' },
+      { name: 'abe', style: 'mixed' },
+      { name: 'bea', style: 'mixed' },
     ],
   },
   {
@@ -160,11 +160,11 @@ export const TABLES: TableSpec[] = [
     stake: 3,
     group: 'High Tide',
     bots: [
-      { name: 'bot_cal', style: 'mixed', friend: true },
-      { name: 'bot_dot', style: 'caller' },
-      { name: 'bot_ed', style: 'mixed' },
-      { name: 'bot_flo', style: 'shover' },
-      { name: 'bot_gil', style: 'mixed' },
+      { name: 'cal', style: 'mixed', friend: true },
+      { name: 'dot', style: 'caller' },
+      { name: 'ed', style: 'mixed' },
+      { name: 'flo', style: 'shover' },
+      { name: 'gil', style: 'mixed' },
     ],
   },
   {
@@ -173,11 +173,11 @@ export const TABLES: TableSpec[] = [
     settings: { game: 'NLH', seats: 6, straddle: true, runItTwice: 'ask' },
     stake: 4,
     group: 'High Tide',
-    guests: ['bot_cal'],
+    guests: ['cal'],
     bots: [
-      { name: 'bot_hope', style: 'mixed', friend: true },
-      { name: 'bot_ike', style: 'caller' },
-      { name: 'bot_jan', style: 'mixed' },
+      { name: 'hope', style: 'mixed', friend: true },
+      { name: 'ike', style: 'caller' },
+      { name: 'jan', style: 'mixed' },
     ],
   },
 ];
@@ -187,16 +187,32 @@ export const TABLES: TableSpec[] = [
  * friends at a table (above), friends who are online but not playing, and friends who are offline.
  */
 export const LOUNGERS: { name: string; online: boolean }[] = [
-  { name: 'bot_kai', online: true },
-  { name: 'bot_lea', online: true },
-  { name: 'bot_moe', online: false },
-  { name: 'bot_nan', online: false },
+  { name: 'kai', online: true },
+  { name: 'lea', online: true },
+  { name: 'moe', online: false },
+  { name: 'nan', online: false },
 ];
 
-/** "bot_ada" is shown as plain "Ada". Robots only run in development; the username still starts with "bot_". */
-export function botDisplayName(username: string): string {
-  const name = username.replace(/^bot_/, '');
+/**
+ * Nothing a person sees says "bot": the tables, the names and the handles all read like real ones,
+ * so the app can be judged as it would look with real players. Robots still only run in development.
+ */
+export function botDisplayName(name: string): string {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+}
+
+const HANDLE_ENDINGS = ['_plays', '22', '_k', 'cards', '_99', '_aces', '07', '_rivers'];
+
+/** The username a robot signs up with: "ada" becomes a handle such as "ada07". The same name always gives the same handle. */
+export function botUsername(name: string): string {
+  const sum = [...name].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+  return `${name}${HANDLE_ENDINGS[sum % HANDLE_ENDINGS.length]}`;
+}
+
+/** True for a username that belongs to one of the robots, whether or not it is signed in right now. Covers the "bot_" usernames of older data. */
+export function isBotUsername(username: string): boolean {
+  if (username.startsWith('bot_')) return true;
+  return TABLES.some((table) => table.bots.some((bot) => botUsername(bot.name) === username)) || LOUNGERS.some((lounger) => botUsername(lounger.name) === username);
 }
 
 /** Robots sign in with numbers from the range set aside for fiction (555-0100 to 555-0199). */

@@ -2,7 +2,7 @@ import { EMOTES, THROWS, type AdminUserRow, type GroupDetail, type GroupSummary,
 import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
-import { GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, type BotSpec, type TableSpec } from './tables';
+import { GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
 
 export interface CrewOptions {
   /** The server, for example http://localhost:8787. */
@@ -131,8 +131,8 @@ export class Crew {
       const stake = stakeOf(table);
       return stake.bigBlind * (stake.bigBlind >= 100 ? Math.max(platform.buyIn.minBigBlinds, 50) : platform.buyIn.defaultBigBlinds);
     };
-    const introduce = async (client: BotClient, username: string, index: number): Promise<void> => {
-      const displayName = botDisplayName(username);
+    const introduce = async (client: BotClient, name: string, index: number): Promise<void> => {
+      const displayName = botDisplayName(name);
       if (client.me.user.displayName !== displayName) await client.api('POST', '/me/profile', { displayName, avatar: index % 8 });
     };
 
@@ -142,7 +142,7 @@ export class Crew {
       for (const spec of table.bots) {
         index += 1; // counted even when skipped, so a robot keeps the same phone number in both modes
         if (spec.checkOnly && mode !== 'check') continue;
-        const client = await BotClient.signIn(url, botPhone(index), spec.name);
+        const client = await BotClient.signIn(url, botPhone(index), botUsername(spec.name));
         await introduce(client, spec.name, index);
         const me = await client.api<Me>('POST', '/me/location', { latitude: 36.78, longitude: -119.42, accuracyMeters: 10, devState: 'CA' });
         if (!me.eligibility.canPlay) throw new Error(`${spec.name} may not play: ${me.eligibility.reason ?? 'the server refused its location'}`);
@@ -186,7 +186,7 @@ export class Crew {
     if (mode === 'play') {
       for (const lounger of LOUNGERS) {
         index += 1;
-        const client = await BotClient.signIn(url, botPhone(index), lounger.name);
+        const client = await BotClient.signIn(url, botPhone(index), botUsername(lounger.name));
         await introduce(client, lounger.name, index);
         if (lounger.online) { await client.connect(); client.onLost = () => this.connectionLost(); }
         this.botIds.add(client.id);
@@ -208,7 +208,7 @@ export class Crew {
       const known = await owner.client.api<{ mine: GroupSummary[]; discover: GroupSummary[] }>('GET', '/groups');
       let id = [...known.mine, ...known.discover].find((g) => g.name === group.name)?.id;
       if (!id) {
-        id = (await owner.client.api<GroupDetail>('POST', '/groups', { name: group.name, description: group.description, rules: 'Robots play here. Sit down any time.', privacy: 'public' })).id;
+        id = (await owner.client.api<GroupDetail>('POST', '/groups', { name: group.name, description: group.description, rules: 'Be kind. Sit down any time.', privacy: 'public' })).id;
       }
       this.groupIds.set(group.name, id);
       for (const agent of members) await agent.client.api('POST', `/groups/${id}/join`, {});
@@ -269,7 +269,7 @@ export class Crew {
       const users = await callApi<AdminUserRow[]>(this.options.url, 'GET', '/admin/api/users?q=', undefined, admin);
       for (const row of users) {
         const person = row.user;
-        if (this.botIds.has(person.id) || person.username.startsWith('bot_') || this.befriended.has(person.id)) continue;
+        if (this.botIds.has(person.id) || isBotUsername(person.username) || this.befriended.has(person.id)) continue;
         for (const friendId of this.friendIds) {
           await callApi(this.options.url, 'POST', '/admin/api/dev/friendships', { userId: person.id, friendId }, admin);
         }

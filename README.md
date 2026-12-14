@@ -44,11 +44,11 @@ npm run bots
 
 | Group | Table | Game and blinds | Robots |
 |---|---|---|---|
-| Main Room | Bots: Hold'em | Hold'em $0.05/$0.10 | 4 of 6 seats |
-| Main Room | Bots: Heads-up | Hold'em $0.05/$0.10 | 1 of 2 seats |
-| Main Room | Bots: Omaha | Omaha $0.05/$0.10 | 3 of 6 seats |
-| Main Room | Bots: Action | Hold'em $0.05/$0.10 with straddles, bomb pots and run it twice | 4 of 6 seats |
-| Main Room | Bots: Quarter game | Hold'em $0.25/$0.50 | 3 of 6 seats |
+| Main Room | Friday Night Hold'em | Hold'em $0.05/$0.10 | 4 of 6 seats |
+| Main Room | Heads-up Grudge Match | Hold'em $0.05/$0.10 | 1 of 2 seats |
+| Main Room | Four Card Friday | Omaha $0.05/$0.10 | 3 of 6 seats |
+| Main Room | Action Only | Hold'em $0.05/$0.10 with straddles, bomb pots and run it twice | 4 of 6 seats |
+| Main Room | Quarter Game | Hold'em $0.25/$0.50 | 3 of 6 seats |
 | Night Owls | Owls: Hold'em | Hold'em $0.10/$0.20 | 3 of 6 seats |
 | Night Owls | Owls: Omaha | Omaha $0.10/$0.20 | 3 of 6 seats |
 | Omaha Club | Club: Pot-Limit | Omaha $0.25/$0.50 | 3 of 6 seats |
@@ -58,7 +58,7 @@ npm run bots
 
 Open the client and sign in. Within a few seconds fourteen robots are your friends: ten at tables across the four groups, two online and not playing, two offline, so the friends row on the home screen has friends at a table and friends who are only online (offline friends are under See all). Three of the robots, Ada, Jo and Cal, sit at two tables at once (`guests` in `apps/bots/src/tables.ts`), so a friend at several tables can be seen. The home screen lists the Main Room tables; join Night Owls, Omaha Club or High Tide from the Social tab to see theirs. Sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
 
-The friends are added through a set-up route on the server (`POST /admin/api/dev/friendships`) that needs the admin token and is refused while real money is on. `ADMIN_TOKEN` tells the robots the token (default: the development one). Robots show by first name only ("Ada", "Bo" and so on; their usernames still start with `bot_`), and say something in their group's chat about once a minute.
+The friends are added through a set-up route on the server (`POST /admin/api/dev/friendships`) that needs the admin token and is refused while real money is on. `ADMIN_TOKEN` tells the robots the token (default: the development one). Nothing on screen says "bot": the robots show by first name ("Ada", "Bo" and so on), sign up with ordinary-looking usernames (`ada07`, `bo22`; `botUsername` in `apps/bots/src/tables.ts`) and sit at tables with ordinary names, so the app can be judged as it would look with real players. A data folder made before this change keeps its old `bot_` usernames and table names; start with a fresh one to see the new ones. The robots say something in their group's chat about once a minute.
 
 The robots sign in, hold a wallet and send table messages exactly as a phone does; there is no back door for them. They do not look at their cards and pick among the moves the server offers at random, each with a temperament (mostly calls, mixed, or shoves often). They take a quarter to three quarters of a second over a move, three times that while no person is seated, buy back in when they bust and occasionally chat. Ctrl+C sends them home and returns their chips. They refuse to start against a server with real money switched on, and they are not started by `npm run server`.
 
