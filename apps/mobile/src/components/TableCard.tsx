@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { MiniTable, useLiveTable } from '@/components/MiniTable';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
+import { ScaledFelt } from '@/components/table/ScaledFelt';
 import { Avatar, Button, Row, Tag, Txt } from '@/components/ui';
 import { seatsLabel, stakeLabel } from '@/lib/lobby';
 import { colors, radius, space } from '@/theme';
@@ -93,11 +94,15 @@ export function TableCard(props: { table: TableSummary; friends?: Friend[]; live
 export function TablePreviewSheet(props: { table: CardTable | null; action: string; onClose: () => void; onGo: () => void }) {
   const t = props.table;
   const view = useLiveTable(t?.id ?? '', !!t);
+  const screen = useWindowDimensions();
+  // The real table, as it looks from a seat: a little narrower than the sheet, and never so tall that the button leaves the screen.
+  const width = Math.min(screen.width - 2 * space.lg, 420);
+  const height = Math.round(Math.min(width * 1.25, screen.height * 0.56));
   return (
     <Sheet visible={!!t} title={t?.name ?? ''} onClose={props.onClose}>
       {t ? (
-        <View testID="table-preview" style={{ alignItems: 'center' }}>
-          <MiniTable view={view} seats={t.seats} width={172} height={152} scale={1.9} />
+        <View style={{ alignItems: 'center' }}>
+          <ScaledFelt testID="table-preview" view={view} width={width} height={height} />
           <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>{t.game} · {stakeLabel(t)} · {seatsLabel(t.seats)}</Txt>
           <Button testID="table-preview-go" label={props.action} style={{ alignSelf: 'stretch', marginTop: space.md }} onPress={props.onGo} />
         </View>
