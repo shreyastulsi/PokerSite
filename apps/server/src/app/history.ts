@@ -51,7 +51,9 @@ export function createHistory(deps: { db: Db }) {
         seat: p.seat, user: p.user, startStack: p.startStack, net: p.net, cards: p.shown || p.user.id === viewerId ? p.cards : null,
       })),
       events: row.events, winners: row.winners,
-      fairness: { deckCommitment: row.deck_commitment, deckReveal: row.deck_reveal },
+      // Only the fingerprint. row.deck_reveal is the whole deck in dealing order and must never be sent to anyone:
+      // with it a reader could work out what every folded player held.
+      fairness: { deckCommitment: row.deck_commitment },
     };
   }
 

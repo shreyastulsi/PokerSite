@@ -55,6 +55,12 @@ describe('sharing hands with friends, stories and the inbox', () => {
     expect(seen.players.find((p) => p.user.id === ann.id)?.cards).toHaveLength(2);
     expect(seen.players.find((p) => p.user.id === ben.id)?.cards).toBeNull();
     expect(seen.myCards).toEqual(seen.players.find((p) => p.user.id === ann.id)?.cards);
+    // The shuffle itself never rides along: it would give away ben's folded cards.
+    const stored = (await t.db.query<{ deck_reveal: string }>('SELECT deck_reveal FROM hand_record WHERE id = $1', [handId])).rows[0]!.deck_reveal;
+    const sent = JSON.stringify(seen);
+    expect(seen.fairness).toEqual({ deckCommitment: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(sent).not.toContain(stored.split(':')[0]);
+    expect(sent).not.toContain(stored.split(':')[1]!.slice(0, 8));
   });
 
   it('refuses to send to a stranger, to yourself, to nobody, to too many, or a hand you did not play', async () => {

@@ -70,11 +70,25 @@ describe.each(['ledger', 'memory'] as const)('a cash table (%s wallet)', (wallet
     for (const card of bobCards) if (!aliceCards.includes(card)) expect(sentToAlice).not.toContain(`"${card}"`);
     for (const card of aliceCards) if (!bobCards.includes(card)) expect(sentToBob).not.toContain(`"${card}"`);
 
-    // The stored history follows the same rule, and carries the shuffle reveal.
+    // The stored history follows the same rule.
     const forAlice = await alice.api<HandHistory>('GET', `/hands/${handId}`);
     expect(forAlice.myCards).toEqual(aliceCards);
     expect(forAlice.players.find((p) => p.user.id === bob.id)?.cards).toBeNull();
-    expect(forAlice.fairness.deckReveal).toContain(':');
+    // The shuffle is kept on the server and never sent. It is the whole deck in dealing order, so with it
+    // a reader could work out what a folded player held.
+    const stored = (await t.db.query<{ deck_reveal: string }>('SELECT deck_reveal FROM hand_record WHERE id = $1', [handId])).rows[0]!.deck_reveal;
+    const deck = stored.split(':')[1]!.match(/../g)!;
+    expect(deck).toHaveLength(52);
+    expect(forAlice.fairness).toEqual({ deckCommitment: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const forBob = await bob.api<HandHistory>('GET', `/hands/${handId}`);
+    const everything = [JSON.stringify(forAlice), JSON.stringify(forBob), sentToAlice, sentToBob].join('\n');
+    expect(everything).not.toContain('deckReveal');
+    expect(everything).not.toContain(stored.split(':')[0]);
+    // Not as one run of cards, and not as a list of them either.
+    for (let i = 0; i + 4 <= deck.length; i += 4) {
+      expect(everything).not.toContain(deck.slice(i, i + 4).join(''));
+      expect(everything).not.toContain(deck.slice(i, i + 4).map((card) => `"${card}"`).join(','));
+    }
     const list = await bob.api<HandHistorySummary[]>('GET', '/hands');
     expect(list.some((h) => h.handId === handId)).toBe(true);
 

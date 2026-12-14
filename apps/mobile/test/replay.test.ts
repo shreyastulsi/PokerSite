@@ -41,7 +41,7 @@ function sample(): HandHistory {
     ],
     events,
     winners: [{ seat: 7, amount: 405, potIndex: 0, board: 0, handDescription: 'Flush, Ace high' }],
-    fairness: { deckCommitment: 'abc', deckReveal: null },
+    fairness: { deckCommitment: 'abc' },
   };
 }
 

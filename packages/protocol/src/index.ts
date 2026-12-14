@@ -393,7 +393,11 @@ export interface HandHistory extends HandHistorySummary {
   events: HandHistoryEvent[];
   winners: WinnerView[];
   /** Proof material for the shuffle, published after the hand. */
-  fairness: { deckCommitment: string; deckReveal: string | null };
+  /**
+   * The fingerprint of the shuffle, published before the deal. The shuffle itself stays on the server:
+   * it is the whole deck in order, and anyone holding it could work out the cards of players who folded.
+   */
+  fairness: { deckCommitment: string };
 }
 
 // ---------------------------------------------------------------- wallet

@@ -119,7 +119,7 @@ export function Breakdown(props: {
       {props.footer}
 
       <Txt variant="tiny" tone="faint" selectable style={{ marginTop: space.lg }}>
-        Shuffle record. Published before the deal: {hand.fairness.deckCommitment}{hand.fairness.deckReveal ? `\nRevealed after: ${hand.fairness.deckReveal}` : ''}
+        Shuffle fingerprint, published before the deal: {hand.fairness.deckCommitment}
       </Txt>
     </Sheet>
   );

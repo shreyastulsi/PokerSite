@@ -555,7 +555,8 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
 
       const handNumber = table.handsPlayed + 1;
       const deck = (deps.deckFor?.(table.id, handNumber) as EngineCard[] | null | undefined) ?? shuffleDeck((n) => randomInt(n));
-      // The order of the deck is fixed and committed to before any card is dealt; the reveal is published with the hand history.
+      // The order of the deck is fixed and its fingerprint published before any card is dealt. The order itself is kept
+      // with the hand record on the server and never sent: it would give away every folded hand.
       const reveal = `${randomBytes(16).toString('hex')}:${deck.join('')}`;
       const users = new Map<number, PublicUser>();
       const sessions = new Map<number, Id>();
