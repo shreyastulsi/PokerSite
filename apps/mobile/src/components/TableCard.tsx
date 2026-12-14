@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
+import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
 import { ScaledFelt } from '@/components/table/ScaledFelt';
@@ -38,12 +39,12 @@ function SeatDots(props: { seats: number; seated: number }) {
 }
 
 /**
- * One table in a list: what the game is, how full it is, which friends are there, and two
- * buttons. Nothing of the game itself is drawn here. Preview opens the table playing live in a
- * popout; the other button, or a tap anywhere else on the card, goes to the table.
+ * One table in a list: what the game is, how full it is, which friends are there, and two small
+ * buttons at the foot. Nothing of the game itself is drawn here. Preview opens the table playing
+ * live in a popout; the other button, or a tap anywhere else on the card, goes to the table.
  */
 export function TableListCard(props: {
-  table: CardTable; friends?: Friend[]; action: string; quiet?: boolean; compact?: boolean;
+  table: CardTable; friends?: Friend[]; action: string; quiet?: boolean;
   /** False where the table may not be watched yet (a group you have not joined): no Preview button. */
   canPreview?: boolean;
   onPress: () => void; testID?: string; previewTestID?: string;
@@ -52,50 +53,51 @@ export function TableListCard(props: {
   const [preview, setPreview] = useState(false);
   const open = t.seats - t.seated;
   const friends = props.friends ?? [];
+  const ink = props.quiet ? colors.accent : colors.onAccent;
   return (
     <>
       <Pressable testID={props.testID} accessibilityRole="button"
         accessibilityLabel={`${t.name}, ${t.game} ${stakeLabel(t)}, ${t.seated} of ${t.seats} seated. ${props.action}`}
         onPress={props.onPress} style={({ pressed }) => [styles.card, pressed && { backgroundColor: colors.surfaceRaised }]}>
-        <Row between style={{ alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Txt variant="h3" numberOfLines={1}>{t.name}</Txt>
-            <Row gap={space.xs} style={{ marginTop: 4 }}>
-              <Tag label={t.game} color={colors.info} />
-              <Tag label={seatsLabel(t.seats)} color={colors.info} />
-            </Row>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Txt tone="accent" style={styles.blinds} numberOfLines={1}>{stakeLabel(t)}</Txt>
-            <Row gap={6} style={{ marginTop: 6 }}>
-              <SeatDots seats={t.seats} seated={t.seated} />
-              <Txt variant="tiny" tone="dim" style={{ fontWeight: '700' }}>{open > 0 ? `${open} open` : 'Full'}</Txt>
-            </Row>
-          </View>
+        <Row between>
+          <Txt variant="h3" numberOfLines={1} style={{ flex: 1 }}>{t.name}</Txt>
+          <Txt tone="accent" style={styles.blinds} numberOfLines={1}>{stakeLabel(t)}</Txt>
         </Row>
-        {friends.length > 0 || !props.compact ? (
-          <Row between style={{ marginTop: space.sm }}>
-            {friends.length > 0 ? (
-              <Row gap={space.xs} style={{ flex: 1, minWidth: 0 }}>
-                <View style={{ flexDirection: 'row' }}>
-                  {friends.slice(0, 4).map((f, i) => (
-                    <View key={f.user.id} style={{ marginLeft: i === 0 ? 0 : -6 }}><Avatar user={f.user} size={22} /></View>
-                  ))}
-                </View>
-                <Txt variant="small" numberOfLines={1} style={{ flex: 1, fontWeight: '700' }}>
-                  {friends.length === 1 ? friends[0]!.user.displayName : `${friends.length} friends`}
-                </Txt>
-              </Row>
-            ) : <Txt variant="small" tone="faint" numberOfLines={1} style={{ flex: 1 }}>{t.groupName}</Txt>}
-            {t.buyIn ? <Txt variant="small" tone="dim" numberOfLines={1}>Buy-in {formatCents(t.buyIn.min)} to {formatCents(t.buyIn.max)}</Txt> : null}
+        {/* The dots are the seats, so the size of the table needs no words. */}
+        <Row between style={{ marginTop: 6 }}>
+          <Row gap={space.sm}>
+            <Tag label={t.game} color={colors.info} />
+            <SeatDots seats={t.seats} seated={t.seated} />
+            <Txt variant="tiny" tone="dim" style={{ fontWeight: '700' }}>{open > 0 ? `${open} open` : 'Full'}</Txt>
           </Row>
-        ) : null}
-        <Row style={{ marginTop: space.sm }}>
-          {props.canPreview !== false ? (
-            <Button testID={props.previewTestID} small kind="secondary" label="Preview" style={{ flex: 1 }} onPress={() => setPreview(true)} />
-          ) : null}
-          <Button small kind={props.quiet ? 'secondary' : 'primary'} label={props.action} style={{ flex: 1.6 }} onPress={props.onPress} />
+          {t.buyIn ? <Txt variant="tiny" tone="dim" numberOfLines={1}>Buy-in {formatCents(t.buyIn.min)}–{formatCents(t.buyIn.max)}</Txt> : null}
         </Row>
+        <View style={styles.foot}>
+          {friends.length > 0 ? (
+            <Row gap={6} style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row' }}>
+                {friends.slice(0, 3).map((f, i) => (
+                  <View key={f.user.id} style={[styles.face, { marginLeft: i === 0 ? 0 : -8 }]}><Avatar user={f.user} size={24} /></View>
+                ))}
+              </View>
+              <Txt variant="small" numberOfLines={1} style={{ flex: 1, fontWeight: '700' }}>
+                {friends.length === 1 ? friends[0]!.user.displayName : `${friends.length} friends`}
+              </Txt>
+            </Row>
+          ) : <Txt variant="small" tone="faint" numberOfLines={1} style={{ flex: 1 }}>{t.groupName}</Txt>}
+          {props.canPreview !== false ? (
+            <Pressable testID={props.previewTestID} accessibilityRole="button" accessibilityLabel={`Preview ${t.name} live`} hitSlop={6}
+              onPress={() => setPreview(true)} style={({ pressed }) => [styles.pill, styles.previewPill, pressed && { backgroundColor: colors.border }]}>
+              <View style={styles.liveDot} />
+              <Txt variant="small" style={{ fontWeight: '700' }}>Preview</Txt>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel={props.action} hitSlop={6} onPress={props.onPress}
+            style={({ pressed }) => [styles.pill, props.quiet ? styles.quietPill : styles.goPill, pressed && { opacity: 0.8 }]}>
+            <Txt variant="small" numberOfLines={1} style={{ fontWeight: '800', color: ink }}>{props.action}</Txt>
+            <View style={{ transform: [{ rotate: '180deg' }] }}><Icon name="back" color={ink} size={13} strokeWidth={2.6} /></View>
+          </Pressable>
+        </View>
       </Pressable>
       <TablePreviewSheet table={preview ? t : null} action={props.action} onClose={() => setPreview(false)} onGo={() => { setPreview(false); props.onPress(); }} />
     </>
@@ -201,6 +203,12 @@ const styles = StyleSheet.create({
   status: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8, paddingVertical: 2 },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
   blinds: { fontWeight: '800', fontSize: 17 },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 10 },
+  face: { borderRadius: 13, borderWidth: 1.5, borderColor: colors.surface },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: radius.pill },
+  previewPill: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  goPill: { backgroundColor: colors.accent, paddingRight: 10 },
+  quietPill: { borderWidth: 1.5, borderColor: colors.accent, paddingRight: 10 },
   seatDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.5, borderColor: colors.textFaint },
   live: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.negative },

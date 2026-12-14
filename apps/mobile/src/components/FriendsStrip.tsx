@@ -81,7 +81,7 @@ function FriendDetail(props: { friend: Friend; myTables?: string[]; go: (action:
           {tables.map((table) => {
             const mine = props.myTables?.includes(table.tableId) ?? false;
             return (
-              <TableListCard key={table.tableId} testID={`friend-table-${table.tableId}`} previewTestID={`friend-preview-${table.tableId}`} compact
+              <TableListCard key={table.tableId} testID={`friend-table-${table.tableId}`} previewTestID={`friend-preview-${table.tableId}`}
                 table={fromFriendTable(table)}
                 // Only a table in one of your own groups can be watched before joining.
                 canPreview={table.member}
