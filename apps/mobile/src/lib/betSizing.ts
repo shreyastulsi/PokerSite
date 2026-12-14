@@ -27,6 +27,6 @@ export function typedRaise(bounds: RaiseBounds, text: string): number | null {
   return Number.isFinite(dollars) ? clampRaise(bounds, Math.round(dollars * 100)) : null;
 }
 
-export const PRESETS: { label: string; fraction: number }[] = [
-  { label: '½ pot', fraction: 0.5 }, { label: '¾ pot', fraction: 0.75 }, { label: 'Pot', fraction: 1 },
+export const PRESETS: { label: string; says: string; fraction: number }[] = [
+  { label: '½', says: 'Half the pot', fraction: 0.5 }, { label: '¾', says: 'Three quarters of the pot', fraction: 0.75 }, { label: 'Pot', says: 'The pot', fraction: 1 },
 ];

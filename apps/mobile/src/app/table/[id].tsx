@@ -10,7 +10,7 @@ import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
-import { ACTION_ROW_HEIGHT, ActionRow, SizingPanel, useBetSizing } from '@/components/table/Controls';
+import { ACTION_ROW_HEIGHT, ActionRow, SizeChips, SizeSlider, useBetSizing, type BetSizing } from '@/components/table/Controls';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { TableTabs, TableTiles, type TabTable } from '@/components/table/MultiTable';
 import { Arrive, Pop } from '@/components/table/Motion';
@@ -28,6 +28,7 @@ import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { offeredHand, shareableHand } from '@/lib/shareOffer';
 import { revealOf } from '@/lib/showdown';
 import { tabIds, tableToJumpTo, turnKey } from '@/lib/multiTable';
+import { NO_OFFER, offerAhead, queue, resolve, stillStands, type Queued } from '@/lib/preAction';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space, themeName } from '@/theme';
 
@@ -37,6 +38,8 @@ const NO_CHAT: ChatMessage[] = [];
 const BUBBLE_MS = 4500;
 /** After a table comes to the front by itself, its buttons wait this long, so a tap meant for the table that was there cannot land on them. */
 const JUMP_GUARD_MS = 600;
+/** After the bet to answer changes, the buttons wait this long: a tap aimed at "Check" must not land on the "Call" that has just replaced it. */
+const BET_GUARD_MS = 450;
 
 export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -88,8 +91,42 @@ export default function TableScreen() {
   // When I win a showdown, the cards in my hand that play are picked out in step with the table.
   const reveal = useMemo(() => revealOf(table), [table]);
   const revealAt = useRevealStep(reveal && table?.hand ? table.hand.handId : null, MOTION_FACTOR[motion]);
-  // The bet being sized. The panel for it floats over the table; the buttons stay in the dock.
-  const sizing = useBetSizing(table?.hand ?? null, table?.me?.legal ?? null);
+  // What I am, or would be, offered. The slider and the buttons are in the dock for the whole hand:
+  // on my turn they send, before it they keep the move for when the turn arrives.
+  const offer = offerAhead(table);
+  const sizing = useBetSizing(table?.hand ?? null, offer);
+  // The move kept at each of my tables. It is sent the moment that table's turn reaches me, if the
+  // bet it answered has not changed; otherwise it is let go and I decide for myself.
+  const [kept, setKept] = useState<Record<string, Queued>>({});
+  const sentFor = useRef('');
+  useEffect(() => {
+    let next = kept;
+    for (const [at, move] of Object.entries(kept)) {
+      const view = allTables[at];
+      const turn = !!view?.me?.legal;
+      if (!turn && stillStands(move, view)) continue;
+      next = { ...next };
+      delete next[at];
+      const action = turn ? resolve(move, view) : null;
+      const key = `${at}:${view?.hand?.handId}:${view?.hand?.street}:${view?.hand?.currentBet}`;
+      if (action && view?.hand && sentFor.current !== key) {
+        sentFor.current = key;
+        void send({ type: 'table.action', tableId: at, handId: view.hand.handId, action }).catch((e) => setError(errorText(e)));
+      }
+    }
+    if (next !== kept) setKept(next);
+  }, [allTables, kept]);
+  const keep = (kind: Queued['kind'], amount: number) => {
+    const move = liveTable ? queue(liveTable, kind, amount) : null;
+    if (move) setKept((all) => ({ ...all, [tableId]: move }));
+  };
+  const letGo = () => setKept((all) => { if (!all[tableId]) return all; const next = { ...all }; delete next[tableId]; return next; });
+  // Moving the slider lets a kept raise go: it was for the old size.
+  const size: BetSizing = { amount: sizing.amount, setAmount: (amount) => { sizing.setAmount(amount); if (kept[tableId]?.kind === 'raise') letGo(); } };
+  const betKey = table?.hand ? `${tableId}:${table.hand.handId}:${table.hand.street}:${table.hand.currentBet}` : tableId;
+  const lastBetKey = useRef(betKey);
+  const betChangedAt = useRef(0);
+  if (lastBetKey.current !== betKey) { lastBetKey.current = betKey; betChangedAt.current = Date.now(); }
   const chooseAskShare = (ask: boolean) => { setState({ askShare: ask }); void setItem('share.ask', ask ? 'on' : 'off'); };
   const stopAsking = () => { chooseAskShare(false); notify('Okay, no more asking. Share any hand from the table menu.'); };
 
@@ -149,7 +186,7 @@ export default function TableScreen() {
   const go = (to: string, byItself = false) => {
     if (!to || to === tableId) return;
     if (!byItself) lookedAway.current = turnKey(allTables[tableId]);
-    setError(null); setReacting(false); setPlayerSeat(null); setSitSeat(null); sizing.setOpen(false); setReadUpTo(Date.now());
+    setError(null); setReacting(false); setPlayerSeat(null); setSitSeat(null); setReadUpTo(Date.now());
     switchedAt.current = Date.now();
     router.setParams({ id: to });
   };
@@ -157,9 +194,11 @@ export default function TableScreen() {
   // decision is open here, and never from under an open sheet.
   const jumpedAt = useRef(0);
   const sheetOpen = menu || chat || reacting || sitSeat !== null || playerSeat !== null || sharing !== null || adding !== null;
-  const jumpTo = autoJump && !sheetOpen ? tableToJumpTo(tableId, myIds, allTables, lookedAway.current) : null;
+  // A table whose turn a kept move is about to answer does not need me.
+  const answered = (t: string) => !!kept[t] && resolve(kept[t]!, allTables[t]) !== null;
+  const jumpTo = autoJump && !sheetOpen ? tableToJumpTo(tableId, myIds.filter((t) => t === tableId || !answered(t)), allTables, lookedAway.current) : null;
   useEffect(() => { if (jumpTo) { jumpedAt.current = Date.now(); go(jumpTo, true); } }, [jumpTo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const guarded = Date.now() - jumpedAt.current < JUMP_GUARD_MS;
+  const guarded = Date.now() - jumpedAt.current < JUMP_GUARD_MS || Date.now() - betChangedAt.current < BET_GUARD_MS;
 
   if (!table) {
     return (
@@ -319,16 +358,6 @@ export default function TableScreen() {
         ) : null}
           </>
         )}
-        {sizing.open && my?.legal?.canRaise && hand ? (
-          <>
-            <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close bet sizes" onPress={() => sizing.setOpen(false)} />
-            <View style={styles.sizingWrap}>
-              <Pop still={MOTION_FACTOR[motion] === 0}>
-                <SizingPanel hand={hand} legal={my.legal} bigBlind={bb} sizing={sizing} />
-              </Pop>
-            </View>
-          </>
-        ) : null}
         {/* Messages lie over the top of the table instead of pushing it down. */}
         <View style={styles.banners} pointerEvents="box-none">
           {!connected ? <Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /> : null}
@@ -357,10 +386,10 @@ export default function TableScreen() {
                 {my.holeCards.length > 0
                   ? my.holeCards.map((c, i) => (
                     // Held like a hand of cards: fanned a little, each one catching the light in turn.
-                    <View key={`${hand?.handId}-${c}`} style={{ marginLeft: i === 0 ? 0 : -8, transform: [{ rotate: `${(i - (my.holeCards.length - 1) / 2) * 6}deg` }] }}>
+                    <View key={`${hand?.handId}-${c}`} style={{ marginLeft: i === 0 ? 0 : my.holeCards.length > 2 ? -14 : -10, transform: [{ rotate: `${(i - (my.holeCards.length - 1) / 2) * 6}deg` }] }}>
                       <Arrive from="below" delay={justSwitched ? 0 : (180 + i * 90) * MOTION_FACTOR[motion]} duration={justSwitched ? 1 : Math.max(1, 240 * MOTION_FACTOR[motion])}>
                         <PlayingCard
-                          card={c} width={my.holeCards.length > 2 ? 38 : 46}
+                          card={c} width={my.holeCards.length > 2 ? 50 : 62}
                           dimmed={!!myHandSeat?.folded || (!!myFive && revealAt >= 3 && !myFive.includes(c))} highlight={!!myFive && revealAt >= 3 && myFive.includes(c)}
                           shine={MOTION_FACTOR[motion] === 0 || myHandSeat?.folded ? undefined : 'loop'} shineDelay={700 + i * 220} />
                       </Arrive>
@@ -368,16 +397,22 @@ export default function TableScreen() {
                   ))
                   : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting to be dealt in' : 'No cards this hand'}</Txt>}
               </Row>
-              <View style={{ alignItems: 'flex-end', flex: 1 }}>
-                {my.handStrength ? (
-                  <View style={styles.strength}><Txt testID="hand-strength" variant="small" tone="accent" style={{ fontWeight: '800' }} numberOfLines={1}>{my.handStrength}</Txt></View>
-                ) : null}
-                <Txt variant="small" tone="dim">Stack {money(mySeatView?.stack ?? 0)}</Txt>
-                {hand?.winners && myNet !== null ? (
-                  <Txt variant="small" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'}>This hand {formatCents(myNet, { sign: true })}</Txt>
-                ) : null}
+              <View style={styles.beside}>
+                <View style={{ alignItems: 'flex-end' }}>
+                  {my.handStrength ? (
+                    <View style={styles.strength}><Txt testID="hand-strength" variant="small" tone="accent" style={{ fontWeight: '800' }} numberOfLines={1}>{my.handStrength}</Txt></View>
+                  ) : null}
+                  <Txt variant="small" tone="dim" numberOfLines={1}>
+                    Stack {money(mySeatView?.stack ?? 0)}
+                    {hand?.winners && myNet !== null ? (
+                      <Txt variant="small" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'}>{`  ${formatCents(myNet, { sign: true })}`}</Txt>
+                    ) : null}
+                  </Txt>
+                </View>
+                <SizeChips offer={offer ?? NO_OFFER} currentBet={hand?.currentBet ?? 0} sizing={size} off={!offer} />
               </View>
             </Row>
+            <SizeSlider offer={offer ?? NO_OFFER} bigBlind={bb} sizing={size} off={!offer} />
             <View style={styles.actions}>
             {mustAnswerRit && hand ? (
               <Row>
@@ -385,8 +420,9 @@ export default function TableScreen() {
                 <Button testID="rit-once" kind="secondary" label="Once" style={{ flex: 1 }} disabled={guarded} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: false }))} />
                 <Button testID="rit-twice" label="Twice" style={{ flex: 1 }} disabled={guarded} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: true }))} />
               </Row>
-            ) : my.legal && hand ? (
-              <ActionRow legal={my.legal} money={money} onAction={act} busy={busy || guarded} sizing={sizing} />
+            ) : offer && hand ? (
+              <ActionRow offer={offer} live={!!my.legal} kept={kept[tableId] ?? null} money={money} sizing={size}
+                onAction={act} onKeep={keep} onLetGo={letGo} busy={busy || guarded} />
             ) : mySeatView?.status === 'sittingOut' ? (
               <Button testID="sit-in" label="I'm back: deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} />
             ) : offered ? (
@@ -397,14 +433,8 @@ export default function TableScreen() {
                 <Button testID="share-dont-ask" kind="ghost" label="Don't ask" onPress={stopAsking} />
               </Row>
             ) : (
-              <Txt testID="dock-status" tone="dim" center numberOfLines={2}>
-                {mySeatView?.waiting ? 'You are dealt in when the big blind reaches you.'
-                  : hand?.actingSeat != null ? 'Waiting for the other players…'
-                    : hand?.winners ? 'Next hand starting…'
-                      : rit ? 'The all-in players are choosing: once or twice.'
-                        : hand ? 'All in. Dealing the rest of the board…'
-                          : 'Waiting for another player to sit down.'}
-              </Txt>
+              // Nothing to decide (folded, all in, or between hands): the same buttons, dim, so the dock never changes shape.
+              <ActionRow offer={NO_OFFER} live={false} kept={null} money={money} sizing={size} onAction={act} onKeep={keep} onLetGo={letGo} busy off />
             )}
             </View>
           </>
@@ -574,9 +604,10 @@ const styles = StyleSheet.create({
   // While you are seated the bottom panel keeps one height whether it holds the betting controls, a
   // question or a line of text. Otherwise the table above it would resize every time the turn passes.
   // While you only watch it is a single slim row.
-  myCards: { marginBottom: 6, height: 66 },
-  actions: { height: ACTION_ROW_HEIGHT, justifyContent: 'center' },
-  sizingWrap: { position: 'absolute', left: space.md, right: space.md, bottom: space.sm },
+  myCards: { marginBottom: 4, height: 92 },
+  // Beside my cards: what I hold and my stack, over the pot shortcuts.
+  beside: { flex: 1, marginLeft: space.md, alignSelf: 'stretch', justifyContent: 'space-between', paddingVertical: 2 },
+  actions: { height: ACTION_ROW_HEIGHT, justifyContent: 'center', marginTop: 4 },
   watching: { minHeight: 44, gap: space.md },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },
