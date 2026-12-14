@@ -1,4 +1,4 @@
-import { EMOTES, type AdminUserRow, type GroupDetail, type GroupSummary, type Id, type Me, type PlatformConfig, type TableConfig, type TableSummary, type TableView, type WalletView } from '@poker/protocol';
+import { EMOTES, THROWS, type AdminUserRow, type GroupDetail, type GroupSummary, type Id, type Me, type PlatformConfig, type TableConfig, type TableSummary, type TableView, type WalletView } from '@poker/protocol';
 import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
@@ -402,8 +402,17 @@ export class Crew {
   private async saySomething(agent: Agent): Promise<void> {
     if (agent.leaving || this.stopping) return;
     try {
-      if (this.rng() < 0.5) {
+      const roll = this.rng();
+      const view = agent.client.views.get(agent.tableId);
+      const others = (view?.seats ?? []).filter((seat) => seat.user && seat.seat !== view?.me?.seat).map((seat) => seat.seat);
+      if (roll < 0.35) {
         await agent.client.send({ type: 'table.emote', tableId: agent.tableId, emote: EMOTES[Math.floor(this.rng() * EMOTES.length)]! });
+      } else if (roll < 0.55 && others.length > 0) {
+        // Something sent across the table: a snowball, a fish, a high five.
+        await agent.client.send({
+          type: 'table.emote', tableId: agent.tableId,
+          emote: THROWS[Math.floor(this.rng() * THROWS.length)]!, target: others[Math.floor(this.rng() * others.length)]!,
+        });
       } else {
         await agent.client.send({ type: 'chat.send', channel: `table:${agent.tableId}`, text: LINES[Math.floor(this.rng() * LINES.length)]! });
       }

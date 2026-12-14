@@ -3,25 +3,30 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch,
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { PlayerAction, TableSummary, TableView } from '@poker/protocol';
-import { EMOTES, GAME_LABEL, formatCents } from '@poker/protocol';
+import type { ChatMessage, PlayerAction, TableSummary, TableView } from '@poker/protocol';
+import { GAME_LABEL, formatCents } from '@poker/protocol';
 import { ChatPanel } from '@/components/ChatPanel';
+import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
 import { Controls } from '@/components/table/Controls';
-import { Felt } from '@/components/table/Felt';
-import { Arrive } from '@/components/table/Motion';
-import { Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
+import { Felt, type SeatBubble } from '@/components/table/Felt';
+import { Arrive, Pop } from '@/components/table/Motion';
+import { Avatar, Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { useLoad, useNow } from '@/lib/hooks';
 import { useRunOut } from '@/lib/runOut';
-import { send, subscribeTable } from '@/lib/socket';
+import { QUICK_LINES, REACTIONS, THROWABLES } from '@/lib/reactions';
+import { send, subscribeChat, subscribeTable } from '@/lib/socket';
 import { getItem, setItem } from '@/lib/storage';
-import { setState, useStore } from '@/lib/store';
+import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space } from '@/theme';
 
-const NO_EMOTES: { seat: number; emote: string; at: number }[] = [];
+const NO_EMOTES: TableEmote[] = [];
+const NO_CHAT: ChatMessage[] = [];
+/** How long a line of table chat stays up as a speech bubble by the speaker's seat. */
+const BUBBLE_MS = 4500;
 
 export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,6 +60,15 @@ export default function TableScreen() {
   const [menu, setMenu] = useState(false);
   const [chat, setChat] = useState(false);
   const [topUp, setTopUp] = useState('');
+  const [reacting, setReacting] = useState(false);
+  const [playerSeat, setPlayerSeat] = useState<number | null>(null);
+
+  // The table chat is followed all the time the table is open, so what people say shows by their seats.
+  const channel = `table:${tableId}`;
+  const talk = useStore((s) => s.chat[channel] ?? NO_CHAT);
+  useEffect(() => subscribeChat(channel), [channel]);
+  // Messages newer than this count as unread on the chat button. Infinity while the chat is open.
+  const [readUpTo, setReadUpTo] = useState(() => Date.now());
 
   // Server clock minus device clock, refreshed with every view, so timers are right on any phone.
   const skew = useRef(0);
@@ -120,11 +134,31 @@ export default function TableScreen() {
   };
   const leave = () => { setMenu(false); run(async () => { await send({ type: 'table.leave', tableId }); router.replace('/home'); }); };
 
+  const seatOfUser = new Map(table.seats.filter((s) => s.user).map((s) => [s.user!.id, s.seat]));
+  const bubbles: SeatBubble[] = talk
+    .filter((m) => now - m.sentAt < BUBBLE_MS && seatOfUser.has(m.from.id))
+    .map((m) => ({ id: m.id, seat: seatOfUser.get(m.from.id)!, text: m.text }));
+  const unread = talk.filter((m) => m.sentAt > readUpTo && m.from.id !== me?.user.id).length;
+  const openChat = () => { setReacting(false); setReadUpTo(Infinity); setChat(true); };
+  const closeChat = () => { setReadUpTo(now); setChat(false); };
+  const react = (code: string) => { setReacting(false); void send({ type: 'table.emote', tableId, emote: code }).catch((e) => setError(errorText(e))); };
+  const say = (text: string) => { setReacting(false); void send({ type: 'chat.send', channel, text }).catch((e) => setError(errorText(e))); };
+  const throwAt = (seat: number, code: string) => {
+    setPlayerSeat(null);
+    void send({ type: 'table.emote', tableId, emote: code, target: seat }).catch((e) => setError(errorText(e)));
+  };
+  const player = playerSeat === null ? null : table.seats.find((s) => s.seat === playerSeat) ?? null;
+  const addFriend = (username: string) => {
+    setPlayerSeat(null);
+    run(async () => { await api('POST', '/friends', { username }); notify(`Friend request sent to @${username}.`); });
+  };
+  const myHandSeat = my && hand ? hand.seats.find((s) => s.seat === my.seat) : undefined;
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}>
       <Row style={styles.topBar} between>
         <Pressable testID="table-back" accessibilityRole="button" accessibilityLabel="Back to lobby" onPress={() => router.replace('/home')} style={styles.iconButton}>
-          <Txt variant="h2">‹</Txt>
+          <Icon name="back" color={colors.text} size={22} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Txt variant="h3" numberOfLines={1}>{table.config.name}</Txt>
@@ -133,8 +167,9 @@ export default function TableScreen() {
             {hand ? ` · Hand #${hand.handNumber}` : ''}
           </Txt>
         </View>
-        <Pressable testID="table-chat" accessibilityRole="button" accessibilityLabel="Table chat" onPress={() => setChat(true)} style={styles.iconButton}><Txt>💬</Txt></Pressable>
-        <Pressable testID="table-menu" accessibilityRole="button" accessibilityLabel="Table menu" onPress={() => setMenu(true)} style={styles.iconButton}><Txt variant="h3">≡</Txt></Pressable>
+        <Pressable testID="table-menu" accessibilityRole="button" accessibilityLabel="Table menu" onPress={() => setMenu(true)} style={styles.iconButton}>
+          <Icon name="menu" color={colors.text} size={22} />
+        </Pressable>
       </Row>
 
       {(mine.data ?? []).length > 1 ? (
@@ -155,7 +190,46 @@ export default function TableScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
-        <Felt table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} motion={motion} />
+        <Felt
+          table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} bubbles={bubbles} motion={motion}
+          onPlayerPress={(seat) => { if (my && seat === my.seat) setReacting(true); else setPlayerSeat(seat); }} />
+        {/* Talking sits in the two bottom corners of the table, under the thumbs: chat on the left, reactions on the right. */}
+        <Pressable testID="table-chat" accessibilityRole="button" accessibilityLabel={unread > 0 ? `Table chat, ${unread} new` : 'Table chat'} onPress={openChat} style={[styles.corner, { left: space.md }]}>
+          <Icon name="chat" color={colors.text} size={22} />
+          {unread > 0 ? <View style={styles.badge}><Txt variant="tiny" style={{ color: colors.onNegative }}>{unread > 9 ? '9+' : unread}</Txt></View> : null}
+        </Pressable>
+        {my ? (
+          <Pressable testID="table-react" accessibilityRole="button" accessibilityLabel="Reactions" onPress={() => setReacting((open) => !open)} style={[styles.corner, { right: space.md }, reacting && { borderColor: colors.accent }]}>
+            <Icon name="smile" color={reacting ? colors.accent : colors.text} size={24} />
+          </Pressable>
+        ) : null}
+        {reacting && my ? (
+          <>
+            <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close reactions" onPress={() => setReacting(false)} />
+            <View style={styles.reactWrap} pointerEvents="box-none">
+              <Pop still={MOTION_FACTOR[motion] === 0}>
+                <View style={styles.reactPanel} testID="react-panel">
+                  <View style={styles.reactGrid}>
+                    {REACTIONS.map((r) => (
+                      <Pressable key={r.code} testID={`react-${r.code}`} accessibilityRole="button" accessibilityLabel={r.label} onPress={() => react(r.code)}
+                        style={({ pressed }) => [styles.reactButton, pressed && { backgroundColor: colors.border }]}>
+                        <Txt style={styles.reactGlyph}>{r.glyph}</Txt>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingTop: space.sm }}>
+                    {QUICK_LINES.map((line) => (
+                      <Pressable key={line} accessibilityRole="button" accessibilityLabel={`Say: ${line}`} onPress={() => say(line)}
+                        style={({ pressed }) => [styles.quickLine, pressed && { backgroundColor: colors.border }]}>
+                        <Txt variant="small" style={{ fontWeight: '600' }}>{line}</Txt>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </View>
+              </Pop>
+            </View>
+          </>
+        ) : null}
         {/* Messages lie over the top of the table instead of pushing it down. */}
         <View style={styles.banners} pointerEvents="box-none">
           {!connected ? <Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /> : null}
@@ -168,17 +242,24 @@ export default function TableScreen() {
         {my ? (
           <>
             <Row between style={styles.myCards}>
-              <Row gap={4} >
+              <Row gap={0} style={{ paddingLeft: 4 }}>
                 {my.holeCards.length > 0
                   ? my.holeCards.map((c, i) => (
-                    <Arrive key={`${hand?.handId}-${c}`} from="below" delay={(180 + i * 90) * MOTION_FACTOR[motion]} duration={Math.max(1, 220 * MOTION_FACTOR[motion])}>
-                      <PlayingCard card={c} width={my.holeCards.length > 2 ? 40 : 48} />
-                    </Arrive>
+                    // Held like a hand of cards: fanned a little, each one catching the light in turn.
+                    <View key={`${hand?.handId}-${c}`} style={{ marginLeft: i === 0 ? 0 : -8, transform: [{ rotate: `${(i - (my.holeCards.length - 1) / 2) * 6}deg` }] }}>
+                      <Arrive from="below" delay={(180 + i * 90) * MOTION_FACTOR[motion]} duration={Math.max(1, 240 * MOTION_FACTOR[motion])}>
+                        <PlayingCard
+                          card={c} width={my.holeCards.length > 2 ? 44 : 54} dimmed={!!myHandSeat?.folded}
+                          shine={MOTION_FACTOR[motion] === 0 || myHandSeat?.folded ? undefined : 'loop'} shineDelay={700 + i * 220} />
+                      </Arrive>
+                    </View>
                   ))
                   : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting to be dealt in' : 'No cards this hand'}</Txt>}
               </Row>
               <View style={{ alignItems: 'flex-end', flex: 1 }}>
-                {my.handStrength ? <Txt testID="hand-strength" tone="accent" style={{ fontWeight: '700' }} numberOfLines={1}>{my.handStrength}</Txt> : null}
+                {my.handStrength ? (
+                  <View style={styles.strength}><Txt testID="hand-strength" variant="small" tone="accent" style={{ fontWeight: '800' }} numberOfLines={1}>{my.handStrength}</Txt></View>
+                ) : null}
                 <Txt variant="small" tone="dim">Stack {money(mySeatView?.stack ?? 0)}</Txt>
                 {hand?.winners && myNet !== null ? (
                   <Txt variant="small" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'}>This hand {formatCents(myNet, { sign: true })}</Txt>
@@ -266,12 +347,6 @@ export default function TableScreen() {
               <Button small kind="secondary" label="Add" style={{ marginBottom: space.md }}
                 onPress={() => { const cents = Math.round(parseFloat(topUp) * 100); if (Number.isFinite(cents) && cents > 0) { setTopUp(''); run(() => send({ type: 'table.topUp', tableId, amount: cents })); } }} />
             </Row>
-            <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>Quick reactions</Txt>
-            <Row wrap style={{ marginBottom: space.lg }}>
-              {EMOTES.map((e) => (
-                <Button key={e} small kind="secondary" label={e} onPress={() => { setMenu(false); void send({ type: 'table.emote', tableId, emote: e }).catch(() => {}); }} />
-              ))}
-            </Row>
           </>
         ) : null}
         <Txt variant="small" tone="dim" style={{ marginBottom: space.md }}>
@@ -283,8 +358,37 @@ export default function TableScreen() {
         {my ? <Button testID="leave-table" kind="danger" label="Leave table and cash out" onPress={leave} /> : null}
       </Sheet>
 
-      <Sheet visible={chat} title="Table chat" onClose={() => setChat(false)} scroll={false}>
-        <View style={{ height: 380 }}><ChatPanel channel={`table:${tableId}`} compact /></View>
+      <Sheet visible={chat} title="Table chat" onClose={closeChat} scroll={false}>
+        <View style={{ height: 380 }}><ChatPanel channel={channel} compact /></View>
+      </Sheet>
+
+      <Sheet visible={player !== null} title={player?.user?.displayName ?? 'Player'} onClose={() => setPlayerSeat(null)}>
+        {player?.user ? (
+          <>
+            <Row gap={space.md} style={{ marginBottom: space.lg }}>
+              <Avatar user={player.user} size={64} ring={colors.accent} />
+              <View style={{ flex: 1 }}>
+                <Txt tone="dim">@{player.user.username}</Txt>
+                <Txt variant="h3">{money(player.stack)} at this table</Txt>
+              </View>
+            </Row>
+            {my ? (
+              <>
+                <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>Send across the table</Txt>
+                <Row gap={space.sm} style={{ marginBottom: space.lg }}>
+                  {THROWABLES.map((t) => (
+                    <Pressable key={t.code} testID={`throw-${t.code}`} accessibilityRole="button" accessibilityLabel={`Send a ${t.label.toLowerCase()}`}
+                      onPress={() => throwAt(player.seat, t.code)} style={({ pressed }) => [styles.throwButton, pressed && { backgroundColor: colors.border }]}>
+                      <Txt style={styles.reactGlyph}>{t.glyph}</Txt>
+                      <Txt variant="tiny" tone="dim" numberOfLines={1}>{t.label}</Txt>
+                    </Pressable>
+                  ))}
+                </Row>
+              </>
+            ) : null}
+            {player.user.id !== me?.user.id ? <Button kind="secondary" label="Add friend" onPress={() => addFriend(player.user!.username)} /> : null}
+          </>
+        ) : null}
       </Sheet>
     </SafeAreaView>
   );
@@ -294,13 +398,29 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   topBar: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.sm },
   iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  corner: {
+    position: 'absolute', bottom: space.md, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border,
+    alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 10px rgba(0,0,0,0.3)',
+  },
+  badge: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.negative, alignItems: 'center', justifyContent: 'center' },
+  reactWrap: { position: 'absolute', left: space.md, right: space.md, bottom: 48 + space.md + space.sm, alignItems: 'flex-end' },
+  reactPanel: {
+    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.border, padding: space.md, maxWidth: 366,
+    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+  },
+  reactGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  reactButton: { width: 43, height: 43, borderRadius: 22, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  reactGlyph: { fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  quickLine: { paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
+  throwButton: { flex: 1, minHeight: 64, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  strength: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 10, paddingVertical: 2, marginBottom: 2 },
   switcher: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', gap: 2, minWidth: 70 },
   bottom: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   // The bottom panel keeps one height whether it holds the betting controls, a question or a line of
   // text. Otherwise the table above it would resize every time the turn passes.
-  myCards: { marginBottom: space.sm, minHeight: 68 },
+  myCards: { marginBottom: space.sm, minHeight: 78 },
   actions: { minHeight: 146, justifyContent: 'center' },
-  watching: { minHeight: 68 + space.sm + 146, justifyContent: 'center' },
+  watching: { minHeight: 78 + space.sm + 146, justifyContent: 'center' },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },
 });

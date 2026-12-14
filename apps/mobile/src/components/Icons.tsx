@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter';
+export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter' | 'back' | 'menu' | 'chat' | 'smile';
 
 /** Small line icons, drawn here so the app needs no icon font. */
 export function Icon(props: { name: IconName; size?: number; color: string; strokeWidth?: number }) {
@@ -40,6 +40,19 @@ export function Icon(props: { name: IconName; size?: number; color: string; stro
         </>
       ) : null}
       {props.name === 'filter' ? <Path d="M4 7 L20 7 M7 12 L17 12 M10 17 L14 17" {...stroke} /> : null}
+      {props.name === 'back' ? <Path d="M14.5 5 L7.5 12 L14.5 19" {...stroke} /> : null}
+      {props.name === 'menu' ? <Path d="M5 7 L19 7 M5 12 L19 12 M5 17 L19 17" {...stroke} /> : null}
+      {props.name === 'chat' ? (
+        <Path d="M5 5.5 H19 C20.1 5.5 21 6.4 21 7.5 V14.5 C21 15.6 20.1 16.5 19 16.5 H11 L6.5 20 V16.5 H5 C3.9 16.5 3 15.6 3 14.5 V7.5 C3 6.4 3.9 5.5 5 5.5 Z" {...stroke} />
+      ) : null}
+      {props.name === 'smile' ? (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...stroke} />
+          <Path d="M8.3 13.8 C9.2 15.6 10.5 16.4 12 16.4 C13.5 16.4 14.8 15.6 15.7 13.8" {...stroke} />
+          <Circle cx="9" cy="10" r="1.1" fill={props.color} />
+          <Circle cx="15" cy="10" r="1.1" fill={props.color} />
+        </>
+      ) : null}
     </Svg>
   );
 }

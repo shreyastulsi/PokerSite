@@ -472,7 +472,8 @@ export type ClientCommand =
   | { id: string; type: 'table.topUp'; tableId: Id; amount: Cents }
   | { id: string; type: 'table.action'; tableId: Id; handId: Id; action: PlayerAction }
   | { id: string; type: 'table.runItTwice'; tableId: Id; handId: Id; accept: boolean }
-  | { id: string; type: 'table.emote'; tableId: Id; emote: string }
+  /** A reaction over the sender's own seat (one of EMOTES) or, with `target`, something sent across the table to that seat (one of THROWS). */
+  | { id: string; type: 'table.emote'; tableId: Id; emote: string; target?: number }
   | { id: string; type: 'chat.subscribe'; channel: string }
   | { id: string; type: 'chat.unsubscribe'; channel: string }
   | { id: string; type: 'chat.send'; channel: string; text: string; replyTo?: Id };
@@ -493,7 +494,7 @@ export type ServerEvent =
   | { type: 'ack'; id: string; ok: false; error: ApiError }
   | { type: 'table.view'; table: TableView }
   | { type: 'table.closed'; tableId: Id; reason: string }
-  | { type: 'table.emote'; tableId: Id; seat: number; emote: string }
+  | { type: 'table.emote'; tableId: Id; seat: number; emote: string; target?: number }
   | { type: 'hand.finished'; tableId: Id; handId: Id; myNet: Cents | null }
   | { type: 'chat.message'; message: ChatMessage }
   | { type: 'wallet.balance'; balance: Cents }
@@ -535,7 +536,10 @@ export interface AuditLogRow {
 
 // ---------------------------------------------------------------- constants
 
-export const EMOTES = ['gg', 'nh', 'wow', 'lol', 'ty', 'oops', 'think', 'fire'] as const;
+/** Reactions a seated player can show over their own seat. Each client draws them its own way. */
+export const EMOTES = ['gg', 'nh', 'wow', 'lol', 'ty', 'oops', 'think', 'fire', 'gl', 'cry', 'cold', 'love', 'bluff', 'bear'] as const;
+/** Things a seated player can send across the table to another seat. */
+export const THROWS = ['snowball', 'fish', 'highfive', 'cheers', 'rose'] as const;
 export const MAX_CHAT_LENGTH = 500;
 export const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 

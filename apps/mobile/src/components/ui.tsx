@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import type { PublicUser } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
+import { BearAvatar } from '@/components/BearAvatar';
 import { colors, font, radius, space } from '@/theme';
 
 export function Screen(props: {
@@ -143,16 +144,17 @@ export function ChipRow(props: { children: ReactNode }) {
   return <View style={styles.chipRow}>{props.children}</View>;
 }
 
+/** A player's picture: their polar bear (see lib/bearLooks.ts), cut to a circle. With no user, an empty disc. */
 export function Avatar(props: { user: Pick<PublicUser, 'displayName' | 'avatar'> | null; size?: number; ring?: string }) {
   const size = props.size ?? 40;
   const user = props.user;
-  const bg = user ? colors.avatars[user.avatar % colors.avatars.length] : colors.surfaceRaised;
-  const initial = user ? (user.displayName.trim()[0] ?? '?').toUpperCase() : '';
-  // A ring sits outside a thin gap, so it shows even when the avatar is the same colour as the ring.
+  // A ring sits outside a thin gap, so it shows whatever colours the avatar has.
   const inner = props.ring ? size - 8 : size;
   const face = (
-    <View style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: colors.onAccent, fontWeight: '800', fontSize: size * 0.42 }}>{initial}</Text>
+    <View
+      accessibilityLabel={user ? `${user.displayName}'s avatar` : undefined}
+      style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.surfaceRaised, overflow: 'hidden' }}>
+      {user ? <BearAvatar avatar={user.avatar} size={inner} /> : null}
     </View>
   );
   if (!props.ring) return face;

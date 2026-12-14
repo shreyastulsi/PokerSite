@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type { ChatMessage, Id, Me, PlatformConfig, TableView } from '@poker/protocol';
 import type { MotionSpeed } from './tableMotion';
 
+export interface TableEmote { id: number; seat: number; emote: string; target: number | null; at: number }
+
 export interface AppState {
   /** False until the stored session has been checked. */
   ready: boolean;
@@ -11,7 +13,8 @@ export interface AppState {
   connected: boolean;
   tables: Record<Id, TableView>;
   chat: Record<string, ChatMessage[]>;
-  emotes: Record<Id, { seat: number; emote: string; at: number }[]>;
+  /** Reactions seen lately at each table. `target` is set when one player sent something across the table to another. */
+  emotes: Record<Id, TableEmote[]>;
   notice: { text: string; level: 'info' | 'warning'; at: number } | null;
   lastHandNet: Record<Id, { handId: Id; net: number | null }>;
   /** How much moves at the table: dealt cards, chips, the pot. Set from the table menu. */

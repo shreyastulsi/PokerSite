@@ -281,3 +281,52 @@ describe('who may sit', () => {
     expect(t.errors).toEqual([]);
   });
 });
+
+describe('reactions at the table', () => {
+  let t: TestApp;
+  let alice: Player;
+  let bob: Player;
+  let carol: Player;
+  let tableId: string;
+  const emotes = (p: Player) => p.events.filter((e) => e.type === 'table.emote');
+
+  beforeAll(async () => {
+    t = await startTestApp();
+    alice = await t.player('alice');
+    bob = await t.player('bob');
+    carol = await t.player('carol');
+    tableId = await seatTwo(t, alice, bob);
+    await carol.send({ type: 'table.subscribe', tableId });
+  });
+  afterAll(async () => { await t.stop(); });
+
+  it('shows a reaction over the sender\'s seat to everyone watching', async () => {
+    await alice.send({ type: 'table.emote', tableId, emote: 'bear' });
+    const seen = await carol.until(() => emotes(carol).at(-1), 'the reaction');
+    expect(seen).toEqual({ type: 'table.emote', tableId, seat: 0, emote: 'bear' });
+  });
+
+  it('sends something across the table to another seated player', async () => {
+    await alice.send({ type: 'table.emote', tableId, emote: 'snowball', target: 1 });
+    const seen = await bob.until(() => emotes(bob).find((e) => e.type === 'table.emote' && e.target === 1), 'the snowball');
+    expect(seen).toEqual({ type: 'table.emote', tableId, seat: 0, emote: 'snowball', target: 1 });
+  });
+
+  it('refuses a throw at an empty seat, at yourself, or of something that is not a throw, and a reaction from someone not seated', async () => {
+    await expect(alice.send({ type: 'table.emote', tableId, emote: 'snowball', target: 4 })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(alice.send({ type: 'table.emote', tableId, emote: 'snowball', target: 0 })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(alice.send({ type: 'table.emote', tableId, emote: 'gg', target: 1 })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(alice.send({ type: 'table.emote', tableId, emote: 'snowball' })).rejects.toMatchObject({ code: 'invalid' });
+    await expect(carol.send({ type: 'table.emote', tableId, emote: 'gg' })).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('leaves the hand untouched: a reaction never changes the table', async () => {
+    const before = alice.view(tableId);
+    await bob.send({ type: 'table.emote', tableId, emote: 'fish', target: 0 });
+    await alice.until(() => emotes(alice).find((e) => e.type === 'table.emote' && e.emote === 'fish'), 'the fish');
+    const after = alice.view(tableId);
+    expect(after.hand?.handId).toBe(before.hand?.handId);
+    expect(after.hand?.totalPot).toBe(before.hand?.totalPot);
+    expect(stacks(after)).toBe(stacks(before));
+  });
+});

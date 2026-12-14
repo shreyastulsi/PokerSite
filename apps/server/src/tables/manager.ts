@@ -6,7 +6,7 @@ import {
   type SeatInput, type StepResult, type TableSeat,
 } from '@poker/engine';
 import {
-  EMOTES, runOutDurationMs,
+  EMOTES, THROWS, runOutDurationMs,
   type Card, type Cents, type ClientCommand, type GameType, type HandHistoryEvent, type HandSeatView, type HandView, type Id,
   type LegalActions, type PlayerAction, type PublicUser, type SeatView, type TableConfig, type TableSummary, type TableView,
   type WinnerView,
@@ -754,12 +754,19 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
     await advance(table, engineStep(hand.state, { type: 'ritChoice', seat: seat.seat, twice: accept === true }));
   }
 
-  function emote(table: Table, userId: Id, value: string): void {
+  /** A reaction over the sender's own seat or, with a target, something sent across the table to another player. Decoration only: it never touches the hand. */
+  function emote(table: Table, userId: Id, value: string, target?: number): void {
     const seat = seatOf(table, userId);
     if (!seat) throw forbidden('Take a seat first.');
-    if (!(EMOTES as readonly string[]).includes(value)) throw invalid('Unknown reaction.');
+    if (target === undefined) {
+      if (!(EMOTES as readonly string[]).includes(value)) throw invalid('Unknown reaction.');
+    } else {
+      if (!(THROWS as readonly string[]).includes(value)) throw invalid('Unknown reaction.');
+      if (!Number.isInteger(target) || target === seat.seat || !occupied(table).some((s) => s.seat === target)) throw invalid('Nobody is sitting there.');
+    }
     if (!emoteLimiter.allow(userId, now())) throw new AppError('rateLimited', 'Slow down a little.');
-    table.subs.forEach((sub) => sub.send({ type: 'table.emote', tableId: table.id, seat: seat.seat, emote: value }));
+    const event = { type: 'table.emote' as const, tableId: table.id, seat: seat.seat, emote: value, ...(target === undefined ? {} : { target }) };
+    table.subs.forEach((sub) => sub.send(event));
   }
 
   async function closeTable(table: Table, reason: string, persist = true): Promise<void> {
@@ -928,7 +935,7 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
           seat.straddleNext = command.straddle === true;
           broadcast(table);
         });
-        case 'table.emote': emote(table, userId, command.emote); return;
+        case 'table.emote': emote(table, userId, command.emote, command.target); return;
         default: throw invalid('Unknown command.');
       }
     },

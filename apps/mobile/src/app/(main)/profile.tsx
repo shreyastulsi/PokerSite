@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Me, PlayerStats } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { Avatar, Banner, Button, Card, Chip, ChipRow, Input, Row, Screen, Section, Tag, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
+import { BEAR_COUNT } from '@/lib/bearLooks';
 import { useAction, useLoad } from '@/lib/hooks';
 import { signOut } from '@/lib/session';
 import { setState, useStore } from '@/lib/store';
@@ -40,13 +41,20 @@ export default function Profile() {
             <Txt tone="dim">@{me.user.username} · phone ending {me.phoneLast4}</Txt>
           </View>
         </Row>
-        <Txt variant="small" tone="dim" style={{ marginTop: space.lg, marginBottom: space.sm }}>Avatar colour</Txt>
-        <Row wrap>
-          {colors.avatars.map((c, i) => (
-            <Pressable key={c} accessibilityRole="button" accessibilityLabel={`Avatar colour ${i + 1}`} onPress={() => update({ avatar: i })}
-              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c, borderWidth: me.user.avatar === i ? 3 : 0, borderColor: colors.text }} />
+        <Txt variant="small" tone="dim" style={{ marginTop: space.lg, marginBottom: space.sm }}>Your bear</Txt>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 2 }}>
+          {/* Four rows that scroll sideways together: all 64 bears without a wall of them. */}
+          {Array.from({ length: Math.ceil(BEAR_COUNT / 4) }, (_, column) => (
+            <View key={column} style={{ gap: space.sm }}>
+              {[0, 1, 2, 3].map((row) => column * 4 + row).filter((i) => i < BEAR_COUNT).map((i) => (
+                <Pressable key={i} testID={`avatar-${i}`} accessibilityRole="button" accessibilityLabel={`Bear ${i + 1}`} accessibilityState={{ selected: me.user.avatar === i }}
+                  onPress={() => update({ avatar: i })}>
+                  <Avatar user={{ displayName: `Bear ${i + 1}`, avatar: i }} size={52} ring={me.user.avatar === i ? colors.accent : colors.border} />
+                </Pressable>
+              ))}
+            </View>
           ))}
-        </Row>
+        </ScrollView>
         <View style={{ marginTop: space.lg }}>
           {save.error ? <Banner tone="negative" text={save.error} /> : null}
           <Input label="Display name" value={name} onChangeText={setName} maxLength={24} />

@@ -13,8 +13,10 @@ let attempt = 0;
 let counter = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 const pending = new Map<string, Pending>();
+let emoteCounter = 0;
 const tableSubs = new Set<string>();
-const chatSubs = new Set<string>();
+// Counted, because two parts of a screen can want the same channel (the table's speech bubbles and its chat sheet).
+const chatSubs = new Map<string, number>();
 
 function open(): void {
   const token = getState().token;
@@ -26,7 +28,7 @@ function open(): void {
     setState({ connected: true });
     // Restore every subscription after a reconnect; the server re-sends full views.
     tableSubs.forEach((tableId) => void send({ type: 'table.subscribe', tableId }).catch(() => {}));
-    chatSubs.forEach((channel) => void send({ type: 'chat.subscribe', channel }).catch(() => {}));
+    chatSubs.forEach((_count, channel) => void send({ type: 'chat.subscribe', channel }).catch(() => {}));
   };
   ws.onmessage = (ev) => {
     let event: ServerEvent;
@@ -71,7 +73,10 @@ function handle(event: ServerEvent): void {
       setState((s) => ({
         emotes: {
           ...s.emotes,
-          [event.tableId]: [...(s.emotes[event.tableId] ?? []).slice(-8), { seat: event.seat, emote: event.emote, at: Date.now() }],
+          [event.tableId]: [
+            ...(s.emotes[event.tableId] ?? []).slice(-11),
+            { id: ++emoteCounter, seat: event.seat, emote: event.emote, target: event.target ?? null, at: Date.now() },
+          ],
         },
       }));
       return;
@@ -116,9 +121,15 @@ export function subscribeTable(tableId: string): () => void {
   };
 }
 export function subscribeChat(channel: string): () => void {
-  chatSubs.add(channel);
-  void send({ type: 'chat.subscribe', channel }).catch(() => {});
+  const holders = chatSubs.get(channel) ?? 0;
+  chatSubs.set(channel, holders + 1);
+  if (holders === 0) void send({ type: 'chat.subscribe', channel }).catch(() => {});
+  let released = false;
   return () => {
+    if (released) return;
+    released = true;
+    const left = (chatSubs.get(channel) ?? 1) - 1;
+    if (left > 0) { chatSubs.set(channel, left); return; }
     chatSubs.delete(channel);
     void send({ type: 'chat.unsubscribe', channel }).catch(() => {});
   };

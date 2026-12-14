@@ -91,24 +91,30 @@ export function Controls(props: {
       ) : null}
       <View style={styles.actionRow}>
         {legal.canFold && !legal.canCheck ? (
-          <Pressable testID="action-fold" accessibilityRole="button" disabled={props.busy} onPress={() => props.onAction({ type: 'fold' })} style={[styles.action, styles.fold]}>
-            <Text style={styles.actionText}>Fold</Text>
+          <Pressable testID="action-fold" accessibilityRole="button" disabled={props.busy} onPress={() => props.onAction({ type: 'fold' })}
+            style={({ pressed }) => [styles.action, styles.fold, pressed && styles.pressed]}>
+            <Text style={[styles.actionText, { color: colors.negative }]}>Fold</Text>
           </Pressable>
         ) : null}
         {legal.canCheck ? (
-          <Pressable testID="action-check" accessibilityRole="button" disabled={props.busy} onPress={() => props.onAction({ type: 'check' })} style={[styles.action, styles.passive]}>
+          <Pressable testID="action-check" accessibilityRole="button" disabled={props.busy} onPress={() => props.onAction({ type: 'check' })}
+            style={({ pressed }) => [styles.action, styles.passive, pressed && styles.pressed]}>
             <Text style={styles.actionText}>Check</Text>
           </Pressable>
         ) : null}
         {legal.canCall ? (
-          <Pressable testID="action-call" accessibilityRole="button" disabled={props.busy} onPress={() => props.onAction({ type: 'call' })} style={[styles.action, styles.passive]}>
-            <Text style={styles.actionText}>Call {money(legal.callAmount)}</Text>
+          <Pressable testID="action-call" accessibilityRole="button" accessibilityLabel={`Call ${money(legal.callAmount)}`} disabled={props.busy} onPress={() => props.onAction({ type: 'call' })}
+            style={({ pressed }) => [styles.action, styles.passive, pressed && styles.pressed]}>
+            <Text style={styles.actionVerb}>Call</Text>
+            <Text style={styles.actionText} numberOfLines={1}>{money(legal.callAmount)}</Text>
           </Pressable>
         ) : null}
         {legal.canRaise ? (
-          <Pressable testID="action-raise" accessibilityRole="button" disabled={props.busy}
-            onPress={() => props.onAction({ type: legal.isBet ? 'bet' : 'raise', amount })} style={[styles.action, styles.aggressive]}>
-            <Text style={[styles.actionText, { color: colors.onAccent }]}>{isAllIn ? `All in ${money(amount)}` : `${verb} ${money(amount)}`}</Text>
+          <Pressable testID="action-raise" accessibilityRole="button" accessibilityLabel={isAllIn ? `All in ${money(amount)}` : `${verb} ${money(amount)}`} disabled={props.busy}
+            onPress={() => props.onAction({ type: legal.isBet ? 'bet' : 'raise', amount })}
+            style={({ pressed }) => [styles.action, styles.aggressive, pressed && styles.pressed]}>
+            <Text style={[styles.actionVerb, { color: colors.onAccent }]}>{isAllIn ? 'All in' : verb}</Text>
+            <Text style={[styles.actionText, { color: colors.onAccent }]} numberOfLines={1}>{money(amount)}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -119,20 +125,23 @@ export function Controls(props: {
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
   presetRow: { flexDirection: 'row', gap: space.sm },
-  preset: { flex: 1, minHeight: 36, borderRadius: radius.sm, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  preset: { flex: 1, minHeight: 34, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   presetText: { ...font.small, color: colors.text, fontWeight: '600' },
   sizeRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  stepper: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  stepper: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   stepperText: { color: colors.text, fontSize: 22, fontWeight: '700', lineHeight: 24 },
-  amountInput: { width: 84, minHeight: 40, borderRadius: radius.sm, backgroundColor: colors.surfaceSunken, color: colors.text, textAlign: 'center', fontSize: 15, fontWeight: '700', borderWidth: 1, borderColor: colors.border },
+  amountInput: { width: 84, minHeight: 40, borderRadius: radius.pill, backgroundColor: colors.surfaceSunken, color: colors.text, textAlign: 'center', fontSize: 15, fontWeight: '700', borderWidth: 1, borderColor: colors.border },
   sliderHit: { height: 40, justifyContent: 'center' },
   sliderTrack: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
   sliderFill: { height: 6, backgroundColor: colors.accent },
-  sliderThumb: { position: 'absolute', width: 24, height: 24, borderRadius: 12, marginLeft: -12, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.text },
+  sliderThumb: { position: 'absolute', width: 26, height: 26, borderRadius: 13, marginLeft: -13, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.surface, boxShadow: `0 0 10px ${colors.accent}` },
   actionRow: { flexDirection: 'row', gap: space.sm },
-  action: { flex: 1, minHeight: 54, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  fold: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.negative },
-  passive: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
-  aggressive: { backgroundColor: colors.accent },
-  actionText: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  action: { flex: 1, minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
+  fold: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.negative },
+  passive: { backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.accent },
+  aggressive: { backgroundColor: colors.accent, boxShadow: `0 4px 14px ${colors.accent}66` },
+  // The small word over the amount on a two-line button.
+  actionVerb: { color: colors.textDim, fontSize: 11, lineHeight: 13, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
+  actionText: { color: colors.text, fontSize: 17, lineHeight: 21, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

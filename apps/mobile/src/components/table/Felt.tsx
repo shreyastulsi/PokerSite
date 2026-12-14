@@ -1,38 +1,82 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import type { HandSeatView, SeatView, TableView } from '@poker/protocol';
+import { Bear } from '@/components/Bear';
 import { PlayingCard } from '@/components/PlayingCard';
-import { Arrive, FlightLayer, Glow } from '@/components/table/Motion';
+import { ChipStack, TableArt } from '@/components/table/Art';
+import { Arrive, Burst, FlightLayer, Flip, FloatUp, Glow, Pop, Throw } from '@/components/table/Motion';
 import { Avatar } from '@/components/ui';
+import { reactionFor } from '@/lib/reactions';
+import type { TableEmote } from '@/lib/store';
 import { MOTION_FACTOR, changeFlights, dealPlan, type Flight, type Geometry, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, font, radius } from '@/theme';
 
-const PLATE_W = 92;
-// Every seat plate is the same fixed size whatever it is showing, so nothing on the table shifts
-// when an action label, a clock or a result comes and goes.
-const PLATE_H = 68;
+/**
+ * A seat is a "pod": the player's bear in a ring (the ring is the clock), over a plate with their
+ * name and stack. Every pod is one fixed size whatever it is showing, so nothing on the table shifts
+ * when an action, a clock or a result comes and goes.
+ */
+const POD_W = 84;
+const POD_H = 82;
+const RING = 50;
+const PLATE_TOP = 42;
+// How far from the centre the seats sit, as a share of the space (see position()).
+const SEAT_RX = 39;
+const SEAT_RY = 39;
+const BET_H = 22;
 // Room for two rows of the smaller cards (a board run twice), kept even when one row or none is showing.
 const BOARD_SLOT_H = 2 * Math.round(34 * 1.4) + 6;
 // The centre of the table is a stack of fixed-height slots (see styles), so the pot pill sits this far above the middle.
-const POT_ABOVE_CENTRE = (28 + 6 + BOARD_SLOT_H + 6 + 30) / 2 - 14;
+const POT_ABOVE_CENTRE = (30 + 6 + BOARD_SLOT_H + 6 + 30) / 2 - 15;
+const RING_R = RING / 2 - 2.5;
+const RING_LENGTH = 2 * Math.PI * RING_R;
 
-/** Seat positions on an oval, as percentages. Offset 0 is the bottom centre (the viewer). */
+/**
+ * Seat positions round the table, as percentages. Offset 0 is the bottom centre (the viewer).
+ * The oval is squared off a little, which moves the side seats towards the corners and leaves
+ * room in front of them for their bets, clear of the pot and the board.
+ */
 function position(offset: number, count: number, rx: number, ry: number): { x: number; y: number } {
   const angle = Math.PI / 2 + (2 * Math.PI * offset) / count;
-  return { x: 50 + rx * Math.cos(angle), y: 50 + ry * Math.sin(angle) };
+  const up = Math.sin(angle);
+  return { x: 50 + rx * Math.cos(angle), y: 50 + ry * Math.sign(up) * Math.abs(up) ** 0.7 };
+}
+
+/**
+ * Where a seat's bet lies, in pixels from the middle of its pod: in front of the player, on the
+ * side nearer the board. Seats in the top half bet below themselves (under the action tag), seats
+ * in the bottom half above; side seats lean in a little.
+ */
+function betOffset(plate: { x: number; y: number }): { x: number; y: number } {
+  const lean = plate.x < 45 ? 16 : plate.x > 55 ? -16 : 0;
+  return plate.y < 52 ? { x: lean, y: POD_H / 2 + 27 } : { x: lean, y: -POD_H / 2 - 15 };
 }
 
 const ACTION_LABEL: Record<string, string> = {
   fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise', allIn: 'All in',
   smallBlind: 'SB', bigBlind: 'BB', straddle: 'Straddle', ante: 'Ante',
 };
+/** The colour of the small tag under a seat that says what the player last did. */
+function actionTone(type: string): { bg: string; text: string } {
+  if (type === 'bet' || type === 'raise') return { bg: colors.positive, text: colors.bg };
+  if (type === 'allIn') return { bg: colors.negative, text: colors.onNegative };
+  if (type === 'call' || type === 'check') return { bg: colors.accent, text: colors.onAccent };
+  return { bg: colors.surfaceRaised, text: colors.textDim };
+}
+
+export interface SeatBubble { id: string; seat: number; text: string }
 
 export function Felt(props: {
   table: TableView;
   now: number;
   money: (cents: number) => string;
   onSeatPress: (seat: number) => void;
-  emotes: { seat: number; emote: string; at: number }[];
+  /** A tap on a seat somebody is in. */
+  onPlayerPress?: (seat: number) => void;
+  emotes: TableEmote[];
+  /** What players just said in the table chat, drawn as speech bubbles by their seats. */
+  bubbles?: SeatBubble[];
   motion: MotionSpeed;
 }) {
   const { table, now, money } = props;
@@ -44,9 +88,11 @@ export function Felt(props: {
   const cardWidth = boards.length > 1 ? 34 : 42;
   const winnersBySeat = new Map<number, number>();
   hand?.winners?.forEach((w) => winnersBySeat.set(w.seat, (winnersBySeat.get(w.seat) ?? 0) + w.amount));
+  const bigBlind = Math.max(1, table.config.bigBlind);
 
   // ---- motion: cards dealt round the table, bets going in, the pot collected and paid out ----
   const factor = MOTION_FACTOR[props.motion];
+  const still = factor === 0;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const geometry = useMemo<Geometry>(() => {
     const at = (seat: number, rx: number, ry: number) => {
@@ -54,9 +100,16 @@ export function Felt(props: {
       return { x: (p.x / 100) * size.w, y: (p.y / 100) * size.h };
     };
     return {
-      plate: (seat) => at(seat, 41, 39),
-      seatCards: (seat) => { const p = at(seat, 41, 39); return { x: p.x, y: p.y - PLATE_H / 2 - 8 }; },
-      bet: (seat) => at(seat, 24, 24),
+      plate: (seat) => at(seat, SEAT_RX, SEAT_RY),
+      seatCards: (seat) => {
+        const p = at(seat, SEAT_RX, SEAT_RY);
+        return { x: p.x + (p.x > size.w * 0.55 ? -30 : 30), y: p.y - POD_H / 2 + 22 };
+      },
+      bet: (seat) => {
+        const p = at(seat, SEAT_RX, SEAT_RY);
+        const offset = betOffset(position((seat - mySeat + count) % count, count, SEAT_RX, SEAT_RY));
+        return { x: p.x + offset.x, y: p.y + offset.y };
+      },
       pot: { x: size.w / 2, y: size.h / 2 - POT_ABOVE_CENTRE },
       deck: { x: size.w / 2, y: size.h / 2 },
     };
@@ -82,154 +135,301 @@ export function Felt(props: {
     if (added.length > 0) setFlights((list) => [...list, ...added].slice(-48));
   }, [table, geometry, factor, size.w]);
 
+  // How many cards of each board were already face up, so the cards of a flop turn over one after another.
+  const shown = useRef<{ handId: string | null; counts: number[] }>({ handId: null, counts: [] });
+  if (shown.current.handId !== (hand?.handId ?? null)) shown.current = { handId: hand?.handId ?? null, counts: [] };
+  const alreadyShown = shown.current.counts;
+  useEffect(() => { shown.current.counts = boards.map((board) => board.length); });
+
+  // Reactions are stamped with this phone's clock when they arrive, so they are aged by it too.
+  const clock = Date.now();
+  const throws = props.emotes.filter((e) => e.target !== null && clock - e.at < 1400);
+
+  const winnerSeats = [...winnersBySeat.keys()];
+  const winnerLine = !hand?.winners || winnerSeats.length === 0 ? null
+    : winnerSeats.length > 1 ? 'Split pot'
+      : `${table.seats.find((s) => s.seat === winnerSeats[0])?.user?.displayName ?? 'Winner'} wins${hand.winners[0]?.handDescription ? ` · ${hand.winners[0].handDescription}` : ''}`;
+
   return (
     <View style={styles.wrap} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <View style={styles.rail}>
-        <View style={styles.felt}>
-          {/* Three slots of fixed height (pot, board, notes), so the pot and the board never move. */}
-          <View style={styles.center} pointerEvents="none">
-            <View style={styles.potSlot}>
-              {hand && hand.totalPot > 0 ? (
-                <View style={styles.pot} accessibilityLabel={`Pot ${money(hand.totalPot)}`}>
-                  <Text style={[font.small, { color: colors.table.pot, fontWeight: '800' }]}>Pot {money(hand.totalPot)}</Text>
-                </View>
-              ) : null}
+      <TableArt width={size.w} height={size.h} />
+      <View style={styles.watermark} pointerEvents="none"><Bear size={44} /></View>
+
+      {/* Three slots of fixed height (pot, board, notes), so the pot and the board never move. */}
+      <View style={styles.center} pointerEvents="none">
+        <View style={styles.potSlot}>
+          {hand && hand.totalPot > 0 ? (
+            <Pop key={hand.totalPot} still={still}>
+              <View style={styles.pot} accessibilityLabel={`Pot ${money(hand.totalPot)}`}>
+                <ChipStack bigBlinds={hand.totalPot / bigBlind} size={15} />
+                <Text style={styles.potText}>{money(hand.totalPot)}</Text>
+              </View>
+            </Pop>
+          ) : null}
+        </View>
+        <View style={styles.boardSlot}>
+          {boards.map((board, b) => (
+            <View key={b} style={[styles.board, { width: 5 * cardWidth + 4 * 4, height: Math.round(cardWidth * 1.4) }]} accessibilityLabel={boards.length > 1 ? `Board ${b + 1}` : 'Board'}>
+              {board.map((card, i) => {
+                const delay = Math.max(0, i - (alreadyShown[b] ?? 0)) * 130 * factor;
+                return (
+                  <Flip
+                    key={`${hand?.handId}-${card}`} delay={delay} duration={still ? 1 : 340 * factor}
+                    back={<PlayingCard card={null} width={cardWidth} />}
+                    front={<PlayingCard card={card} width={cardWidth} shine={still ? undefined : 'once'} shineDelay={delay + 300 * factor} />} />
+                );
+              })}
             </View>
-            <View style={styles.boardSlot}>
-              {boards.map((board, i) => (
-                <View key={i} style={[styles.board, { width: 5 * cardWidth + 4 * 4, height: Math.round(cardWidth * 1.4) }]} accessibilityLabel={boards.length > 1 ? `Board ${i + 1}` : 'Board'}>
-                  {board.map((card) => (
-                    <Arrive key={`${hand?.handId}-${card}`} duration={factor === 0 ? 1 : 260 * factor}><PlayingCard card={card} width={cardWidth} /></Arrive>
-                  ))}
-                </View>
-              ))}
-              {!hand ? <Text style={[font.small, { color: colors.textDim, textAlign: 'center' }]}>Waiting for players…</Text> : null}
-            </View>
-            <View style={styles.noteSlot}>
+          ))}
+          {!hand ? <Text style={[font.small, { color: colors.textDim, textAlign: 'center' }]}>Waiting for players…</Text> : null}
+        </View>
+        <View style={styles.noteSlot}>
+          {winnerLine ? (
+            <Pop still={still}><View style={styles.winnerPill}><Text style={styles.winnerText} numberOfLines={1}>{winnerLine}</Text></View></Pop>
+          ) : (
+            <>
               {hand?.isBombPot ? <Text style={[font.tiny, { color: colors.table.pot }]}>BOMB POT</Text> : null}
               {hand && hand.pots.length > 1 ? (
                 <Text style={[font.tiny, { color: colors.textDim }]} numberOfLines={1}>
                   {hand.pots.map((p, i) => `${i === 0 ? 'Main' : `Side ${i}`} ${money(p.amount)}`).join(' · ')}
                 </Text>
               ) : null}
-            </View>
-          </View>
+            </>
+          )}
         </View>
       </View>
 
       {table.seats.map((seat: SeatView) => {
         const offset = (seat.seat - mySeat + count) % count;
-        const plate = position(offset, count, 41, 39);
-        const chip = position(offset, count, 24, 24);
-        const hs = handSeat(seat.seat);
-        const acting = hand?.actingSeat === seat.seat;
-        const isButton = hand?.buttonSeat === seat.seat;
-        const won = winnersBySeat.get(seat.seat);
-        const emote = props.emotes.filter((e) => e.seat === seat.seat && now - e.at < 3000).at(-1);
-        const deadline = hand?.actionDeadline ?? null;
-        const total = table.config.actionSeconds * 1000;
-        const remaining = acting && deadline ? Math.max(0, deadline - now) : 0;
-        const fraction = acting && deadline ? Math.min(1, remaining / total) : 0;
+        const plate = position(offset, count, SEAT_RX, SEAT_RY);
+        const chip = geometry.bet(seat.seat);
+        const place = { left: `${plate.x}%` as const, top: `${plate.y}%` as const };
+        // Cards and the dealer button sit on the side of the seat that faces the middle of the table.
+        const cardsLeft = plate.x > 55;
 
         if (!seat.user) {
+          const canSit = table.me === null;
           return (
             <Pressable
               key={seat.seat} testID={`seat-${seat.seat}`}
               accessibilityRole="button" accessibilityLabel={`Empty seat ${seat.seat + 1}`}
-              disabled={table.me !== null}
+              disabled={!canSit}
               onPress={() => props.onSeatPress(seat.seat)}
-              style={[styles.plate, styles.emptyPlate, { left: `${plate.x}%`, top: `${plate.y}%` }]}>
-              <Text style={[font.small, { color: colors.textDim }]}>{table.me ? 'Empty' : 'Sit here'}</Text>
+              style={[styles.pod, place, styles.emptyPod, !canSit && { opacity: 0.45 }]}>
+              <View style={styles.emptyRing}><Text style={styles.emptyPlus}>{canSit ? '+' : ''}</Text></View>
+              <Text style={[font.tiny, { color: colors.textDim, marginTop: 4 }]}>{canSit ? 'Sit here' : 'Empty'}</Text>
             </Pressable>
           );
         }
 
+        const hs = handSeat(seat.seat);
+        const acting = hand?.actingSeat === seat.seat;
+        const isButton = hand?.buttonSeat === seat.seat;
+        const won = winnersBySeat.get(seat.seat);
+        const emote = props.emotes.filter((e) => e.target === null && e.seat === seat.seat && clock - e.at < 3200).at(-1);
+        const bubble = props.bubbles?.filter((b) => b.seat === seat.seat).at(-1);
+        const deadline = hand?.actionDeadline ?? null;
+        const total = table.config.actionSeconds * 1000;
+        const remaining = acting && deadline ? Math.max(0, deadline - now) : 0;
+        const fraction = acting && deadline ? Math.min(1, remaining / total) : 0;
+        const clockColor = hand?.usingTimeBank || fraction < 0.25 ? colors.negative : fraction < 0.5 ? colors.warning : colors.table.plateActive;
+        const ringColor = won ? colors.positive : acting ? colors.table.plateActive : colors.table.plateBorder;
+        const faded = hs?.folded || seat.status === 'sittingOut' || seat.status === 'away';
+        // No tag for an all-in: the stack line already says so, in red.
+        const action = hs?.lastAction && !won && !hand?.winners && !hs.allIn && hs.lastAction.type !== 'allIn' ? hs.lastAction.type : null;
+        const tone = action ? actionTone(action) : null;
+        const stackLine = won ? `+${money(won)}` : hs?.allIn ? 'All in' : seat.status === 'sittingOut' ? 'Sitting out' : seat.disconnected ? 'Reconnecting…' : money(seat.stack);
+        const bubbleBelow = plate.y < 24;
+
         return (
-          <View key={seat.seat} style={StyleSheet.absoluteFill} pointerEvents="none">
-            {hs && hs.bet > 0 ? (
-              <View style={[styles.bet, { left: `${chip.x}%`, top: `${chip.y}%` }]}>
-                <Text style={[font.tiny, { color: colors.text }]}>{money(hs.bet)}</Text>
+          <View key={seat.seat} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            {hs && hs.bet > 0 && size.w > 0 ? (
+              <View style={[styles.betSlot, { left: chip.x, top: chip.y }]} pointerEvents="none">
+                <View style={styles.bet}>
+                  <ChipStack bigBlinds={hs.bet / bigBlind} size={14} />
+                  <Text style={styles.betText} numberOfLines={1}>{money(hs.bet)}</Text>
+                </View>
               </View>
             ) : null}
-            <View
+            <Pressable
               testID={`seat-${seat.seat}`}
+              accessibilityRole="button"
               accessibilityLabel={`${seat.user.displayName}, stack ${money(seat.stack)}${acting ? ', to act' : ''}${hs?.folded ? ', folded' : ''}`}
-              style={[
-                styles.plate, { left: `${plate.x}%`, top: `${plate.y}%` },
-                acting && { borderColor: colors.table.plateActive },
-                (hs?.folded || seat.status === 'sittingOut' || seat.status === 'away') && { opacity: 0.55 },
-              ]}>
-              {acting && factor > 0 ? <Glow color={colors.table.plateActive} repeat="forever" /> : null}
-              {won && factor > 0 ? <Glow color={colors.positive} repeat={3} /> : null}
-              {hs?.inHand && !hs.folded && offset !== 0 ? (
-                <View style={styles.seatCards}>
-                  {/* Face down: appears as the dealt cards land. Face up: turns over. */}
-                  <Arrive
-                    key={`${hand?.handId}-${hs.cards ? 'up' : 'down'}`}
-                    delay={hs.cards ? 0 : deal?.arrive.get(seat.seat) ?? 0}
-                    duration={factor === 0 ? 1 : (hs.cards ? 240 : 90) * factor}
-                    from={hs.cards ? 'flip' : 'above'}>
-                    <View style={styles.seatCardRow}>
-                      {(hs.cards ?? Array.from({ length: hs.hiddenCards }, () => null)).map((card, i) => (
-                        <PlayingCard key={card ?? i} card={card} width={hs.cards ? 26 : 18} />
-                      ))}
-                    </View>
-                  </Arrive>
+              onPress={() => props.onPlayerPress?.(seat.seat)}
+              style={[styles.pod, place]}>
+              <View style={[StyleSheet.absoluteFill, faded && { opacity: 0.5 }]}>
+                {/* Face-down cards, tucked behind the bear on the side facing the table. They appear as the dealt cards land. */}
+                {hs?.inHand && !hs.folded && !hs.cards && offset !== 0 ? (
+                  <View style={[styles.backs, cardsLeft ? { left: -2 } : { right: -2 }]}>
+                    <Arrive key={hand?.handId} delay={deal?.arrive.get(seat.seat) ?? 0} duration={still ? 1 : 90 * factor} from="above">
+                      <View style={{ flexDirection: 'row' }}>
+                        {Array.from({ length: Math.min(4, hs.hiddenCards) }, (_, i) => (
+                          <View key={i} style={{ marginLeft: i === 0 ? 0 : -9, transform: [{ rotate: `${(i - (Math.min(4, hs.hiddenCards) - 1) / 2) * 12}deg` }] }}>
+                            <PlayingCard card={null} width={18} />
+                          </View>
+                        ))}
+                      </View>
+                    </Arrive>
+                  </View>
+                ) : null}
+
+                <View style={styles.plate}>
+                  <Text style={styles.name} numberOfLines={1}>{seat.user.displayName}</Text>
+                  <Text style={[styles.stack, won ? { color: colors.text } : hs?.allIn ? { color: colors.negative } : null]} numberOfLines={1}>{stackLine}</Text>
                 </View>
-              ) : null}
-              <View style={styles.plateRow}>
-                <Avatar user={seat.user} size={22} />
-                <Text style={[font.tiny, { color: colors.text, flex: 1 }]} numberOfLines={1}>{seat.user.displayName}</Text>
-                {isButton ? <View style={styles.dealer}><Text style={styles.dealerText}>D</Text></View> : null}
+
+                <View style={styles.ringWrap}>
+                  {acting && !still ? <Glow color={colors.table.plateActive} repeat="forever" radius={RING} /> : null}
+                  {won && !still ? <Glow color={colors.positive} repeat={3} radius={RING} /> : null}
+                  <View style={styles.avatarSlot}><Avatar user={seat.user} size={RING - 8} /></View>
+                  <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
+                    <Circle cx={RING / 2} cy={RING / 2} r={RING_R} fill="none" stroke={acting ? colors.border : ringColor} strokeWidth={3} />
+                    {acting ? (
+                      <Circle
+                        cx={RING / 2} cy={RING / 2} r={RING_R} fill="none" stroke={clockColor} strokeWidth={3.5} strokeLinecap="round"
+                        strokeDasharray={`${RING_LENGTH} ${RING_LENGTH}`} strokeDashoffset={RING_LENGTH * (1 - fraction)}
+                        transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
+                    ) : null}
+                  </Svg>
+                  {isButton ? <View style={[styles.dealer, cardsLeft ? { right: -4 } : { left: -4 }]}><Text style={styles.dealerText}>D</Text></View> : null}
+                </View>
               </View>
-              <Text style={[font.small, styles.plateLine, { color: won ? colors.text : colors.table.stack, fontWeight: won ? '800' : '700' }]} numberOfLines={1}>
-                {won ? `+${money(won)}` : hs?.allIn ? 'All in' : seat.status === 'sittingOut' ? 'Sitting out' : seat.disconnected ? 'Reconnecting…' : money(seat.stack)}
-              </Text>
-              {/* Always present, even when empty, so the plate keeps its height. */}
-              <Text style={[font.tiny, styles.plateNote, { color: colors.textDim }]} numberOfLines={1}>
-                {hs?.handDescription ?? (hs?.lastAction && !won && hs.lastAction.type !== 'allIn' ? ACTION_LABEL[hs.lastAction.type] ?? hs.lastAction.type : '')}
-              </Text>
-              {acting ? (
-                <View style={styles.timerTrack}>
-                  <View style={[styles.timerFill, { width: `${fraction * 100}%`, backgroundColor: hand?.usingTimeBank ? colors.negative : colors.table.plateActive }]} />
+
+              {/* Cards shown at showdown lie over the bear, turned face up. */}
+              {hs?.inHand && !hs.folded && hs.cards && offset !== 0 ? (
+                <View style={styles.shown}>
+                  {hs.cards.map((card, i) => (
+                    <View key={card} style={{ marginLeft: i === 0 ? 0 : hs.cards!.length > 2 ? -12 : -4, transform: [{ rotate: `${(i - (hs.cards!.length - 1) / 2) * 7}deg` }] }}>
+                      <Flip
+                        delay={i * 90 * factor} duration={still ? 1 : 300 * factor}
+                        back={<PlayingCard card={null} width={28} />}
+                        front={<PlayingCard card={card} width={28} highlight={!!won} />} />
+                    </View>
+                  ))}
                 </View>
               ) : null}
-              {emote ? <View style={styles.emote}><Text style={[font.small, { color: colors.onAccent, fontWeight: '800' }]}>{emote.emote}</Text></View> : null}
-            </View>
+
+              {tone && action ? (
+                <View style={styles.tagSlot} pointerEvents="none">
+                  <Pop key={`${hand?.street}-${action}-${hs?.lastAction?.amount}`} still={still}>
+                    <View style={[styles.tag, { backgroundColor: tone.bg }]}><Text style={[styles.tagText, { color: tone.text }]}>{ACTION_LABEL[action] ?? action}</Text></View>
+                  </Pop>
+                </View>
+              ) : hs?.handDescription ? (
+                <View style={styles.tagSlot} pointerEvents="none">
+                  <View style={[styles.tag, { backgroundColor: won ? colors.positive : colors.surfaceRaised, maxWidth: POD_W + 24 }]}>
+                    <Text style={[styles.tagText, { color: won ? colors.bg : colors.text }]} numberOfLines={1}>{hs.handDescription}</Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {won && !still ? (
+                <View style={styles.winSlot} pointerEvents="none">
+                  <Burst delay={420 * factor} />
+                  <FloatUp key={hand?.handId} delay={420 * factor}><Text style={styles.winText}>+{money(won)}</Text></FloatUp>
+                </View>
+              ) : null}
+
+              {emote ? (
+                <View style={styles.emoteSlot} pointerEvents="none">
+                  <Pop key={emote.id} still={still}>
+                    <View style={styles.emote} accessibilityLabel={`${seat.user.displayName}: ${reactionFor(emote.emote).label}`}>
+                      <Text style={styles.emoteGlyph}>{reactionFor(emote.emote).glyph}</Text>
+                    </View>
+                  </Pop>
+                </View>
+              ) : null}
+
+              {bubble ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.bubbleSlot,
+                    bubbleBelow ? { top: POD_H + 14 } : { bottom: POD_H - 6 },
+                    plate.x < 35 ? { left: 0, alignItems: 'flex-start' } : plate.x > 65 ? { right: 0, alignItems: 'flex-end' } : { left: (POD_W - 150) / 2, alignItems: 'center' },
+                  ]}>
+                  <Pop key={bubble.id} still={still}>
+                    <View style={styles.bubble}><Text style={styles.bubbleText} numberOfLines={2}>{bubble.text}</Text></View>
+                  </Pop>
+                </View>
+              ) : null}
+            </Pressable>
           </View>
         );
       })}
+
       <FlightLayer flights={flights} onDone={landed} />
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        {size.w > 0 ? throws.map((e) => (
+          <Throw key={e.id} from={geometry.plate(e.seat)} to={geometry.plate(e.target ?? e.seat)} glyph={reactionFor(e.emote).glyph} still={still} />
+        )) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, minHeight: 340 },
-  rail: { position: 'absolute', left: '11%', right: '11%', top: '9%', bottom: '9%', borderRadius: 999, backgroundColor: colors.table.rail, padding: 10 },
-  felt: { flex: 1, borderRadius: 999, backgroundColor: colors.table.felt, borderWidth: 3, borderColor: colors.table.feltEdge, alignItems: 'center', justifyContent: 'center' },
-  center: { alignItems: 'center', gap: 6, paddingHorizontal: 8 },
-  potSlot: { height: 28, alignItems: 'center', justifyContent: 'center' },
+  watermark: { position: 'absolute', left: 0, right: 0, top: '50%', marginTop: 74, alignItems: 'center', opacity: 0.16 },
+  center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  potSlot: { height: 30, alignItems: 'center', justifyContent: 'center' },
   boardSlot: { height: BOARD_SLOT_H, alignItems: 'center', justifyContent: 'center', gap: 6 },
   noteSlot: { height: 30, alignItems: 'center', justifyContent: 'flex-start', gap: 2 },
-  pot: { backgroundColor: colors.table.potPill, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4 },
-  board: { flexDirection: 'row', gap: 4 },
-  plate: {
-    position: 'absolute', width: PLATE_W, height: PLATE_H, marginLeft: -PLATE_W / 2, marginTop: -PLATE_H / 2,
-    backgroundColor: colors.table.plate, borderRadius: radius.md, borderWidth: 2, borderColor: colors.table.plateBorder,
-    paddingHorizontal: 6, paddingVertical: 4, alignItems: 'center', justifyContent: 'center',
+  pot: {
+    flexDirection: 'row', alignItems: 'flex-end', gap: 6, backgroundColor: colors.table.potPill, borderRadius: radius.pill,
+    paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: colors.table.chip,
   },
-  emptyPlate: { borderStyle: 'dashed', backgroundColor: colors.table.plateEmpty },
-  plateRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch' },
-  seatCards: { position: 'absolute', top: -22 },
-  seatCardRow: { flexDirection: 'row', gap: 2 },
-  dealer: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.table.dealer, alignItems: 'center', justifyContent: 'center' },
-  dealerText: { fontSize: 10, fontWeight: '900', color: colors.table.onDealer },
-  bet: { position: 'absolute', marginLeft: -30, marginTop: -11, width: 60, height: 22, borderRadius: 11, backgroundColor: colors.table.betPill, borderWidth: 1, borderColor: colors.table.chip, alignItems: 'center', justifyContent: 'center' },
-  plateLine: { height: 18, lineHeight: 18 },
-  plateNote: { height: 14, lineHeight: 14 },
-  // Drawn over the bottom edge of the plate rather than inside its flow, so it adds no height.
-  timerTrack: { position: 'absolute', left: 6, right: 6, bottom: 2, height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' },
-  timerFill: { height: 4, borderRadius: 2 },
-  emote: { position: 'absolute', top: -14, right: -8, backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  potText: { fontSize: 13.5, lineHeight: 17, fontWeight: '800', color: colors.table.pot, fontVariant: ['tabular-nums'] },
+  winnerPill: { backgroundColor: colors.table.potPill, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 1, borderColor: colors.positive, maxWidth: 250 },
+  winnerText: { fontSize: 12, fontWeight: '800', color: colors.table.pot },
+  board: { flexDirection: 'row', gap: 4 },
+  pod: { position: 'absolute', width: POD_W, height: POD_H, marginLeft: -POD_W / 2, marginTop: -POD_H / 2 },
+  emptyPod: { alignItems: 'center', justifyContent: 'center' },
+  emptyRing: {
+    width: RING - 4, height: RING - 4, borderRadius: RING / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.table.plateBorder,
+    backgroundColor: colors.table.plateEmpty, alignItems: 'center', justifyContent: 'center',
+  },
+  emptyPlus: { fontSize: 22, lineHeight: 24, fontWeight: '700', color: colors.textDim },
+  ringWrap: { position: 'absolute', top: 0, left: (POD_W - RING) / 2, width: RING, height: RING },
+  avatarSlot: { position: 'absolute', left: 4, top: 4 },
+  plate: {
+    position: 'absolute', left: 0, right: 0, top: PLATE_TOP, height: POD_H - PLATE_TOP,
+    backgroundColor: colors.table.plate, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.table.plateBorder,
+    paddingTop: 9, paddingHorizontal: 5, alignItems: 'center',
+    boxShadow: '0 3px 8px rgba(0,0,0,0.3)',
+  },
+  name: { fontSize: 10.5, lineHeight: 13, fontWeight: '600', color: colors.textDim, maxWidth: POD_W - 12 },
+  stack: { fontSize: 13.5, lineHeight: 16, fontWeight: '800', color: colors.table.stack, fontVariant: ['tabular-nums'] },
+  backs: { position: 'absolute', top: 8 },
+  shown: { position: 'absolute', top: -8, left: -20, right: -20, flexDirection: 'row', justifyContent: 'center' },
+  dealer: {
+    position: 'absolute', bottom: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.table.dealer,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.table.onDealer, boxShadow: '0 1px 3px rgba(0,0,0,0.4)',
+  },
+  dealerText: { fontSize: 10, lineHeight: 12, fontWeight: '900', color: colors.table.onDealer },
+  // The slot is centred on the bet's spot; the pill inside is as wide as its amount needs.
+  betSlot: { position: 'absolute', width: 120, height: BET_H, marginLeft: -60, marginTop: -BET_H / 2, alignItems: 'center' },
+  bet: {
+    height: BET_H, borderRadius: BET_H / 2, backgroundColor: colors.table.betPill, borderWidth: 1, borderColor: colors.table.chip,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 7,
+  },
+  betText: { fontSize: 11.5, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
+  // Hangs off the bottom edge of the pod rather than sitting inside it, so it adds no height.
+  tagSlot: { position: 'absolute', left: -12, right: -12, top: POD_H - 3, alignItems: 'center' },
+  tag: { borderRadius: radius.pill, paddingHorizontal: 8, height: 17, justifyContent: 'center', boxShadow: '0 1px 3px rgba(0,0,0,0.35)' },
+  tagText: { fontSize: 10, lineHeight: 12, fontWeight: '800', letterSpacing: 0.3, textTransform: 'uppercase' },
+  winSlot: { position: 'absolute', left: -30, right: -30, top: 8, alignItems: 'center' },
+  winText: { fontSize: 18, fontWeight: '900', color: colors.positive, textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  emoteSlot: { position: 'absolute', left: 0, right: 0, top: -30, alignItems: 'center' },
+  emote: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.accent,
+    alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,0.35)',
+  },
+  emoteGlyph: { fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  bubbleSlot: { position: 'absolute', width: 150 },
+  bubble: {
+    backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1.5, borderColor: colors.accent, paddingHorizontal: 9, paddingVertical: 5,
+    maxWidth: 150, boxShadow: '0 3px 8px rgba(0,0,0,0.35)',
+  },
+  bubbleText: { fontSize: 12.5, lineHeight: 16, fontWeight: '600', color: colors.text },
 });
