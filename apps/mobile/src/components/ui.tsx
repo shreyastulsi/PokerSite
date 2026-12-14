@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { PublicUser } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
+import { Icon, type IconName } from '@/components/Icons';
 import { Person, PersonBadge } from '@/components/Person';
 import { lookOf, type Expression } from '@/lib/look';
 import { colors, font, radius, space } from '@/theme';
@@ -68,12 +70,49 @@ export function Txt(props: {
   );
 }
 
+/**
+ * The face of the button you are meant to press: ice with the light coming through the top, and a bright edge.
+ * It fills whatever it is put in, so the parent needs a shape and nothing else.
+ */
+export function IceFace(props: { pressed?: boolean; radius?: number }) {
+  const id = `ice${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.face, { borderRadius: props.radius ?? radius.pill, borderColor: colors.button.sheen }]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={props.pressed ? colors.button.bottom : colors.button.top} />
+            <Stop offset="1" stopColor={colors.button.bottom} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** Frosted glass, for a button that is there to be used but is not the main thing on the screen. */
+export function GlassFace(props: { pressed?: boolean; lit?: boolean; radius?: number }) {
+  return (
+    <View pointerEvents="none" style={[
+      StyleSheet.absoluteFill, styles.face,
+      { borderRadius: props.radius ?? radius.pill, backgroundColor: props.pressed ? colors.button.glassPressed : colors.button.glass, borderColor: props.lit ? colors.accent : colors.button.glassBorder },
+    ]} />
+  );
+}
+
+/** The soft light under a lit button. */
+export const glow = { boxShadow: `0px 6px 16px ${colors.button.glow}` } as ViewStyle;
+
 export function Button(props: {
   label: string; onPress: () => void; kind?: 'primary' | 'secondary' | 'danger' | 'ghost';
   disabled?: boolean; busy?: boolean; small?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
+  /** A small picture before the words. */
+  icon?: IconName;
 }) {
   const kind = props.kind ?? 'primary';
   const disabled = props.disabled || props.busy;
+  const ink = kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.onNegative : kind === 'ghost' ? colors.accent : colors.text;
   return (
     <Pressable
       testID={props.testID}
@@ -83,20 +122,27 @@ export function Button(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.button, props.small && styles.buttonSmall,
-        kind === 'primary' && { backgroundColor: pressed ? colors.accentPressed : colors.accent },
-        kind === 'secondary' && { backgroundColor: pressed ? colors.border : colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+        kind === 'primary' && !disabled && glow,
         kind === 'danger' && { backgroundColor: pressed ? colors.negativePressed : colors.negative },
-        kind === 'ghost' && { backgroundColor: pressed ? colors.surfaceRaised : 'transparent' },
+        kind === 'ghost' && { backgroundColor: pressed ? colors.button.glassPressed : 'transparent' },
+        pressed && { transform: [{ scale: 0.97 }] },
         disabled && { opacity: 0.45 },
         props.style,
       ]}>
-      {props.busy
-        ? <ActivityIndicator color={kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.onNegative : colors.text} />
-        : (
-          <Text style={[styles.buttonLabel, props.small && { fontSize: 13 }, { color: kind === 'primary' ? colors.onAccent : kind === 'danger' ? colors.onNegative : kind === 'ghost' ? colors.accent : colors.text }]}>
-            {props.label}
-          </Text>
-        )}
+      {({ pressed }) => (
+        <>
+          {kind === 'primary' ? <IceFace pressed={pressed} /> : null}
+          {kind === 'secondary' ? <GlassFace pressed={pressed} /> : null}
+          {props.busy
+            ? <ActivityIndicator color={ink} />
+            : (
+              <View style={styles.buttonInside}>
+                {props.icon ? <Icon name={props.icon} color={ink} size={props.small ? 16 : 19} strokeWidth={2.2} /> : null}
+                <Text numberOfLines={1} style={[styles.buttonLabel, props.small && { fontSize: 14 }, { color: ink }]}>{props.label}</Text>
+              </View>
+            )}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -135,8 +181,13 @@ export function Chip(props: { label: string; selected?: boolean; onPress?: () =>
       testID={props.testID}
       accessibilityRole="button" accessibilityState={{ selected: !!props.selected }}
       onPress={props.onPress}
-      style={[styles.chip, props.selected && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-      <Text style={[font.small, { fontWeight: '600', color: props.selected ? colors.onAccent : colors.text }]}>{props.label}</Text>
+      style={({ pressed }) => [styles.chip, props.selected && glow, pressed && { transform: [{ scale: 0.96 }] }]}>
+      {({ pressed }) => (
+        <>
+          {props.selected ? <IceFace pressed={pressed} /> : <GlassFace pressed={pressed} />}
+          <Text style={[font.small, { fontWeight: '700', color: props.selected ? colors.onAccent : colors.text }]}>{props.label}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -246,12 +297,14 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   backButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   backGlyph: { color: colors.text, fontSize: 26, lineHeight: 28, marginTop: -2 },
-  button: { minHeight: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
-  buttonSmall: { minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.sm },
-  buttonLabel: { fontSize: 16, fontWeight: '700' },
+  button: { minHeight: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
+  buttonSmall: { minHeight: 38, paddingHorizontal: space.lg },
+  buttonInside: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  buttonLabel: { fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
+  face: { borderWidth: 1, overflow: 'hidden' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.border },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, color: colors.text, paddingHorizontal: space.md, minHeight: 48, fontSize: 16 },
-  chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  chip: { paddingHorizontal: 16, minHeight: 36, justifyContent: 'center', borderRadius: radius.pill },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderWidth: 1, borderRadius: radius.md, padding: space.md, backgroundColor: colors.surface, marginBottom: space.md },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xxl },

@@ -1,12 +1,15 @@
+import { View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter' | 'back' | 'menu' | 'chat' | 'smile';
+export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter' | 'back' | 'menu' | 'chat' | 'smile' | 'eye' | 'go' | 'cards' | 'group';
 
 /** Small line icons, drawn here so the app needs no icon font. */
 export function Icon(props: { name: IconName; size?: number; color: string; strokeWidth?: number }) {
   const size = props.size ?? 24;
   const stroke = { stroke: props.color, strokeWidth: props.strokeWidth ?? 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  // In a box of its own, so it sits above a button's painted face like the words beside it do.
   return (
+    <View style={{ width: size, height: size }}>
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {props.name === 'play' ? (
         <Path d="M12 3 C12 3 4.5 9.5 4.5 14 C4.5 16.6 6.5 18.3 8.8 18.3 C10 18.3 11 17.8 11.6 17 C11.4 18.7 10.7 20 9.4 21 L14.6 21 C13.3 20 12.6 18.7 12.4 17 C13 17.8 14 18.3 15.2 18.3 C17.5 18.3 19.5 16.6 19.5 14 C19.5 9.5 12 3 12 3 Z" {...stroke} />
@@ -32,6 +35,26 @@ export function Icon(props: { name: IconName; size?: number; color: string; stro
           <Path d="M4.8 20 C5.4 16.2 8.3 14.4 12 14.4 C15.7 14.4 18.6 16.2 19.2 20" {...stroke} />
         </>
       ) : null}
+      {props.name === 'eye' ? (
+        <>
+          <Path d="M2.5 12 C5 7.5 8.3 5.5 12 5.5 C15.7 5.5 19 7.5 21.5 12 C19 16.5 15.7 18.5 12 18.5 C8.3 18.5 5 16.5 2.5 12 Z" {...stroke} />
+          <Circle cx="12" cy="12" r="2.8" {...stroke} />
+        </>
+      ) : null}
+      {props.name === 'go' ? <Path d="M5 12 L19 12 M13 6 L19 12 L13 18" {...stroke} /> : null}
+      {props.name === 'cards' ? (
+        <>
+          <Rect x="4" y="6" width="10" height="14" rx="2" {...stroke} />
+          <Path d="M9 4.5 L17.5 3.5 C18.6 3.4 19.5 4.1 19.6 5.2 L20.6 14.5 C20.7 15.6 20 16.5 18.9 16.6 L17 16.8" {...stroke} />
+        </>
+      ) : null}
+      {props.name === 'group' ? (
+        <>
+          <Circle cx="12" cy="8" r="3.2" {...stroke} />
+          <Path d="M5.5 19.5 C5.5 16 8.4 14 12 14 C15.6 14 18.5 16 18.5 19.5" {...stroke} />
+          <Path d="M4.5 12.5 C3.3 12 2.5 10.9 2.5 9.6 C2.5 8.3 3.3 7.2 4.5 6.8 M19.5 12.5 C20.7 12 21.5 10.9 21.5 9.6 C21.5 8.3 20.7 7.2 19.5 6.8" {...stroke} />
+        </>
+      ) : null}
       {props.name === 'plus' ? <Path d="M12 5 L12 19 M5 12 L19 12" {...stroke} /> : null}
       {props.name === 'search' ? (
         <>
@@ -54,5 +77,6 @@ export function Icon(props: { name: IconName; size?: number; color: string; stro
         </>
       ) : null}
     </Svg>
+    </View>
   );
 }

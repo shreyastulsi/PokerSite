@@ -25,6 +25,11 @@ export interface Palette {
   positive: string; negative: string; negativePressed: string; onNegative: string;
   info: string; warning: string; owner: string; admin: string; mention: string;
   walletPill: string; overlay: string;
+  /**
+   * How a button is drawn. The one you are meant to press is lit ice: light at the top, deeper below, a bright
+   * edge and a glow under it. The others are frosted glass, so the sky and the cards show through a little.
+   */
+  button: { top: string; bottom: string; sheen: string; glow: string; glass: string; glassBorder: string; glassPressed: string };
   /** The sky behind the top of the home and welcome screens. */
   sky: {
     top: string; mid: string;
@@ -76,6 +81,10 @@ export const aurora: Palette = {
   mention: '#C7B6FF',
   walletPill: '#16295A',
   overlay: 'rgba(2,5,12,0.74)',
+  button: {
+    top: '#93E9FF', bottom: '#2BB4E2', sheen: 'rgba(255,255,255,0.6)', glow: 'rgba(77,212,247,0.38)',
+    glass: 'rgba(150,185,255,0.11)', glassBorder: 'rgba(175,205,255,0.36)', glassPressed: 'rgba(150,185,255,0.24)',
+  },
   sky: { top: '#1B1458', mid: '#0A1840', ribbonA: '#2FE6C0', ribbonB: '#8E6BFF', ribbonC: '#E668C8', star: '#FFFFFF', ridge: '#101D3A', ridgeEdge: '#CFE2FF' },
   table: {
     felt: '#0F2F6B',
@@ -136,6 +145,10 @@ export const arcticHorizon: Palette = {
   mention: '#3D4FB8',
   walletPill: '#CFE8F4',
   overlay: 'rgba(8,32,47,0.45)',
+  button: {
+    top: '#0F7DB6', bottom: '#064F7C', sheen: 'rgba(255,255,255,0.4)', glow: 'rgba(8,106,159,0.32)',
+    glass: 'rgba(255,255,255,0.74)', glassBorder: 'rgba(8,106,159,0.34)', glassPressed: 'rgba(8,106,159,0.12)',
+  },
   sky: { top: '#7FCBEA', mid: '#CFEBF7', ribbonA: '#FFFFFF', ribbonB: '#8FD3EE', ribbonC: '#1C8FC0', star: '#FFFFFF', ridge: '#FFFFFF', ridgeEdge: '#A6D2E6' },
   table: {
     // Deep glacier ice to play on, so the white cards, name plates and snow crystals stand out; the rail stays pale and frosted.

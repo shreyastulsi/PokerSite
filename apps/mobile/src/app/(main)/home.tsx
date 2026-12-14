@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import Svg, { Circle } from 'react-native-svg';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { BearPeek } from '@/components/Bear';
@@ -9,7 +10,7 @@ import { StoriesRow } from '@/components/StoriesRow';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
 import { MyTableCard, TableCard } from '@/components/TableCard';
-import { Banner, Button, Card, Chip, ChipRow, Empty, Input, Row, Screen, Section, Txt } from '@/components/ui';
+import { Banner, Button, Card, Chip, ChipRow, Empty, GlassFace, Input, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLoad, usePoll } from '@/lib/hooks';
 import { NO_FILTERS, activeFilterCount, filterTables, friendsByTable, seatsLabel, stakeKey, stakeLabel, type LobbyFilters } from '@/lib/lobby';
@@ -68,8 +69,17 @@ export default function Home() {
         <Logo size={34} />
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}
           onPress={() => router.replace('/wallet')}
-          style={{ backgroundColor: colors.walletPill, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
-          <Txt style={{ fontWeight: '700' }}>{formatCents(me.balance)}</Txt>
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, paddingLeft: 10, paddingRight: 14, minHeight: 38 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+          <GlassFace />
+          {/* A chip, in the colour money always has. */}
+          <View>
+            <Svg width={20} height={20} viewBox="0 0 20 20">
+              <Circle cx={10} cy={10} r={9} fill={colors.table.chip} />
+              <Circle cx={10} cy={10} r={7.6} fill="none" stroke={colors.card.face} strokeWidth={2.8} strokeDasharray="3.4 4.56" />
+              <Circle cx={10} cy={10} r={3.8} fill="none" stroke={colors.card.face} strokeWidth={1.2} />
+            </Svg>
+          </View>
+          <Txt style={{ fontWeight: '800' }}>{formatCents(me.balance)}</Txt>
         </Pressable>
       </Row>
       <Row between style={{ alignItems: 'flex-end', marginTop: space.md }}>
@@ -104,14 +114,16 @@ export default function Home() {
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <Input testID="table-search" value={filters.query} onChangeText={(query) => setFilters({ ...filters, query })}
-              placeholder="Search tables or groups" autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
+              placeholder="Search tables or groups" autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+              style={{ borderRadius: radius.pill, paddingHorizontal: space.lg }} />
           </View>
           <Pressable testID="filters-toggle" accessibilityRole="button" accessibilityState={{ expanded: showFilters }}
             accessibilityLabel={filterCount > 0 ? `Filters, ${filterCount} on` : 'Filters'} onPress={() => setShowFilters(!showFilters)}
-            style={{
-              minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs,
-              borderColor: filterCount > 0 || showFilters ? colors.accent : colors.border, backgroundColor: colors.surface,
-            }}>
+            style={({ pressed }) => [
+              { minHeight: 48, paddingHorizontal: space.lg, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.xs },
+              pressed && { transform: [{ scale: 0.97 }] },
+            ]}>
+            <GlassFace lit={filterCount > 0 || showFilters} />
             <Icon name="filter" size={18} color={filterCount > 0 || showFilters ? colors.accent : colors.text} />
             <Txt variant="small" tone={filterCount > 0 || showFilters ? 'accent' : 'default'} style={{ fontWeight: '700' }}>
               {filterCount > 0 ? `Filters · ${filterCount}` : 'Filters'}
@@ -169,8 +181,8 @@ export default function Home() {
 
       <Section title="More">
         <Row gap={space.sm} wrap>
-          <Button small kind="secondary" label="Hand history" onPress={() => router.push('/hands')} />
-          <Button small kind="secondary" label="Find groups" onPress={() => router.replace('/social?tab=groups')} />
+          <Button small kind="secondary" icon="cards" label="Hand history" onPress={() => router.push('/hands')} />
+          <Button small kind="secondary" icon="group" label="Find groups" onPress={() => router.replace('/social?tab=groups')} />
         </Row>
       </Section>
     </Screen>

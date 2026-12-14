@@ -7,7 +7,7 @@ import { Icon } from '@/components/Icons';
 import { Person } from '@/components/Person';
 import { Sheet } from '@/components/Sheet';
 import { TableListCard, fromFriendTable } from '@/components/TableCard';
-import { Button, Row, Tag, Txt, type AvatarUser } from '@/components/ui';
+import { Button, GlassFace, Row, Tag, Txt, type AvatarUser } from '@/components/ui';
 import { activeFriends, friendGrid, friendTables, friendsShown, sortFriends } from '@/lib/lobby';
 import { lookOf, type Expression } from '@/lib/look';
 import { getItem, setItem } from '@/lib/storage';
@@ -134,7 +134,8 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
           {requests > 0 ? <Tag label={`${requests} ${requests === 1 ? 'request' : 'requests'}`} color={colors.accent} /> : null}
         </Row>
         <Pressable testID="friends-add" accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={8} onPress={() => router.replace('/social')} style={styles.add}>
-          <Icon name="plus" color={colors.accent} size={16} />
+          <GlassFace lit />
+          <Icon name="plus" color={colors.accent} size={16} strokeWidth={2.4} />
           <Txt variant="small" tone="accent" style={{ fontWeight: '800' }}>Add</Txt>
         </Pressable>
       </Row>
@@ -157,7 +158,8 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
           {hidden > 0 ? (
             <Pressable testID="friends-toggle" accessibilityRole="button" accessibilityState={{ expanded: open }}
               accessibilityLabel={open ? 'Show fewer friends' : `Show all ${all.length} friends`} onPress={toggle}
-              style={({ pressed }) => [styles.toggle, pressed && { backgroundColor: colors.border }]}>
+              style={({ pressed }) => [styles.toggle, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <GlassFace />
               <View style={{ transform: [{ rotate: open ? '90deg' : '-90deg' }] }}><Icon name="back" color={colors.accent} size={16} /></View>
               <Txt variant="small" tone="accent" style={{ fontWeight: '800' }}>{open ? 'Show less' : `${hidden} more`}</Txt>
             </Pressable>
@@ -178,10 +180,11 @@ const styles = StyleSheet.create({
   square: { backgroundColor: colors.surfaceRaised, borderWidth: 2, overflow: 'hidden' },
   dot: { position: 'absolute', right: -3, bottom: -3, width: 15, height: 15, borderRadius: 8, backgroundColor: colors.positive, borderWidth: 2.5, borderColor: colors.bg },
   count: { position: 'absolute', right: -5, bottom: -5, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.accent },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill },
   toggle: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, marginTop: space.md, borderRadius: radius.md,
-    backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border,
+    // A small pill in the middle, not a bar across the screen: it is the least important thing here.
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 6, minHeight: 32, paddingHorizontal: 18,
+    marginTop: space.md, borderRadius: radius.pill,
   },
   emptyCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg },
 });

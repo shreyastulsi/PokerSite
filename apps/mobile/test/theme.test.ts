@@ -35,6 +35,9 @@ describe.each(Object.entries(PALETTES) as [string, Palette][])('%s theme contras
   it('button labels read on their buttons, pressed or not', () => {
     expect(contrast(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(colors.onAccent, colors.accentPressed)).toBeGreaterThanOrEqual(TEXT);
+    // A lit button is a gradient: its words must read at the light end and at the deep end.
+    expect(contrast(colors.onAccent, colors.button.top)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(colors.onAccent, colors.button.bottom)).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(colors.onNegative, colors.negative)).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(colors.onNegative, colors.negativePressed)).toBeGreaterThanOrEqual(TEXT);
   });

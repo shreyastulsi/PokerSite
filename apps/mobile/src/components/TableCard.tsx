@@ -92,7 +92,7 @@ export function TableListCard(props: {
         ) : null}
         <Row style={{ marginTop: space.sm }}>
           {props.canPreview !== false ? (
-            <Button testID={props.previewTestID} small kind="secondary" label="Preview" style={{ flex: 1 }} onPress={() => setPreview(true)} />
+            <Button testID={props.previewTestID} small kind="secondary" icon="eye" label="Preview" style={{ flex: 1 }} onPress={() => setPreview(true)} />
           ) : null}
           <Button small kind={props.quiet ? 'secondary' : 'primary'} label={props.action} style={{ flex: 1.6 }} onPress={props.onPress} />
         </Row>

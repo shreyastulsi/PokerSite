@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icons';
+import { IceFace, glow } from '@/components/ui';
 import { colors, font } from '@/theme';
 
 const TABS: { path: string; label: string; icon: IconName }[] = [
@@ -35,8 +36,13 @@ export function TabBar() {
         <Pressable
           testID="new-table" accessibilityRole="button" accessibilityLabel="Start a table"
           onPress={() => router.push('/new-table')}
-          style={({ pressed }) => [styles.start, pressed && { backgroundColor: colors.accentPressed }]}>
-          <Icon name="plus" color={colors.onAccent} size={28} strokeWidth={2.6} />
+          style={({ pressed }) => [styles.start, glow, pressed && { transform: [{ scale: 0.95 }] }]}>
+          {({ pressed }) => (
+            <>
+              <IceFace pressed={pressed} />
+              <Icon name="plus" color={colors.onAccent} size={28} strokeWidth={2.6} />
+            </>
+          )}
         </Pressable>
         <Text style={[font.tiny, { color: colors.textFaint }]}>New table</Text>
       </View>
@@ -50,7 +56,7 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', gap: 2, minHeight: 44, justifyContent: 'center' },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 2, minHeight: 44 },
   start: {
-    position: 'absolute', top: -30, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.surface,
+    position: 'absolute', top: -30, width: 56, height: 56, borderRadius: 28,
+    alignItems: 'center', justifyContent: 'center',
   },
 });
