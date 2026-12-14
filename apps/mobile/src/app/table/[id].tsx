@@ -135,6 +135,11 @@ export default function TableScreen() {
     run(() => send({ type: 'table.action', tableId, handId: hand.handId, action }));
   };
   const emptySeat = table.seats.find((seat) => !seat.user);
+  // Seated with nothing to do for a while: sitting out, waiting for the big blind, or alone at the table.
+  // (Not simply "no hand": the table has none for a moment between hands, and the panel must not jump then.)
+  const idle = !!my && my.holeCards.length === 0 && !my.legal && (
+    mySeatView?.status === 'sittingOut' || !!mySeatView?.waiting
+    || (!hand && table.seats.filter((seat) => seat.user && seat.status === 'seated').length < 2));
   const openSit = (seat: number) => {
     if (!me?.eligibility.canPlay) { setError(me?.eligibility.reason ?? 'Confirm your location before sitting down.'); return; }
     const preferred = Math.min(table.config.maxBuyIn, Math.max(table.config.minBuyIn, bb * (config?.buyIn.defaultBigBlinds ?? 100)));
@@ -255,7 +260,19 @@ export default function TableScreen() {
       </View>
 
       <View style={styles.bottom}>
-        {my ? (
+        {my && idle ? (
+          // Seated but not in a hand: one line, like watching, so the table gets the rest of the screen.
+          <Row between style={styles.watching}>
+            <View style={{ flex: 1 }}>
+              <Txt testID="idle-status" style={{ fontWeight: '700' }} numberOfLines={1}>
+                {mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? "You're dealt in at the big blind" : 'Waiting for another player'}
+              </Txt>
+              <Txt variant="small" tone="dim">Stack {money(mySeatView?.stack ?? 0)}</Txt>
+            </View>
+            {shareable && Date.now() < offerUntil ? <Button testID="share-last-hand" small kind="secondary" label="Share hand" onPress={() => setSharing(shareable.handId)} /> : null}
+            {mySeatView?.status === 'sittingOut' ? <Button testID="sit-in" small label="Deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} /> : null}
+          </Row>
+        ) : my ? (
           <>
             <Row between style={styles.myCards}>
               <Row gap={0} style={{ paddingLeft: 4 }}>
