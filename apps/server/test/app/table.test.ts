@@ -250,6 +250,45 @@ describe.each(['ledger', 'memory'] as const)('a cash table (%s wallet)', (wallet
     expect(await t.wallet.reconcile(t.app.tables.totals())).toEqual({ ok: true, problems: [] });
   });
 
+  it('deals a player who sits down during a hand into the very next hand, with nothing to post', async () => {
+    const cara = await t.player(`cara${walletKind}`);
+    const nina = await t.player(`nina${walletKind}`);
+    const regulars = [alice, bob, cara];
+    const table = await newTable(t, alice, { runItTwice: 'off' });
+    const tableId = table.id;
+    for (const [i, p] of regulars.entries()) await p.sit(tableId, i, BUY_IN);
+
+    // Play until all three are in a hand with the button on seat 1: small blind seat 2, big blind seat 0.
+    // The next hand then has button 2, small blind 0, big blind 1, so seat 4 is on no blind and not past the big blind:
+    // the place where a newcomer used to be made to wait.
+    let live = await alice.until(() => { const h = alice.views.get(tableId)?.hand; return h && !h.winners ? h : null; }, 'a hand');
+    for (let guard = 0; live.seats.length !== 3 || live.buttonSeat !== 1; guard += 1) {
+      expect(guard).toBeLessThan(8);
+      const number = live.handNumber;
+      await playOut(regulars, tableId, number);
+      live = await alice.until(() => { const h = alice.views.get(tableId)?.hand; return h && h.handNumber > number && !h.winners ? h : null; }, 'the next hand');
+    }
+
+    await nina.sit(tableId, 4, BUY_IN);
+    const seated = await nina.until(() => (nina.views.get(tableId)?.seats[4]?.user ? nina.view(tableId) : null), 'the seat');
+    // In her seat while the hand plays without her: in the next hand, not waiting for the big blind.
+    expect(seated.seats[4]).toMatchObject({ waiting: true, waitingForBigBlind: false });
+    expect(seated.me?.holeCards ?? []).toHaveLength(0);
+
+    await playOut(regulars, tableId, live.handNumber);
+    const next = await nina.until(() => { const v = nina.views.get(tableId); return v?.hand && v.hand.handNumber === live.handNumber + 1 ? v : null; }, 'the hand after');
+    expect(next.me?.holeCards).toHaveLength(2);
+    expect(next.seats[4]).toMatchObject({ waiting: false, waitingForBigBlind: false, stack: BUY_IN });
+    expect(next.hand!.buttonSeat).toBe(2);
+    // Nothing was taken from her, and the only money in is the two ordinary blinds.
+    expect(next.hand!.seats.find((s) => s.seat === 4)).toMatchObject({ inHand: true, committed: 0 });
+    expect(next.hand!.seats.reduce((sum, s) => sum + s.committed, 0)).toBe(table.config.smallBlind + table.config.bigBlind);
+
+    for (const p of [...regulars, nina]) await p.send({ type: 'table.leave', tableId });
+    await alice.until(() => alice.view(tableId).seats.every((s) => s.user === null), 'the seats to empty');
+    expect(await t.wallet.reconcile(t.app.tables.totals())).toEqual({ ok: true, problems: [] });
+  });
+
   it('logs nothing unexpected', () => {
     expect(t.errors).toEqual([]);
   });

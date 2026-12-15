@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EngineError, canStartHand, nextButton, planBombPotHand, planNextHand } from '../src/index';
 import type { BlindPositions, NextHandPlan, TableSeat } from '../src/index';
-import { seededRandom } from './helpers';
+import { eventsOf, seededRandom, stackOf, start } from './helpers';
 
 function seat(seatNo: number, overrides: Partial<TableSeat> = {}): TableSeat {
   return { seat: seatNo, sittingIn: true, isNew: false, owesBigBlind: false, owesSmallBlind: false, postToEnter: false, ...overrides };
@@ -82,7 +82,7 @@ describe('button and blinds between hands (spec 5.7, dead button)', () => {
   });
 
   it('going from heads-up to three-handed keeps the order of blinds', () => {
-    // Heads-up: seat 0 button and small blind, seat 2 big blind. Seat 4 sits down and waits for the big blind.
+    // Heads-up: seat 0 button and small blind, seat 2 big blind. Seat 4 sits down and the big blind reaches it next hand.
     const seats = [seat(0), seat(2), seat(4, { isNew: true })];
     const plan = planNextHand({ seats, previous: { button: 0, smallBlind: 0, bigBlind: 2 } });
     expect(plan.positions).toEqual({ button: 0, smallBlind: 2, bigBlind: 4 });
@@ -90,57 +90,60 @@ describe('button and blinds between hands (spec 5.7, dead button)', () => {
     expect(find(plan.seats, 4).isNew).toBe(false);
   });
 
-  it('heads-up, newcomer sits between the blinds: the button goes to the newcomer seat and they wait one hand', () => {
-    const seats = [seat(0), seat(1, { isNew: true, postToEnter: true }), seat(2)];
+  it('heads-up, newcomer sits between the blinds: the button goes to the newcomer seat and they are dealt in at once', () => {
+    const seats = [seat(0), seat(1, { isNew: true }), seat(2)];
     const plan = planNextHand({ seats, previous: { button: 0, smallBlind: 0, bigBlind: 2 } });
     expect(plan.positions).toEqual({ button: 1, smallBlind: 2, bigBlind: 0 });
-    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([0, 2]);
-    expect(plan.waiting).toEqual([1]);
-    const after = planNextHand({ seats: plan.seats, previous: plan.positions });
-    expect(after.positions).toEqual({ button: 2, smallBlind: 0, bigBlind: 1 });
-    expect(after.dealtIn).toEqual([
+    expect(plan.dealtIn).toEqual([
       { seat: 0, postLiveBigBlind: false, postDeadSmallBlind: false },
       { seat: 1, postLiveBigBlind: false, postDeadSmallBlind: false },
       { seat: 2, postLiveBigBlind: false, postDeadSmallBlind: false },
     ]);
+    expect(plan.waiting).toEqual([]);
+    const after = planNextHand({ seats: plan.seats, previous: plan.positions });
+    expect(after.positions).toEqual({ button: 2, smallBlind: 0, bigBlind: 1 });
+    expect(after.dealtIn.map((entry) => entry.seat)).toEqual([0, 1, 2]);
   });
 });
 
 describe('the big blind catches up with the button', () => {
   it('everyone else left and the remaining players sat between the old blinds: the button moves in front of the small blind', () => {
-    // Last hand: button 0, small blind 1, big blind 5. Seats 0 and 1 left; seats 2 and 3 were waiting newcomers.
-    const seats = [seat(2, { isNew: true, postToEnter: true }), seat(3, { isNew: true, postToEnter: true }), seat(5)];
+    // Last hand: button 0, small blind 1, big blind 5. Seats 0 and 1 left; seats 2 and 3 have just sat down.
+    const seats = [seat(2, { isNew: true }), seat(3, { isNew: true }), seat(5)];
     const plan = planNextHand({ seats, previous: { button: 0, smallBlind: 1, bigBlind: 5 } });
     // Big blind moves on to seat 2, seat 5 is the small blind, and the button is the seat before it.
     expect(plan.positions).toEqual({ button: 3, smallBlind: 5, bigBlind: 2 });
-    // The newcomer on the button seat may not post in there, so this hand is the two blinds only.
-    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([2, 5]);
-    expect(plan.waiting).toEqual([3]);
+    // The newcomer on the button seat is dealt in there, with nothing to post.
+    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([2, 3, 5]);
+    expect(plan.dealtIn.every((entry) => !entry.postLiveBigBlind && !entry.postDeadSmallBlind)).toBe(true);
+    expect(plan.waiting).toEqual([]);
     const next = planNextHand({ seats: plan.seats, previous: plan.positions });
     expect(next.positions).toEqual({ button: 5, smallBlind: 2, bigBlind: 3 });
     expect(next.dealtIn.map((entry) => entry.seat)).toEqual([2, 3, 5]);
   });
 
-  it('a newcomer who took the old big blind seat is not dealt in on the small blind', () => {
+  it('a newcomer who took the old big blind seat is dealt in and is the small blind', () => {
     // Seat 5's player left and a newcomer took the seat; it is the small blind position now.
-    const seats = [seat(2), seat(3), seat(5, { isNew: true, postToEnter: true }), seat(7)];
+    const seats = [seat(2), seat(3), seat(5, { isNew: true }), seat(7)];
     const plan = planNextHand({ seats, previous: { button: 3, smallBlind: 4, bigBlind: 5 } });
     expect(plan.positions).toEqual({ button: 4, smallBlind: 5, bigBlind: 7 });
-    expect(plan.smallBlindSeat).toBeNull();
-    expect(plan.waiting).toEqual([5]);
+    expect(plan.smallBlindSeat).toBe(5);
+    expect(plan.dealtIn.find((entry) => entry.seat === 5)).toEqual({ seat: 5, postLiveBigBlind: false, postDeadSmallBlind: false });
+    expect(plan.waiting).toEqual([]);
   });
 });
 
-describe('new players (spec 5.7 rule 2)', () => {
+describe('new players: dealt in the next hand, with nothing to post', () => {
   const previous: BlindPositions = { button: 0, smallBlind: 1, bigBlind: 2 };
   // Next hand: button 1, small blind 2, big blind 3.
 
-  it('waits for the big blind by default and is not dealt in', () => {
+  it('is dealt in at once and does not wait for the big blind', () => {
     const seats = [...table(0, 1, 2, 3), seat(5, { isNew: true })];
     const plan = planNextHand({ seats, previous });
-    expect(plan.waiting).toEqual([5]);
-    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([0, 1, 2, 3]);
-    expect(find(plan.seats, 5)).toMatchObject({ isNew: true, owesBigBlind: false, owesSmallBlind: false });
+    expect(plan.waiting).toEqual([]);
+    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([0, 1, 2, 3, 5]);
+    expect(plan.dealtIn.find((entry) => entry.seat === 5)).toEqual({ seat: 5, postLiveBigBlind: false, postDeadSmallBlind: false });
+    expect(find(plan.seats, 5)).toMatchObject({ isNew: false, owesBigBlind: false, owesSmallBlind: false });
   });
 
   it('gets the big blind when it arrives, with nothing extra to post', () => {
@@ -151,26 +154,50 @@ describe('new players (spec 5.7 rule 2)', () => {
     expect(find(plan.seats, 3).isNew).toBe(false);
   });
 
-  it('may post a live big blind and be dealt in at once', () => {
+  it('posts nothing extra even with "post now" set', () => {
     const seats = [...table(0, 1, 2, 3), seat(5, { isNew: true, postToEnter: true })];
     const plan = planNextHand({ seats, previous });
-    expect(plan.dealtIn.find((entry) => entry.seat === 5)).toEqual({ seat: 5, postLiveBigBlind: true, postDeadSmallBlind: false });
+    expect(plan.dealtIn.find((entry) => entry.seat === 5)).toEqual({ seat: 5, postLiveBigBlind: false, postDeadSmallBlind: false });
     expect(find(plan.seats, 5)).toMatchObject({ isNew: false, postToEnter: false });
   });
 
-  it('is never dealt in on the button or in the small blind, or between the button and the big blind', () => {
-    // Seats 1 and 2 emptied and were taken by newcomers who want to post. Positions: button 1, SB 2, BB 3.
-    const seats = [seat(0), seat(1, { isNew: true, postToEnter: true }), seat(2, { isNew: true, postToEnter: true }), seat(3), seat(4)];
+  it('is dealt in on the button and in the small blind, where the small blind is paid in the ordinary way', () => {
+    // Seats 1 and 2 emptied and were taken by newcomers. Positions: button 1, SB 2, BB 3.
+    const seats = [seat(0), seat(1, { isNew: true }), seat(2, { isNew: true }), seat(3), seat(4)];
     const plan = planNextHand({ seats, previous });
     expect(plan.positions).toEqual({ button: 1, smallBlind: 2, bigBlind: 3 });
-    expect(plan.waiting).toEqual([1, 2]);
-    expect(plan.smallBlindSeat).toBeNull();
-    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([0, 3, 4]);
-    // Once the button has passed, the newcomer in seat 1 can post in.
-    const after = planNextHand({ seats: plan.seats, previous: plan.positions });
-    expect(after.positions).toEqual({ button: 2, smallBlind: 3, bigBlind: 4 });
-    expect(after.dealtIn.find((entry) => entry.seat === 1)).toEqual({ seat: 1, postLiveBigBlind: true, postDeadSmallBlind: false });
-    expect(after.waiting).toEqual([2]);
+    expect(plan.waiting).toEqual([]);
+    expect(plan.smallBlindSeat).toBe(2);
+    expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([0, 1, 2, 3, 4]);
+    expect(plan.dealtIn.every((entry) => !entry.postLiveBigBlind && !entry.postDeadSmallBlind)).toBe(true);
+  });
+
+  it('is dealt in even in a seat between the button and the small blind', () => {
+    // Last hand: button 0, small blind 2, big blind 4. Next: button 2, small blind 4, big blind 6. Seat 3 is new.
+    const seats = [...table(0, 2, 4, 6), seat(3, { isNew: true })];
+    const plan = planNextHand({ seats, previous: { button: 0, smallBlind: 2, bigBlind: 4 } });
+    expect(plan.positions).toEqual({ button: 2, smallBlind: 4, bigBlind: 6 });
+    expect(plan.waiting).toEqual([]);
+    expect(plan.dealtIn.find((entry) => entry.seat === 3)).toEqual({ seat: 3, postLiveBigBlind: false, postDeadSmallBlind: false });
+    // Dealt that way, the hand takes exactly the two blinds and nothing from the newcomer.
+    const hand = start({
+      seats: plan.dealtIn.map((entry) => ({ ...entry, stack: 1000 })), button: plan.button, smallBlindSeat: plan.smallBlindSeat, bigBlindSeat: plan.bigBlindSeat,
+    });
+    expect(eventsOf(hand, 'posted').map((e) => [e.seat, e.kind, e.amount])).toEqual([[4, 'sb', 5], [6, 'bb', 10]]);
+    expect(stackOf(hand, 3)).toBe(1000);
+    expect(hand.seats.find((s) => s.seat === 3)?.holeCards).toHaveLength(2);
+  });
+
+  it('a player who stays seated is dealt every hand from the one after they sit down', () => {
+    let seats = [...table(0, 1, 2, 3), seat(6, { isNew: true })];
+    let positions = previous;
+    for (let hand = 0; hand < 12; hand++) {
+      const plan = planNextHand({ seats, previous: positions });
+      expect(plan.dealtIn.map((entry) => entry.seat), `hand ${hand}`).toContain(6);
+      expect(plan.dealtIn.find((entry) => entry.seat === 6), `hand ${hand}`).toMatchObject({ postLiveBigBlind: false, postDeadSmallBlind: false });
+      seats = plan.seats;
+      positions = plan.positions;
+    }
   });
 });
 
@@ -255,12 +282,12 @@ describe('missed blinds (spec 5.7 rules 3 to 5)', () => {
   });
 
   it('restarts cleanly when the rules would leave fewer than two players dealt in', () => {
-    // Only seat 0 is established; the two newcomers are waiting. The big blind lands on seat 0.
-    const seats = [seat(0), seat(4, { isNew: true }), seat(6, { isNew: true })];
+    // Only seat 0 is clear of debt; the two returning players owe blinds and are waiting. The big blind lands on seat 0.
+    const seats = [seat(0), seat(4, { owesBigBlind: true, owesSmallBlind: true }), seat(6, { owesBigBlind: true, owesSmallBlind: true })];
     const plan = planNextHand({ seats, previous: { button: 6, smallBlind: 7, bigBlind: 8 } });
     expect(plan.freshStart).toBe(true);
     expect(plan.dealtIn.map((entry) => entry.seat)).toEqual([0, 4, 6]);
-    expect(plan.seats.every((s) => !s.isNew)).toBe(true);
+    expect(plan.seats.every((s) => !s.owesBigBlind && !s.owesSmallBlind)).toBe(true);
   });
 
   it('needs two players sitting in', () => {
@@ -318,6 +345,8 @@ describe('randomised table sessions for the button and blind rules', () => {
       }
       // New players are never charged, and a debt never disappears without being dealt in.
       if (updated.isNew) expect(updated.owesBigBlind || updated.owesSmallBlind).toBe(false);
+      // A new player who is sitting in is dealt in this very hand, and never waits.
+      if (original.isNew && original.sittingIn) expect(dealt).toContain(updated.seat);
       if (!dealt.includes(updated.seat)) {
         if (original.owesBigBlind) expect(updated.owesBigBlind).toBe(true);
         if (original.owesSmallBlind) expect(updated.owesSmallBlind).toBe(true);
@@ -345,18 +374,19 @@ describe('randomised table sessions for the button and blind rules', () => {
     for (const entry of plan.dealtIn) {
       const posts = entry.postLiveBigBlind || entry.postDeadSmallBlind;
       const original = find(seats, entry.seat);
-      const owed = original.isNew || original.owesBigBlind || original.owesSmallBlind;
+      const owed = original.owesBigBlind || original.owesSmallBlind;
       if (entry.seat === bigBlind) {
         expect(posts).toBe(false);
         continue;
       }
-      // Nobody but the button, the small blind and the big blind is dealt in between the button and the big blind.
-      if (entry.seat !== button && entry.seat !== smallBlind) expect(strictlyBetween(entry.seat, bigBlind, button)).toBe(true);
-      // A new or indebted player gets in only by posting, and never on the button or the small blind.
+      // Nobody but the button, the small blind, the big blind and a player who has just sat down is dealt in between the button and the big blind.
+      if (entry.seat !== button && entry.seat !== smallBlind && !original.isNew) expect(strictlyBetween(entry.seat, bigBlind, button)).toBe(true);
+      // A new player posts nothing extra. An indebted player gets in only by posting, and never on the button or the small blind.
       if (owed) {
+        expect(original.isNew).toBe(false);
         expect(original.postToEnter).toBe(true);
         expect(strictlyBetween(entry.seat, bigBlind, button)).toBe(true);
-        expect(entry.postLiveBigBlind).toBe(original.isNew || original.owesBigBlind);
+        expect(entry.postLiveBigBlind).toBe(original.owesBigBlind);
         expect(entry.postDeadSmallBlind).toBe(original.owesSmallBlind);
       } else {
         expect(posts).toBe(false);

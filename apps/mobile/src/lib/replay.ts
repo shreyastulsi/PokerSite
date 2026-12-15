@@ -202,7 +202,7 @@ export function replayTable(hand: HandHistory, end: number, next: number | null 
   const button = index.get(hand.buttonSeat) ?? Math.max(0, players.filter((p) => p.seat < hand.buttonSeat).length - 1);
 
   const seats: SeatView[] = players.map((p, i) => ({
-    seat: i, status: 'seated', user: p.user, stack: Math.max(0, position.seats.get(p.seat)!.stack), disconnected: false, waiting: false,
+    seat: i, status: 'seated', user: p.user, stack: Math.max(0, position.seats.get(p.seat)!.stack), disconnected: false, waiting: false, waitingForBigBlind: false,
   }));
   const handSeats: HandSeatView[] = players.map((p, i) => {
     const seat = position.seats.get(p.seat)!;

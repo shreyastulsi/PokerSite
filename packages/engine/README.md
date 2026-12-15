@@ -487,7 +487,7 @@ interface TableSeat {            // one per OCCUPIED seat; empty seats are not l
   isNew: boolean;                // has not been dealt a hand since sitting down
   owesBigBlind: boolean;         // missed a big blind
   owesSmallBlind: boolean;       // missed a small blind
-  postToEnter: boolean;          // chose "post now" over the default "wait for the big blind"
+  postToEnter: boolean;          // a returning player who owes blinds chose "post now" over "wait for the big blind"; ignored for a new player
 }
 interface BlindPositions { button: SeatNo; smallBlind: SeatNo; bigBlind: SeatNo }   // seat positions of the last blind hand
 
@@ -512,7 +512,7 @@ What `planNextHand` does (spec 5.7):
 1. **Dead button.** The big blind moves to the next sitting-in player clockwise from the last big blind seat. The small blind position is the seat that was the big blind; the button position is the seat that was the small blind. Either may be empty or sitting out, in which case that post is not made (`smallBlindSeat: null`) or the button is dead. Nobody posts the big blind twice in a row because someone left.
 2. **Heads-up.** With exactly two players sitting in, the big blind still moves by rule 1 and the other player is button and small blind. Both are dealt in and any debt they carried is cleared.
 3. **First hand** (`previous: null`): the button goes to `firstButton` (or the next sitting-in seat after it; default the lowest sitting-in seat), blinds to its left, everyone sitting in is dealt in.
-4. **Who is dealt in.** The big blind seat always (posting it clears "new" and any debt). A player who is not new and owes nothing is dealt in normally. A new player, or one who owes blinds, is dealt in only with `postToEnter` and only if their seat is past the big blind and before the button; they post a live big blind if new or owing one, and a dead small blind if owing one. Otherwise they wait, and the big blind reaches them within one orbit.
+4. **Who is dealt in.** The big blind seat always (posting it clears "new" and any debt). A new player (one who has just sat down and bought in) is dealt in the next hand wherever their seat is, with nothing extra to post; they pay a blind only when one lands on their seat. A player who is not new and owes nothing is dealt in normally. A returning player who owes blinds is dealt in only with `postToEnter` and only if their seat is past the big blind and before the button; they post a live big blind and a dead small blind as owed. Otherwise they wait, and the big blind reaches them within one orbit.
 5. **Debts.** A seated player who is not sitting in owes a big blind and a small blind once the big blind passes their seat, and a small blind if the small blind position lands on their seat. Flags, not counters: the debt can never exceed one of each. New players and players sitting in are never charged. Waiting for the big blind clears the debt when it arrives.
 6. **Bomb pots** (`planBombPotHand`): the button stays where it was, everyone sitting in who is not in `optedOut` is dealt in (new and indebted players included), nobody posts a blind and no debt changes.
 
@@ -584,11 +584,11 @@ Where the spec gives a rule or an `[OURS]` default, that is what the engine does
 **Between hands**
 
 38. **What a missed blind costs:** passed by the big blind → owes one big blind and one small blind; small blind position landing on a sitting-out player's seat → owes one small blind.
-39. **Where a posting player may enter (stricter than the spec's wording):** the spec says a new player is never dealt in on the button or in the small blind. The engine applies the standard card-room form to new and returning players alike: they may post in only from a seat past the big blind and before the button. A seat on the button, on the small blind, or between the button and the big blind waits until the button has passed.
+39. **Where a player may enter (differs from the spec):** the spec says a new player waits for the big blind or posts one, and is never dealt in on the button or in the small blind. By a founder's decision that no longer applies to new players: they are dealt in the next hand from any seat and post nothing extra (item 4). The card-room rule still applies to returning players who owe blinds: they may post in only from a seat past the big blind and before the button. Such a player on the button, on the small blind, or between the button and the big blind waits until the button has passed.
 40. A player who owes nothing but sits between the button and the big blind (this can arise after a restart or after heads-up play) also waits until the button has passed.
 41. **Big blind catches the button.** If nobody is sitting in between the last big blind and the last small blind seats (everyone else sat between the two old blinds, typically after heads-up play), the button takes the nearest occupied seat before the small blind instead of the old small blind seat, so the order button → small blind → big blind is kept.
 42. **Heads-up clears debts** for both players, and both are always dealt in.
-43. **Restart fallback.** If the rules would leave fewer than two players dealt in (everyone else is waiting for the big blind), the table restarts as if for a first hand from the button's seat: everyone sitting in is dealt in and their debts are cleared (`freshStart: true`). Seated players the new blinds skip over are charged as in item 38.
+43. **Restart fallback.** If the rules would leave fewer than two players dealt in (everyone else is a returning player waiting for the big blind), the table restarts as if for a first hand from the button's seat: everyone sitting in is dealt in and their debts are cleared (`freshStart: true`). Seated players the new blinds skip over are charged as in item 38.
 
 **Other**
 

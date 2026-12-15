@@ -4,7 +4,7 @@ import { fitFelt, needsMe, seatState, secondsLeft, tabIds, tableToJumpTo, turnKe
 
 const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, look: '', verified: false });
 const seat = (index: number, name: string, over: Partial<SeatView> = {}): SeatView =>
-  ({ seat: index, status: 'seated', user: user(name), stack: 1000, disconnected: false, waiting: false, ...over });
+  ({ seat: index, status: 'seated', user: user(name), stack: 1000, disconnected: false, waiting: false, waitingForBigBlind: false, ...over });
 const inHand = (index: number, over: Partial<HandSeatView> = {}): HandSeatView =>
   ({ seat: index, inHand: true, folded: false, allIn: false, bet: 0, committed: 0, cards: null, hiddenCards: 2, lastAction: null, handDescription: null, ...over });
 const LEGAL = { canFold: true, canCheck: false, canCall: true, callAmount: 20, canRaise: true, minRaiseTo: 40, maxRaiseTo: 980, isBet: false, potAfterCall: 75 } as LegalActions;
@@ -28,7 +28,9 @@ describe('playing more than one table', () => {
     expect(seatState(view('a', { hand: { seats: [inHand(0, { folded: true }), inHand(1)] } }))).toBe('folded');
     expect(seatState(view('a', { hand: null }))).toBe('between');
     expect(seatState(view('a', { hand: { winners: [] } }))).toBe('between');
-    expect(seatState(view('a', { hand: null, cards: false, mySeat: { waiting: true } }))).toBe('waiting');
+    // Just sat down while a hand was on: in the next hand. Back from sitting out with missed blinds: waiting for the big blind.
+    expect(seatState(view('a', { hand: null, cards: false, mySeat: { waiting: true } }))).toBe('next');
+    expect(seatState(view('a', { hand: null, cards: false, mySeat: { waiting: true, waitingForBigBlind: true } }))).toBe('waiting');
     expect(seatState(view('a', { hand: null, cards: false, mySeat: { status: 'sittingOut' } }))).toBe('sittingOut');
     expect(seatState(view('a', { me: false }))).toBe('watching');
     expect(seatState(view('a', { hand: { actingSeat: null, actionDeadline: null, runItTwice: { seats: [0, 1], votes: { 0: null, 1: null }, deadline: 9_000 } } }))).toBe('choose');

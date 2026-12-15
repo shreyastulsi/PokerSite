@@ -4,7 +4,7 @@ import { offerAhead, queue, resolve, stillStands, type Queued } from '../src/lib
 
 const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, look: '', verified: false });
 const seat = (index: number, stack = 1000): SeatView =>
-  ({ seat: index, status: 'seated', user: user(`p${index}`), stack, disconnected: false, waiting: false });
+  ({ seat: index, status: 'seated', user: user(`p${index}`), stack, disconnected: false, waiting: false, waitingForBigBlind: false });
 const inHand = (index: number, over: Partial<HandSeatView> = {}): HandSeatView =>
   ({ seat: index, inHand: true, folded: false, allIn: false, bet: 0, committed: 0, cards: null, hiddenCards: 2, lastAction: null, handDescription: null, ...over });
 

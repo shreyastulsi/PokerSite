@@ -5,11 +5,11 @@ import type { TableView } from '@poker/protocol';
  * to call the state a table is in, how long is left on a turn, and which table to bring forward
  * when a turn comes up somewhere else.
  */
-export type SeatState = 'turn' | 'choose' | 'hand' | 'folded' | 'between' | 'waiting' | 'sittingOut' | 'watching';
+export type SeatState = 'turn' | 'choose' | 'hand' | 'folded' | 'between' | 'next' | 'waiting' | 'sittingOut' | 'watching';
 
 export const STATE_LABEL: Record<SeatState, string> = {
   turn: 'Your turn', choose: 'Once or twice?', hand: 'In the hand', folded: 'Folded', between: 'Between hands',
-  waiting: 'Waiting for the big blind', sittingOut: 'Sitting out', watching: 'Watching',
+  next: 'In the next hand', waiting: 'Waiting for the big blind', sittingOut: 'Sitting out', watching: 'Watching',
 };
 
 /** What the viewer is doing at this table. A table whose view has not arrived yet counts as between hands. */
@@ -27,7 +27,8 @@ export function seatState(view: TableView | null | undefined): SeatState {
     const mine = hand.seats.find((s) => s.seat === me.seat);
     if (mine) return mine.folded ? 'folded' : 'hand';
   }
-  if (seat?.waiting) return 'waiting';
+  // Sat down while a hand was on: in the next one. Only a player back from sitting out with missed blinds waits for the big blind.
+  if (seat?.waiting) return seat.waitingForBigBlind ? 'waiting' : 'next';
   return 'between';
 }
 

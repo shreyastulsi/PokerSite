@@ -234,12 +234,15 @@ export async function createTableManager(deps: TableManagerDeps): Promise<TableM
     const built = hand ? handView(table, hand, viewerSeat) : null;
 
     const seats: SeatView[] = table.seats.map((seat, index) => {
-      if (!seat) return { seat: index, status: 'empty', user: null, stack: 0, disconnected: false, waiting: false };
+      if (!seat) return { seat: index, status: 'empty', user: null, stack: 0, disconnected: false, waiting: false, waitingForBigBlind: false };
       const dealt = hand !== null && hand.users.get(index)?.id === seat.user.id;
       const liveStack = dealt && live ? hand.state.seats.find((s) => s.seat === index)?.stack : undefined;
+      const waiting = live && !dealt && !seat.sittingOut;
       return {
         seat: index, status: seat.sittingOut ? 'sittingOut' : 'seated', user: seat.user, stack: liveStack ?? seat.stack,
-        disconnected: !seat.connected, waiting: live && !dealt && !seat.sittingOut,
+        disconnected: !seat.connected, waiting,
+        // Only a returning player who missed blinds waits for the big blind. Someone who has just sat down is in the next hand.
+        waitingForBigBlind: waiting && (seat.owesBigBlind || seat.owesSmallBlind),
       };
     });
 

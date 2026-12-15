@@ -223,7 +223,7 @@ export default function TableScreen() {
   // A bet is sized on my turn only. Before it the sizing controls are there, grey.
   const sizeOff = !offer || !my?.legal;
   const emptySeat = table.seats.find((seat) => !seat.user);
-  // Seated with nothing to do for a while: sitting out, waiting for the big blind, or alone at the table.
+  // Seated with nothing to do for a while: sitting out, waiting for the next hand (or the big blind, after missing blinds), or alone at the table.
   // (Not simply "no hand": the table has none for a moment between hands, and the panel must not jump then.)
   const idle = !!my && my.holeCards.length === 0 && !my.legal && (
     mySeatView?.status === 'sittingOut' || !!mySeatView?.waiting
@@ -373,7 +373,7 @@ export default function TableScreen() {
           <Row between style={styles.watching}>
             <View style={{ flex: 1 }}>
               <Txt testID="idle-status" style={{ fontWeight: '700' }} numberOfLines={1}>
-                {mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? "You're dealt in at the big blind" : 'Waiting for another player'}
+                {mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? (mySeatView.waitingForBigBlind ? "You're dealt in at the big blind" : "You're dealt in next hand") : 'Waiting for another player'}
               </Txt>
               <Txt variant="small" tone="dim">Stack {money(mySeatView?.stack ?? 0)}</Txt>
             </View>

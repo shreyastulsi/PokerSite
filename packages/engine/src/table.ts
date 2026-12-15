@@ -20,7 +20,7 @@ export interface TableSeat {
   owesBigBlind: boolean;
   /** Missed a small blind while sitting out. */
   owesSmallBlind: boolean;
-  /** Chose "post now" instead of the default "wait for the big blind". */
+  /** A returning player who owes blinds chose "post now" instead of the default "wait for the big blind". Means nothing for a new player. */
   postToEnter: boolean;
 }
 
@@ -56,7 +56,7 @@ export interface NextHandPlan {
   bigBlindSeat: SeatNo;
   /** Seats to deal in, with the extra posts each owes. */
   dealtIn: DealtInSeat[];
-  /** Sitting-in seats that are not dealt this hand (waiting for the big blind or for the button to pass). */
+  /** Sitting-in seats that are not dealt this hand: returning players waiting for the big blind or for the button to pass. Never a new player. */
   waiting: SeatNo[];
   /** Every seat with its flags as they stand after this hand's posts and misses. Store these. */
   seats: TableSeat[];
@@ -178,11 +178,13 @@ function freshPlan(input: NextHandInput, hint: SeatNo): NextHandPlan {
  *
  * - The big blind lands on the next sitting-in player, new and returning
  *   players included; posting it clears "new" and any debt.
+ * - A new player is dealt in at once, wherever their seat is, with nothing
+ *   extra to post. They pay a blind only when one lands on their seat.
  * - A player with no debt who is not new is dealt in normally.
- * - A new player, or one who owes blinds, is dealt in only if they chose
+ * - A returning player who owes blinds is dealt in only if they chose
  *   `postToEnter` and their seat is past the big blind and before the button;
- *   they post a live big blind (new, or owing a big blind) and a dead small
- *   blind (owing a small blind). Otherwise they wait.
+ *   they post a live big blind (owing a big blind) and a dead small blind
+ *   (owing a small blind). Otherwise they wait for the big blind.
  * - A seated player who is not sitting in and is passed by the big blind owes
  *   one big blind and one small blind; one whose seat the small blind lands on
  *   owes one small blind. Debts never grow beyond that (rule 4), and new
@@ -216,20 +218,18 @@ export function planNextHand(input: NextHandInput): NextHandPlan {
         owesSmallBlind: seat.owesSmallBlind || passed || missedSmall,
       };
     }
-    const owes = seat.isNew || seat.owesBigBlind || seat.owesSmallBlind;
-    // Past the big blind and before the button: the only place a player can join a hand in progress.
+    // A player who has just sat down owes nothing and never waits: they are dealt in wherever their seat is,
+    // and pay a blind only when a blind lands on them in the ordinary way.
+    const owes = seat.owesBigBlind || seat.owesSmallBlind;
+    // Past the big blind and before the button: the only place a player with a debt can come back in.
     const mayEnter = strictlyBetween(seat.seat, positions.bigBlind, positions.button, modulus);
     const onBlindOrButton = seat.seat === positions.smallBlind || seat.seat === positions.button;
-    if (seat.seat === positions.bigBlind || headsUp || (!owes && (mayEnter || onBlindOrButton))) {
+    if (seat.isNew || seat.seat === positions.bigBlind || headsUp || (!owes && (mayEnter || onBlindOrButton))) {
       dealtIn.push({ seat: seat.seat, postLiveBigBlind: false, postDeadSmallBlind: false });
       return cleared(seat);
     }
     if (owes && seat.postToEnter && mayEnter) {
-      dealtIn.push({
-        seat: seat.seat,
-        postLiveBigBlind: seat.isNew || seat.owesBigBlind,
-        postDeadSmallBlind: seat.owesSmallBlind,
-      });
+      dealtIn.push({ seat: seat.seat, postLiveBigBlind: seat.owesBigBlind, postDeadSmallBlind: seat.owesSmallBlind });
       return cleared(seat);
     }
     waiting.push(seat.seat);

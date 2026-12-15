@@ -241,8 +241,13 @@ export interface SeatView {
   stack: Cents;
   /** True while the player's connection is down. */
   disconnected: boolean;
-  /** Waiting for the big blind or has asked to post. */
+  /** Seated and sitting in, but not in the hand being played. Dealt in when the next hand starts, unless `waitingForBigBlind`. */
   waiting: boolean;
+  /**
+   * Came back from sitting out having missed blinds, and is waiting for the big blind to reach their seat.
+   * A player who has just sat down never does: they are dealt in the next hand with nothing to post.
+   */
+  waitingForBigBlind: boolean;
 }
 
 export type Street = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'complete';

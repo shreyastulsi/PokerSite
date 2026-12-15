@@ -165,7 +165,7 @@ export function MyTableCard(props: { table: TableSummary; live: boolean; friends
   const hand = view?.hand ?? null;
   const myTurn = !!me?.legal;
   const inHand = !!me && me.holeCards.length > 0 && !!hand && !hand.winners;
-  const status = myTurn ? 'Your turn' : seat?.status === 'sittingOut' ? 'Sitting out' : inHand ? 'In the hand' : seat?.waiting ? 'Waiting for the big blind' : 'Between hands';
+  const status = myTurn ? 'Your turn' : seat?.status === 'sittingOut' ? 'Sitting out' : inHand ? 'In the hand' : seat?.waiting ? (seat.waitingForBigBlind ? 'Waiting for the big blind' : 'In the next hand') : 'Between hands';
   const go = () => router.push(`/table/${t.id}`);
   return (
     <>
