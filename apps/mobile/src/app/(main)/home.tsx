@@ -8,6 +8,7 @@ import { BearPeek } from '@/components/Bear';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
+import { WeatherThrough } from '@/components/Weather';
 import { MyTableCard, TableCard } from '@/components/TableCard';
 import { Banner, Button, Card, Chip, ChipRow, Empty, GlassFace, Input, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -63,7 +64,7 @@ export default function Home() {
   const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
 
   return (
-    <Screen backdrop={<Sky height={300} />}>
+    <Screen backdrop={<><Sky height={300} through /><WeatherThrough /></>}>
       <Row between>
         <Logo size={34} />
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}

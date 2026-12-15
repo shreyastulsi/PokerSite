@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { alpha } from '@/lib/colorMix';
-import { curtain, flakes, twinklers, type Flake, type Twinkler } from '@/lib/weather';
-import { colors } from '@/theme';
+import { curtain, flakes, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
+import { colors, themeName } from '@/theme';
 
 /**
  * The moving sky. Light theme: snow. Dark theme: the northern lights shifting, stars that twinkle
@@ -175,13 +175,46 @@ function ShootingStar(props: { width: number; everyMs: number }) {
 }
 
 /** Twinkling stars and a shooting star over an area. `rim` keeps the stars to the edges, clear of a table in the middle. */
-export function Stars(props: { width: number; count?: number; rim?: boolean; everyMs?: number }) {
+export function Stars(props: { width: number; count?: number; rim?: boolean; everyMs?: number; shooting?: boolean }) {
   const list = useMemo(() => twinklers(props.count ?? 9, props.rim), [props.count, props.rim]);
   if (props.width === 0) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} testID="weather-stars">
       {list.map((star, i) => <TwinkleView key={i} star={star} />)}
-      <ShootingStar width={props.width} everyMs={props.everyMs ?? 9000} />
+      {props.shooting === false ? null : <ShootingStar width={props.width} everyMs={props.everyMs ?? 9000} />}
+    </View>
+  );
+}
+
+/**
+ * The sky carried down the whole screen instead of stopping under the header. A wash of the sky's own
+ * colour deepens towards the bottom (pale ice in the light theme, the violet of the night in the dark
+ * one), and the weather runs through it: snow that falls all the way down, or stars scattered down the
+ * page. It stays put behind the page while the page scrolls over it. With the weather switched off
+ * only the still wash is left.
+ */
+export function WeatherThrough() {
+  const moving = useWeather();
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const dark = themeName === 'dark';
+  const wash = `wash${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="weather-through"
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={wash} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0.3" stopColor={colors.sky.mid} stopOpacity={0} />
+            <Stop offset="0.7" stopColor={colors.sky.mid} stopOpacity={dark ? 0.85 : 0.95} />
+            <Stop offset="1" stopColor={dark ? colors.sky.top : colors.sky.ribbonB} stopOpacity={dark ? 0.9 : 0.8} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#${wash})`} />
+      </Svg>
+      {moving ? (dark
+        ? <Stars width={size.width} count={34} shooting={false} />
+        : <Snow width={size.width} height={size.height} count={36} />) : null}
     </View>
   );
 }

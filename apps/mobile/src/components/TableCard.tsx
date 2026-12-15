@@ -6,7 +6,9 @@ import { formatCents } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
 import { ScaledFelt } from '@/components/table/ScaledFelt';
-import { Avatar, Button, Row, Tag, Txt } from '@/components/ui';
+import { Icon } from '@/components/Icons';
+import { Avatar, Button, GlassFace, Row, Txt } from '@/components/ui';
+import { alpha } from '@/lib/colorMix';
 import { useLiveTable } from '@/lib/liveTable';
 import { seatsLabel, stakeLabel } from '@/lib/lobby';
 import { colors, radius, space } from '@/theme';
@@ -26,6 +28,9 @@ export const fromFriendTable = (t: FriendTable): CardTable => ({
   id: t.tableId, name: t.name, game: t.game, smallBlind: t.smallBlind, bigBlind: t.bigBlind, seats: t.seats, seated: t.seated, groupName: t.groupName,
 });
 
+/** How many friends' faces a card shows before it counts the rest. */
+const FACES = 3;
+
 /** The seats of a table as a row of dots: filled for a player, hollow for an open seat. */
 function SeatDots(props: { seats: number; seated: number }) {
   return (
@@ -38,12 +43,13 @@ function SeatDots(props: { seats: number; seated: number }) {
 }
 
 /**
- * One table in a list: what the game is, how full it is, which friends are there, and two
- * buttons. Nothing of the game itself is drawn here. Preview opens the table playing live in a
- * popout; the other button, or a tap anywhere else on the card, goes to the table.
+ * One table in a list, in two lines: what the game is and how full it is, then which friends are
+ * there beside the two things to do. Nothing of the game itself is drawn here. The eye opens the
+ * table playing live in a popout; the other button, or a tap anywhere else on the card, goes to
+ * the table.
  */
 export function TableListCard(props: {
-  table: CardTable; friends?: Friend[]; action: string; quiet?: boolean; compact?: boolean;
+  table: CardTable; friends?: Friend[]; action: string; quiet?: boolean;
   /** False where the table may not be watched yet (a group you have not joined): no Preview button. */
   canPreview?: boolean;
   onPress: () => void; testID?: string; previewTestID?: string;
@@ -60,41 +66,41 @@ export function TableListCard(props: {
         <Row between style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt variant="h3" numberOfLines={1}>{t.name}</Txt>
-            <Row gap={space.xs} style={{ marginTop: 4 }}>
-              <Tag label={t.game} color={colors.info} />
-              <Tag label={seatsLabel(t.seats)} color={colors.info} />
-            </Row>
+            <Txt variant="small" tone="dim" numberOfLines={1} style={{ marginTop: 2 }}>
+              {t.game} · {seatsLabel(t.seats)}{t.buyIn ? ` · Buy-in ${formatCents(t.buyIn.min)}–${formatCents(t.buyIn.max)}` : ''}
+            </Txt>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Txt tone="accent" style={styles.blinds} numberOfLines={1}>{stakeLabel(t)}</Txt>
-            <Row gap={6} style={{ marginTop: 6 }}>
+            <Row gap={6} style={{ marginTop: 5 }}>
               <SeatDots seats={t.seats} seated={t.seated} />
               <Txt variant="tiny" tone="dim" style={{ fontWeight: '700' }}>{open > 0 ? `${open} open` : 'Full'}</Txt>
             </Row>
           </View>
         </Row>
-        {friends.length > 0 || !props.compact ? (
-          <Row between style={{ marginTop: space.sm }}>
-            {friends.length > 0 ? (
-              <Row gap={space.xs} style={{ flex: 1, minWidth: 0 }}>
-                <View style={{ flexDirection: 'row' }}>
-                  {friends.slice(0, 4).map((f, i) => (
-                    <View key={f.user.id} style={{ marginLeft: i === 0 ? 0 : -6 }}><Avatar user={f.user} size={22} /></View>
-                  ))}
-                </View>
-                <Txt variant="small" numberOfLines={1} style={{ flex: 1, fontWeight: '700' }}>
-                  {friends.length === 1 ? friends[0]!.user.displayName : `${friends.length} friends`}
-                </Txt>
-              </Row>
-            ) : <Txt variant="small" tone="faint" numberOfLines={1} style={{ flex: 1 }}>{t.groupName}</Txt>}
-            {t.buyIn ? <Txt variant="small" tone="dim" numberOfLines={1}>Buy-in {formatCents(t.buyIn.min)} to {formatCents(t.buyIn.max)}</Txt> : null}
+        {/* One line under that: who is there on the left, the two things to do on the right. */}
+        <Row between gap={space.sm} style={{ marginTop: space.sm }}>
+          {friends.length > 0 ? (
+            <Row gap={space.sm} style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row' }}>
+                {friends.slice(0, FACES).map((f, i) => (
+                  <View key={f.user.id} style={[styles.face, { marginLeft: i === 0 ? 0 : -12, zIndex: FACES - i }]}><Avatar user={f.user} size={36} /></View>
+                ))}
+              </View>
+              <Txt variant="small" numberOfLines={1} style={{ flex: 1, fontWeight: '700' }}>
+                {friends.length === 1 ? friends[0]!.user.displayName : friends.length > FACES ? `+${friends.length - FACES}` : `${friends.length} friends`}
+              </Txt>
+            </Row>
+          ) : <Txt variant="small" tone="faint" numberOfLines={1} style={{ flex: 1 }}>{t.groupName}</Txt>}
+          <Row gap={space.sm}>
+            {props.canPreview !== false ? (
+              <Pressable testID={props.previewTestID} accessibilityRole="button" accessibilityLabel={`Preview ${t.name}`} hitSlop={6}
+                onPress={() => setPreview(true)} style={({ pressed }) => [styles.eye, pressed && { transform: [{ scale: 0.94 }] }]}>
+                {({ pressed }) => <><GlassFace pressed={pressed} /><Icon name="eye" color={colors.text} size={18} strokeWidth={2.2} /></>}
+              </Pressable>
+            ) : null}
+            <Button small kind={props.quiet ? 'secondary' : 'primary'} label={props.action} style={styles.go} onPress={props.onPress} />
           </Row>
-        ) : null}
-        <Row style={{ marginTop: space.sm }}>
-          {props.canPreview !== false ? (
-            <Button testID={props.previewTestID} small kind="secondary" icon="eye" label="Preview" style={{ flex: 1 }} onPress={() => setPreview(true)} />
-          ) : null}
-          <Button small kind={props.quiet ? 'secondary' : 'primary'} label={props.action} style={{ flex: 1.6 }} onPress={props.onPress} />
         </Row>
       </Pressable>
       <TablePreviewSheet table={preview ? t : null} action={props.action} onClose={() => setPreview(false)} onGo={() => { setPreview(false); props.onPress(); }} />
@@ -185,9 +191,13 @@ export function MyTableCard(props: { table: TableSummary; live: boolean; friends
             </Row>
           </View>
         </Row>
-        <Row style={{ marginTop: space.sm }}>
-          <Button testID={`preview-${t.id}`} small kind="secondary" label="Preview" style={{ flex: 1 }} onPress={() => setPreview(true)} />
-          <Button small label="Back to my seat" style={{ flex: 1.6 }} onPress={go} />
+        <Row between gap={space.sm} style={{ marginTop: space.sm }}>
+          <View style={{ flex: 1 }} />
+          <Pressable testID={`preview-${t.id}`} accessibilityRole="button" accessibilityLabel={`Preview ${t.config.name}`} hitSlop={6}
+            onPress={() => setPreview(true)} style={({ pressed }) => [styles.eye, pressed && { transform: [{ scale: 0.94 }] }]}>
+            {({ pressed }) => <><GlassFace pressed={pressed} /><Icon name="eye" color={colors.text} size={18} strokeWidth={2.2} /></>}
+          </Pressable>
+          <Button small label="Back to my seat" style={styles.go} onPress={go} />
         </Row>
       </Pressable>
       <TablePreviewSheet table={preview ? fromSummary(t) : null} action="Back to my seat" onClose={() => setPreview(false)} onGo={() => { setPreview(false); go(); }} />
@@ -195,12 +205,20 @@ export function MyTableCard(props: { table: TableSummary; live: boolean; friends
   );
 }
 
+const GLASS = alpha(colors.surface, 0.82);
+
 const styles = StyleSheet.create({
-  mine: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
+  // A little see-through, so the snow or the stars behind the page pass under the cards.
+  mine: { backgroundColor: GLASS, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
   myCards: { width: 54, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   status: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8, paddingVertical: 2 },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
+  card: { backgroundColor: GLASS, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, marginBottom: space.sm },
   blinds: { fontWeight: '800', fontSize: 17 },
+  // A friend's face on a card, with an edge in the card's colour so overlapping faces stay apart.
+  face: { borderRadius: 20, borderWidth: 2, borderColor: colors.surface },
+  // Preview: a round glass button with an eye, small beside the one that takes you to the table.
+  eye: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  go: { minWidth: 92, paddingHorizontal: space.lg },
   seatDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.5, borderColor: colors.textFaint },
   live: { position: 'absolute', top: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.negative },

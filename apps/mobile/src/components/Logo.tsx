@@ -45,7 +45,7 @@ const FACETS: readonly (readonly [string, 'a' | 'b' | 'c', number])[] = [
  * brightest along its lower edge and rises into violet, over a few stars. Light theme: the faces of a glacier under a
  * low sun. It fades into the page colour before any text sits on it. Decoration only.
  */
-export function Sky(props: { height?: number }) {
+export function Sky(props: { height?: number; through?: boolean }) {
   const height = props.height ?? 230;
   const { top, mid, ribbonA, ribbonB, ribbonC, star } = colors.sky;
   const dark = themeName === 'dark';
@@ -96,7 +96,8 @@ export function Sky(props: { height?: number }) {
         <Rect x="0" y={dark ? 40 : 36} width="100" height={dark ? 60 : 64} fill="url(#sky-fade)" />
       </Svg>
       {moving && dark ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.45 }}><Stars width={width} /></View> : null}
-      {moving && !dark ? <Snow width={width} height={height} melt /> : null}
+      {/* With `through`, the snow belongs to the layer that runs down the whole screen, so none is drawn here. */}
+      {moving && !dark && !props.through ? <Snow width={width} height={height} melt /> : null}
     </View>
   );
 }
