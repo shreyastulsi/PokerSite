@@ -38,6 +38,8 @@ export interface TestOptions {
   wallet?: 'ledger' | 'memory';
   /** Lets a test move the server's clock: the server reads the time as the real time plus `ms`. */
   clock?: { ms: number };
+  /** Start on a database the test prepared itself (already migrated), instead of a fresh one. */
+  db?: Db;
 }
 
 let phoneCounter = 2_000_000_000 + Math.floor(Math.random() * 1_000_000) * 100;
@@ -53,8 +55,8 @@ export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
 
 export async function startTestApp(options: TestOptions = {}): Promise<TestApp> {
   const config = testConfig(options.config);
-  const db = await openMemoryDb();
-  await runMigrations(db, { dir: MIGRATIONS_DIR });
+  const db = options.db ?? await openMemoryDb();
+  if (!options.db) await runMigrations(db, { dir: MIGRATIONS_DIR });
   // With real money on, the ledger asks the accounts module before every movement, exactly as in src/main.ts.
   let appRef: App | null = null;
   const processor = new MockPaymentAdapter({ name: 'sandbox' });
