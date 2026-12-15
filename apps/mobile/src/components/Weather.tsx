@@ -7,13 +7,15 @@ import { colors, themeName } from '@/theme';
 
 /**
  * The moving sky. Light theme: snow. Dark theme: the northern lights shifting, stars that twinkle
- * and now and then a shooting star. Everything here is decoration that nothing depends on; it never
+ * and now and then a shooting star, and on the home screen snow as well. Everything here is decoration that nothing depends on; it never
  * takes a touch, and it is not mounted at all when the weather is switched off.
  */
 const NATIVE = Platform.OS !== 'web';
 
-function FlakeView(props: { flake: Flake; width: number; height: number; melt: boolean }) {
+function FlakeView(props: { flake: Flake; width: number; height: number; melt: boolean; bold: boolean }) {
   const { flake } = props;
+  // Snow that runs down a whole page has to read against cards and text, so it is a little larger there.
+  const size = props.bold ? flake.size * 1.35 : flake.size;
   const fall = useRef(new Animated.Value(flake.start)).current;
   useEffect(() => {
     // The first fall starts part of the way down; after that each flake falls the whole way, again and again.
@@ -25,9 +27,12 @@ function FlakeView(props: { flake: Flake; width: number; height: number; melt: b
   return (
     <Animated.View
       style={{
-        position: 'absolute', left: flake.x * props.width, top: -8, width: flake.size, height: flake.size, borderRadius: flake.size / 2,
-        // White, in a soft blue haze so a flake still shows where it crosses white ice.
-        backgroundColor: '#FFFFFF', boxShadow: `0 0 ${Math.round(flake.size * 0.9)}px ${alpha(colors.sky.ribbonC, 0.55)}`,
+        position: 'absolute', left: flake.x * props.width, top: -8, width: size, height: size, borderRadius: size / 2,
+        // White. By day it sits in a soft blue haze so a flake still shows where it crosses white ice; at night it glows a little.
+        backgroundColor: '#FFFFFF',
+        boxShadow: themeName === 'dark'
+          ? `0 0 ${Math.round(size * 1.2)}px ${alpha(colors.sky.star, 0.5)}`
+          : `0 0 ${Math.round(size * (props.bold ? 1.3 : 0.9))}px ${alpha(colors.sky.ribbonC, props.bold ? 0.85 : 0.55)}`,
         // Under a sky that fades into the page, the snow melts away before it reaches the text.
         opacity: fall.interpolate({ inputRange: [0, 0.06, props.melt ? 0.55 : 0.92, props.melt ? 0.85 : 1, 1], outputRange: [0, flake.opacity, flake.opacity, 0, 0] }),
         transform: [
@@ -38,13 +43,13 @@ function FlakeView(props: { flake: Flake; width: number; height: number; melt: b
   );
 }
 
-/** Snow over an area of the given size. `melt` fades each flake out partway down. */
-export function Snow(props: { width: number; height: number; count?: number; melt?: boolean }) {
+/** Snow over an area of the given size. `melt` fades each flake out partway down; `bold` draws it larger, for a whole page. */
+export function Snow(props: { width: number; height: number; count?: number; melt?: boolean; bold?: boolean }) {
   const list = useMemo(() => flakes(props.count ?? 26), [props.count]);
   if (props.width === 0 || props.height === 0) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} testID="weather-snow">
-      {list.map((flake, i) => <FlakeView key={i} flake={flake} width={props.width} height={props.height} melt={!!props.melt} />)}
+      {list.map((flake, i) => <FlakeView key={i} flake={flake} width={props.width} height={props.height} melt={!!props.melt} bold={!!props.bold} />)}
     </View>
   );
 }
@@ -189,9 +194,9 @@ export function Stars(props: { width: number; count?: number; rim?: boolean; eve
 /**
  * The sky carried down the whole screen instead of stopping under the header. A wash of the sky's own
  * colour deepens towards the bottom (pale ice in the light theme, the violet of the night in the dark
- * one), and the weather runs through it: snow that falls all the way down, or stars scattered down the
- * page. It stays put behind the page while the page scrolls over it. With the weather switched off
- * only the still wash is left.
+ * one), and the weather runs through it: snow falling all the way down in both themes, over stars
+ * scattered down the page at night. It stays put behind the page while the page scrolls over it. With
+ * the weather switched off only the still wash is left.
  */
 export function WeatherThrough() {
   const moving = useWeather();
@@ -212,9 +217,8 @@ export function WeatherThrough() {
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill={`url(#${wash})`} />
       </Svg>
-      {moving ? (dark
-        ? <Stars width={size.width} count={34} shooting={false} />
-        : <Snow width={size.width} height={size.height} count={36} />) : null}
+      {moving && dark ? <Stars width={size.width} count={24} shooting={false} /> : null}
+      {moving ? <Snow width={size.width} height={size.height} count={dark ? 34 : 40} bold /> : null}
     </View>
   );
 }
