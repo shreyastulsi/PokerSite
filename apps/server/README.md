@@ -54,7 +54,7 @@ The server refuses to start in that mode unless `ALLOW_MOCK_PROCESSOR=true` and 
 | `src/tables/manager.ts` | Live tables: seats, clocks, dealing, timeouts, settlement, sit-out and disconnect rules |
 | `src/wallet/` | The ledger: double-entry postings in whole cents, seat escrow, deposits, withdrawals, limits, self-exclusion, holds, audit log, reconciliation |
 | `src/wallet-port.ts` | Adapts the ledger to what the rest of the server calls, and turns ledger errors into messages for players |
-| `src/app/` | Accounts and eligibility, groups, friends and chat, hand history |
+| `src/app/` | Accounts and eligibility, groups, friends and chat, hand history; stories (`stories.ts`), the frozen copy of a posted hand (`snapshot.ts`, `snapshots.ts`), blocks and the wording filter (`safety.ts`), reports (`reports.ts`), profiles (`profiles.ts`) |
 | `src/adapters.ts` | Interfaces and stand-ins for text messages, identity and location |
 | `src/admin-page.ts` | The admin console page |
 | `src/db/` | Database access for the embedded database and Postgres, and the migration runner |
@@ -83,3 +83,8 @@ npm test -w @poker/server
 - `test/app/api.test.ts`: sign-up, groups, friends, chat, history, the admin console including closing tables and groups.
 - `test/app/social.test.ts`: which table a friend is at (and that a private game is not shown to outsiders), people search, suggestions, and the set-up route that makes two accounts friends.
 - `test/app/cashier.test.ts`: the real-money sandbox: eligibility, deposits, limits, exclusion, withdrawals.
+- `test/app/snapshot.test.ts`, `test/app/posted-hands.test.ts`: a posted or shared hand never carries a card that was not shown at the table, the deck, or (for a reader outside the hand and its group) names and dollar amounts. The first runs the builder over a thousand made-up hands with leaks planted in them; the second plays real hands through the server and reads every response.
+- `test/app/story-audience.test.ts`: who may see a story (friend, close friend, group member, stranger, blocked, unfriended, removed, suspended, hidden, removed, expired) on every route that returns one, and over the socket.
+- `test/app/story-kinds.test.ts`: each kind of story, views, reactions, votes, replies, the tray and its paging, pinning, limits and the community rules.
+- `test/app/social-safety.test.ts`: close friends, profiles, unread counts, blocks, reports and what an administrator does with them, the wording filter, the admin page's Reports tab.
+- `test/app/social-migration.test.ts`: migration 104 on a database that already has stories and shared links.

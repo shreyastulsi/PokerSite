@@ -111,9 +111,39 @@ What it does not show: the robots play at random, so it says nothing about strat
 - Private tables: Hold'em or Omaha, six stake levels, 2, 6 or 9 seats, optional straddle, bomb pots and run it twice. Invite by link or code.
 - At the table: action clock (the ring round each bear) and time bank, sit out, top up, leave, hand strength label, the last hand's result. Talking: table chat with speech bubbles by the speaker's seat, one-tap lines, reactions over your own seat, and things sent across the table to another player (tap their seat).
 - No rake. The profile shows an estimate of what a 5% rake capped at $3 would have cost.
-- Hand history as pictures (a chart of your results, each hand as its cards and outcome) with a replayer that plays the hand again on the real table, and a share link; a hand can also be sent to friends or posted to a 24-hour story, and whoever receives it sees the sharer's cards and the cards shown at the table, nothing more; each hand records a commitment to the shuffled deck before the deal and reveals it afterwards so the shuffle can be checked.
+- Hand history as pictures (a chart of your results, each hand as its cards and outcome) with a replayer that plays the hand again on the real table, and a share link; a hand can also be sent to friends or posted to a 24-hour story. What is sent is a frozen copy with the sharer's cards and the cards shown at the table, nothing more; someone who was not in the hand or its group, and anyone not signed in, sees "Player 1, Player 2" and big blinds instead of names and dollars; each hand records a commitment to the shuffled deck before the deal and reveals it afterwards so the shuffle can be checked.
 - Groups with owner and admin roles, group tables and group chat with replies and @-mentions; friends and direct messages. Every new player starts in one open main room.
-- Admin console: state switches, user search with suspend and hold funds, withdrawals in review, live tables with close, groups with close and reopen, ledger reconciliation, audit log.
+- On the server only so far (the app still shows hand stories alone): stories of six kinds (a hand, a line of text, a two-way poll, a recap, an invitation, "at this table") for friends, a close-friends list or one group; who opened a story, reactions and poll votes; replies as direct messages that quote the story; pinning to a profile; profiles; unread counts; blocking and reporting. The routes are listed under "Social routes" below.
+- Admin console: state switches, user search with suspend and hold funds, withdrawals in review, reports of stories, messages and people (dismiss, remove, mute from posting), live tables with close, groups with close and reopen, ledger reconciliation, audit log.
+
+## Social routes
+
+Added by migration `104_social.sql`. The shapes are in `packages/protocol/src/index.ts` (the section "sharing hands, stories, conversations"); the rule for who may see a story is one function in `apps/server/src/app/stories.ts`, and the only code that decides which cards a posted hand shows is `apps/server/src/app/snapshot.ts`.
+
+| Route | What it does |
+|---|---|
+| `POST /stories` | Post a story: `hand`, `text`, `poll`, `recap`, `invite` or `live`, for `friends`, `close` or one `group` |
+| `GET /stories/tray?cursor=` | The row of posters: me, people at a table, unseen newest first, seen; 30 to a page |
+| `GET /stories/user/:id` | One person's story, as far as the viewer may see it |
+| `GET /stories/:id/hand` | The hand of a hand story |
+| `POST /stories/views` | Mark up to 50 stories opened |
+| `GET /stories/:id/viewers` | Who opened it and how they reacted (the poster only) |
+| `POST`, `DELETE /stories/:id/reaction` | One reaction per person, from the table reactions |
+| `POST /stories/:id/vote` | One vote in a poll; the count comes back |
+| `POST /stories/:id/reply` | A direct message to the poster that quotes the story (friends only) |
+| `PUT`, `DELETE /stories/:id/pin` | Keep a story on the profile after its day, up to 12 |
+| `GET /stories`, `POST /hands/:id/send`, `DELETE /stories/:id` | As before: the hand-story feed today's app reads, send a hand, take a story down |
+| `POST /hands/:id/share`, `GET /shared/:token` | As before, now with `amounts` (`bb` or `exact`) and `hideNames`; a link opens without signing in, as the anonymous big-blind copy |
+| `GET /people/:id` | A profile: relation, hands played, groups in common, mutual friends, pinned stories. No money |
+| `GET /close-friends`, `PUT`, `DELETE /close-friends/:id` | The close-friends list |
+| `GET /blocks`, `PUT`, `DELETE /blocks/:id` | Block and unblock |
+| `POST /reports` | Report a story, a message or a person |
+| `GET /me/social`, `POST /me/social-rules` | Whether the community rules were accepted and whether the account may post; accept them |
+| `POST /chat/:channel/read` | Mark a conversation read; `GET /messages` now carries `unread` |
+| `GET /admin/api/reports`, `POST /admin/api/reports/:id` | The reports, and dismiss, remove or mute |
+| `POST /admin/api/users/:id/social-status` | Stop an account posting, or allow it again |
+
+The socket sends `{ "type": "stories.changed" }` to connected people who may see a story that changed, at most once every ten seconds each; the client then asks for the tray.
 
 ## What is not real yet
 
