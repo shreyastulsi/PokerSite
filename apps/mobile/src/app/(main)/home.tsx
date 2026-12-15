@@ -16,7 +16,8 @@ import { useLoad, usePoll } from '@/lib/hooks';
 import { NO_FILTERS, activeFilterCount, filterTables, friendsByTable, seatsLabel, stakeKey, stakeLabel, type LobbyFilters } from '@/lib/lobby';
 import { getItem, setItem } from '@/lib/storage';
 import { useStore } from '@/lib/store';
-import { colors, radius, space } from '@/theme';
+import { chooseTheme } from '@/lib/themeChoice';
+import { colors, radius, space, themeName } from '@/theme';
 
 const SAVED_FILTERS = 'lobbyFilters';
 
@@ -67,6 +68,14 @@ export default function Home() {
     <Screen backdrop={<><Sky height={300} through /><WeatherThrough /></>}>
       <Row between>
         <Logo size={34} />
+        <Row gap={space.sm}>
+        {/* Day and night: one tap swaps the glacier for the northern lights and back. It shows where a tap takes you. */}
+        <Pressable testID="theme-toggle" accessibilityRole="button" accessibilityLabel={themeName === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
+          hitSlop={6} onPress={() => void chooseTheme(themeName === 'dark' ? 'light' : 'dark')}
+          style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' }, pressed && { transform: [{ scale: 0.94 }] }]}>
+          <GlassFace />
+          <Icon name={themeName === 'dark' ? 'sun' : 'moon'} color={colors.text} size={18} strokeWidth={2.2} />
+        </Pressable>
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}
           onPress={() => router.replace('/wallet')}
           style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, paddingLeft: 10, paddingRight: 14, minHeight: 38 }, pressed && { transform: [{ scale: 0.97 }] }]}>
@@ -81,6 +90,7 @@ export default function Home() {
           </View>
           <Txt style={{ fontWeight: '800' }}>{formatCents(me.balance)}</Txt>
         </Pressable>
+        </Row>
       </Row>
       <Row between style={{ alignItems: 'flex-end', marginTop: space.md }}>
         <View style={{ flex: 1, paddingBottom: space.sm }}>
