@@ -26,10 +26,9 @@ function LiveRing() {
  * The stories tray: what your friends posted in the last day, and your own. Each person is a round
  * face with a ring: a bright ring means there is something you have not looked at, a faint one means
  * you have seen it all, and a gold ring that breathes means they are at a table right now. One tap
- * opens their story. Your own face comes first, and its plus opens the composer. With `quiet`, the
- * row is left out altogether until somebody has posted something.
+ * opens their story. Your own face comes first, and its plus opens the composer.
  */
-export function StoriesRow(props: { quiet?: boolean }) {
+export function StoriesRow() {
   const me = useStore((s) => s.me?.user);
   const version = useStore((s) => s.storiesVersion);
   const tray = useLoad(() => stories.tray(), []);
@@ -42,7 +41,6 @@ export function StoriesRow(props: { quiet?: boolean }) {
   const entries = tray.data?.entries ?? [];
   const mine = entries.find((e) => e.mine);
   const others = entries.filter((e) => !e.mine);
-  if (props.quiet && entries.length === 0) return null;
 
   const face = (entry: StoryTrayEntry) => {
     const fresh = entry.unseen > 0;

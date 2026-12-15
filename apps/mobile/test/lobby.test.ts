@@ -98,16 +98,16 @@ describe('the friends grid on the home screen', () => {
     expect(friendGrid(1000, 58).columns).toBeGreaterThan(10);
   });
 
-  it('shows two rows, and everyone once opened out', () => {
+  it('shows one row with its last place kept for the more tile, and everyone once opened out', () => {
     const fourteen = Array.from({ length: 14 }, (_, i) => i);
-    expect(friendsShown(fourteen, 5, false)).toEqual({ shown: fourteen.slice(0, 10), hidden: 4 });
-    expect(friendsShown(fourteen, 5, true)).toEqual({ shown: fourteen, hidden: 4 });
+    expect(friendsShown(fourteen, 5, false)).toEqual({ shown: fourteen.slice(0, 4), hidden: 10 });
+    expect(friendsShown(fourteen, 5, true)).toEqual({ shown: fourteen, hidden: 10 });
   });
 
-  it('has nothing to open out when everyone fits in two rows', () => {
-    const eight = Array.from({ length: 8 }, (_, i) => i);
-    expect(friendsShown(eight, 5, false)).toEqual({ shown: eight, hidden: 0 });
-    expect(friendsShown(eight, 5, true)).toEqual({ shown: eight, hidden: 0 });
+  it('has nothing to open out when everyone fits in one row', () => {
+    const five = Array.from({ length: 5 }, (_, i) => i);
+    expect(friendsShown(five, 5, false)).toEqual({ shown: five, hidden: 0 });
+    expect(friendsShown(five, 5, true)).toEqual({ shown: five, hidden: 0 });
     expect(friendsShown([], 5, false)).toEqual({ shown: [], hidden: 0 });
   });
 });

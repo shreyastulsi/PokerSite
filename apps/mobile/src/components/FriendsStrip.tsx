@@ -99,14 +99,35 @@ function FriendDetail(props: { friend: Friend; myTables?: string[]; go: (action:
   );
 }
 
+/**
+ * The last place in the row: how many more friends there are, in the shape of a face tile but quieter
+ * than one. Tapping it opens the row out to everyone; at the end of the opened grid it folds it back.
+ */
+function MoreTile(props: { size: number; open: boolean; hidden: number; total: number; onPress: () => void }) {
+  const { size, open } = props;
+  return (
+    <Pressable testID="friends-toggle" accessibilityRole="button" accessibilityState={{ expanded: open }}
+      accessibilityLabel={open ? 'Show fewer friends' : `Show all ${props.total} friends`} onPress={props.onPress}
+      style={({ pressed }) => [{ width: size, alignItems: 'center' }, pressed && { opacity: 0.6 }]}>
+      <View style={[styles.more, { width: size, height: size, borderRadius: size * 0.26 }]}>
+        {open
+          ? <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="back" color={colors.textDim} size={18} /></View>
+          : <Txt tone="dim" style={{ fontWeight: '800', fontSize: 17 }}>+{props.hidden}</Txt>}
+      </View>
+      <Txt variant="small" tone="dim" numberOfLines={1} style={styles.name}>{open ? 'Less' : 'More'}</Txt>
+    </Pressable>
+  );
+}
+
 const TILE = 58;
 const OPEN_KEY = 'friends.open';
 
 /**
- * The first thing on the home screen: your friends as two rows of faces and nothing else. Friends
+ * The first thing on the home screen: your friends as one row of faces and nothing else. Friends
  * at a table have a lit frame and come first, then friends who are online, then the rest, asleep
- * and faded. The bar under the rows opens the grid out to everyone and folds it back; the choice
- * is remembered. Tap a face to see the tables that friend is at.
+ * and faded. When there are more than fit, the last place in the row says how many; it opens the
+ * row out to everyone and folds it back, and the choice is remembered. Tap a face to see the tables
+ * that friend is at.
  */
 export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) {
   const [friendId, setFriendId] = useState<string | null>(null);
@@ -153,16 +174,8 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
           {width > 0 ? (
             <View style={[styles.grid, { columnGap: grid.gap }]}>
               {shown.map((f) => <FriendTile key={f.user.id} friend={f} size={TILE} onPress={() => setFriendId(f.user.id)} />)}
+              {hidden > 0 ? <MoreTile size={TILE} open={open} hidden={hidden} total={all.length} onPress={toggle} /> : null}
             </View>
-          ) : null}
-          {hidden > 0 ? (
-            <Pressable testID="friends-toggle" accessibilityRole="button" accessibilityState={{ expanded: open }}
-              accessibilityLabel={open ? 'Show fewer friends' : `Show all ${all.length} friends`} onPress={toggle}
-              style={({ pressed }) => [styles.toggle, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <GlassFace />
-              <View style={{ transform: [{ rotate: open ? '90deg' : '-90deg' }] }}><Icon name="back" color={colors.accent} size={16} /></View>
-              <Txt variant="small" tone="accent" style={{ fontWeight: '800' }}>{open ? 'Show less' : `${hidden} more`}</Txt>
-            </Pressable>
           ) : null}
         </View>
       )}
@@ -181,10 +194,7 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', right: -3, bottom: -3, width: 15, height: 15, borderRadius: 8, backgroundColor: colors.positive, borderWidth: 2.5, borderColor: colors.bg },
   count: { position: 'absolute', right: -5, bottom: -5, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   add: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill },
-  toggle: {
-    // A small pill in the middle, not a bar across the screen: it is the least important thing here.
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 6, minHeight: 32, paddingHorizontal: 18,
-    marginTop: space.md, borderRadius: radius.pill,
-  },
+  // No fill and a faint edge: it is the least important thing in the row.
+  more: { borderWidth: 1.5, borderColor: colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   emptyCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg },
 });
