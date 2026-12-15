@@ -509,8 +509,9 @@ export function createStories(deps: {
     if (owner.rows[0]?.status !== 'active') throw notFound('Shared hand');
     const mine = viewerId === snapshot.owner_id;
     const blocked = viewerId !== null && !mine && (await safety.blockedEither(viewerId, snapshot.owner_id));
-    // A reader with a block between them and the poster is treated as a stranger who is not signed in.
-    const reader = blocked ? null : viewerId;
+    const active = viewerId !== null && (mine || (await db.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active'`, [viewerId])).rowCount > 0);
+    // A reader with a block between them and the poster, or whose account is suspended, is treated as a stranger who is not signed in.
+    const reader = blocked || !active ? null : viewerId;
 
     const onStory = reader === null ? [] : await visible(reader, 's.snapshot_id = $3', [snapshot.id]);
     if (!mine && !snapshot.standalone) {
