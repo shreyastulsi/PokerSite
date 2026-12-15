@@ -119,8 +119,11 @@ function positionAt(hand: HandHistory, end: number): Position {
   return position;
 }
 
-/** The moments of a hand, in order: the deal, every action, every street, the showdown, the result. */
-export function moments(hand: HandHistory): Moment[] {
+/**
+ * The moments of a hand, in order: the deal, every action, every street, the showdown, the result.
+ * `money` writes an amount; a hand posted in big blinds passes its own.
+ */
+export function moments(hand: HandHistory, money: (amount: number) => string = formatCents): Moment[] {
   const name = (seat?: number) => hand.players.find((p) => p.seat === seat)?.user.displayName ?? 'A player';
   const list: Moment[] = [];
   const events = hand.events;
@@ -139,7 +142,7 @@ export function moments(hand: HandHistory): Moment[] {
     } else if (event.kind === 'action') {
       i += 1;
       const action = event.action ?? 'check';
-      const amount = action === 'fold' || action === 'check' ? '' : ` ${formatCents(event.amount ?? 0)}`;
+      const amount = action === 'fold' || action === 'check' ? '' : ` ${money(event.amount ?? 0)}`;
       push(i, 'action', { seat: event.seat ?? null, action, label: `${name(event.seat)} ${VERB[action] ?? action}${amount}` });
     } else if (event.kind === 'street') {
       const which = event.street;
@@ -157,7 +160,7 @@ export function moments(hand: HandHistory): Moment[] {
       const winners = new Set<number>();
       while (i < events.length && (events[i]!.kind === 'award' || events[i]!.kind === 'return')) { if (events[i]!.kind === 'award') winners.add(events[i]!.seat ?? -1); i += 1; }
       const total = hand.winners.reduce((sum, w) => sum + w.amount, 0);
-      push(i, 'result', { seat: winners.size === 1 ? [...winners][0]! : null, label: winners.size === 1 ? `${name([...winners][0])} wins ${formatCents(total)}` : 'Split pot' });
+      push(i, 'result', { seat: winners.size === 1 ? [...winners][0]! : null, label: winners.size === 1 ? `${name([...winners][0])} wins ${money(total)}` : 'Split pot' });
       // The pot has been paid out, but the picture of the hand keeps its final size.
       list[list.length - 1]!.pot = list.length > 1 ? list[list.length - 2]!.pot : total;
       list[list.length - 1]!.added = 0;

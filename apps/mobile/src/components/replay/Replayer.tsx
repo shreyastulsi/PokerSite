@@ -4,6 +4,7 @@ import type { HandHistory } from '@poker/protocol';
 import { GAME_LABEL, formatCents } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Breakdown } from '@/components/replay/Breakdown';
+import { inBigBlinds, moneyOf } from '@/lib/social';
 import { Timeline } from '@/components/replay/Timeline';
 import { Felt } from '@/components/table/Felt';
 import { Bust, Row, Txt } from '@/components/ui';
@@ -24,7 +25,9 @@ const NO_EMOTES: never[] = [];
  */
 export function Replayer(props: { hand: HandHistory; footer?: React.ReactNode }) {
   const { hand } = props;
-  const list = useMemo(() => moments(hand), [hand]);
+  // A hand posted in big blinds is printed in big blinds everywhere, never dollars.
+  const money = useMemo(() => moneyOf(hand), [hand]);
+  const list = useMemo(() => moments(hand, money), [hand, money]);
   const turns = useMemo(() => leadChanges(hand, list), [hand, list]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -71,7 +74,7 @@ export function Replayer(props: { hand: HandHistory; footer?: React.ReactNode })
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
-        <Felt table={table} now={0} money={(cents) => formatCents(cents)} onSeatPress={() => undefined} emotes={NO_EMOTES} motion={motion} />
+        <Felt table={table} now={0} money={money} onSeatPress={() => undefined} emotes={NO_EMOTES} motion={motion} />
       </View>
 
       <View style={styles.panel}>
@@ -131,7 +134,9 @@ export function Replayer(props: { hand: HandHistory; footer?: React.ReactNode })
           </Pressable>
         </Row>
         <Txt variant="tiny" tone="dim" center style={{ marginTop: 6 }} numberOfLines={1}>
-          {GAME_LABEL[hand.game]} · {formatCents(hand.stakes.smallBlind)}/{formatCents(hand.stakes.bigBlind)} · {hand.tableName} · {new Date(hand.playedAt).toLocaleDateString()}
+          {inBigBlinds(hand)
+            ? `${GAME_LABEL[hand.game]} · amounts in big blinds`
+            : `${GAME_LABEL[hand.game]} · ${formatCents(hand.stakes.smallBlind)}/${formatCents(hand.stakes.bigBlind)} · ${hand.tableName} · ${new Date(hand.playedAt).toLocaleDateString()}`}
         </Txt>
       </View>
 

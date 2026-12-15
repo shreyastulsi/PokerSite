@@ -5,6 +5,7 @@ import { MAX_CHAT_LENGTH, handShareToken } from '@poker/protocol';
 import { SharedHandCard } from '@/components/HandCard';
 import { Icon } from '@/components/Icons';
 import { Person } from '@/components/Person';
+import { router } from 'expo-router';
 import { Avatar, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { lookOf } from '@/lib/look';
@@ -15,10 +16,21 @@ import { setChat, useStore } from '@/lib/store';
 import { colors, font, radius, space } from '@/theme';
 
 const EMPTY: ChatMessage[] = [];
+/** In a conversation between two people, a story reply answers the other one's story. */
+function storyOwner(channel: string, replierId: string): string | null {
+  const [kind, a, b] = channel.split(':');
+  if (kind !== 'dm' || !a || !b) return null;
+  return a === replierId ? b : a;
+}
 /** An @-mention: split() with one capture group puts mentions at the odd positions. */
 const MENTION = /(@[A-Za-z0-9_]{3,20})/;
 
 /** A chat channel: loads history over HTTP, then receives new messages over the socket. */
+const QUOTE_LABEL: Record<string, string> = { hand: 'A hand they posted', text: 'A post', poll: 'A poll', recap: 'A session recap', invite: 'An invite', live: 'Playing now' };
+function quoteLabel(kind: string | null): string {
+  return (kind && QUOTE_LABEL[kind]) || 'A story';
+}
+
 export function ChatPanel(props: { channel: string; compact?: boolean }) {
   const { channel } = props;
   const messages = useStore((s) => s.chat[channel] ?? EMPTY);
@@ -80,6 +92,15 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
                   {item.from.displayName}
                   <Text style={{ color: colors.textFaint, fontWeight: '400' }}>  {new Date(item.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text>
                 </Text>
+                {item.story ? (
+                  // An answer to a story: what it was about. While the story is still up, tapping opens it.
+                  <Pressable testID={`story-quote-${item.id}`} accessibilityRole="button" disabled={item.story.ended}
+                    accessibilityLabel={item.story.ended ? 'A story that has ended' : 'Open the story this answers'}
+                    onPress={() => { const owner = storyOwner(channel, item.from.id); if (owner) router.push(`/story/${owner}?item=${item.story!.id}`); }} style={styles.storyQuote}>
+                    <Txt variant="tiny" tone="accent" style={{ fontWeight: '800' }}>{item.from.id === myId ? 'YOU ANSWERED A STORY' : 'ANSWERED YOUR STORY'}</Txt>
+                    <Txt variant="small" tone="dim" numberOfLines={2}>{item.story.ended ? 'That story has ended.' : item.story.preview || quoteLabel(item.story.kind)}</Txt>
+                  </Pressable>
+                ) : null}
                 {quoted ? (
                   <View style={styles.quote}><Txt variant="small" tone="dim" numberOfLines={2}>{quoted.from.displayName}: {previewText(quoted.text)}</Txt></View>
                 ) : null}
@@ -139,6 +160,7 @@ export function ChatPanel(props: { channel: string; compact?: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  storyQuote: { borderLeftWidth: 3, borderLeftColor: colors.accent, backgroundColor: colors.surfaceRaised, paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.sm, marginVertical: 2 },
   quote: { borderLeftWidth: 3, borderLeftColor: colors.info, backgroundColor: colors.surfaceRaised, padding: space.sm, borderRadius: radius.sm, marginVertical: 2 },
   hand: { marginTop: 4, maxWidth: 320 },
   sticker: { alignItems: 'flex-start', marginTop: 2 },

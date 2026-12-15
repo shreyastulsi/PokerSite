@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { HandHistory } from '@poker/protocol';
-import { formatCents } from '@poker/protocol';
+import { moneyOf } from '@/lib/social';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
 import { Bust, Row, Txt } from '@/components/ui';
@@ -48,6 +48,7 @@ export function Breakdown(props: {
   onClose: () => void; onSeek: (index: number) => void; footer?: React.ReactNode;
 }) {
   const { hand } = props;
+  const money = moneyOf(hand);
   const all = chips(hand, props.moments);
   const streets = BETTING.filter((street) => street === 'preflop' || props.moments.some((m) => m.street === street));
   const cardsOf = (street: ReplayStreet) => props.moments.find((m) => m.kind === 'street' && m.street === street)?.cards ?? [];
@@ -82,11 +83,11 @@ export function Breakdown(props: {
                   const current = props.moments[props.index]?.kind === 'action' && c.moment === props.index && c.seat === props.moments[props.index]?.seat;
                   return (
                     <Pressable key={i} accessibilityRole="button" testID={`grid-${p.seat}-${street}-${i}`}
-                      accessibilityLabel={`${p.user.displayName}, ${STREET_LABEL[street]}: ${WORD[c.action] ?? c.action}${c.amount ? ` ${formatCents(c.amount)}` : ''}. Go to this moment.`}
+                      accessibilityLabel={`${p.user.displayName}, ${STREET_LABEL[street]}: ${WORD[c.action] ?? c.action}${c.amount ? ` ${money(c.amount)}` : ''}. Go to this moment.`}
                       onPress={() => props.onSeek(c.moment)}
                       style={[styles.chip, { backgroundColor: t.bg, borderColor: current ? colors.text : t.border }]}>
                       <Txt style={[styles.chipWord, { color: t.text }]} numberOfLines={1}>{WORD[c.action] ?? c.action}</Txt>
-                      {c.amount > 0 ? <Txt style={[styles.chipAmount, { color: t.text }]} numberOfLines={1}>{formatCents(c.amount)}</Txt> : null}
+                      {c.amount > 0 ? <Txt style={[styles.chipAmount, { color: t.text }]} numberOfLines={1}>{money(c.amount)}</Txt> : null}
                     </Pressable>
                   );
                 })}
@@ -98,14 +99,14 @@ export function Breakdown(props: {
 
       <Txt variant="h3" style={{ marginTop: space.lg, marginBottom: space.sm }}>How it ended</Txt>
       {players.map((p) => (
-        <View key={p.seat} style={styles.result} accessibilityLabel={`${p.user.displayName} ${formatCents(p.net, { sign: true })}`}>
+        <View key={p.seat} style={styles.result} accessibilityLabel={`${p.user.displayName} ${money(p.net, { sign: true })}`}>
           <Row between>
             <Row gap={space.sm} style={{ flex: 1 }}>
               <Bust user={p.user} size={30} expression={p.net > 0 ? 'happy' : p.net < 0 ? 'sad' : 'neutral'} />
               {p.cards ? <Row gap={2}>{p.cards.map((card) => <PlayingCard key={card} card={card} width={20} />)}</Row> : null}
               <Txt variant="small" tone="dim" numberOfLines={1} style={{ flex: 1 }}>{described.get(p.seat) || (p.cards ? '' : p.net === 0 ? 'Folded' : 'Cards not shown')}</Txt>
             </Row>
-            <Txt tone={p.net > 0 ? 'positive' : p.net < 0 ? 'negative' : 'dim'} style={{ fontWeight: '800' }}>{formatCents(p.net, { sign: true })}</Txt>
+            <Txt tone={p.net > 0 ? 'positive' : p.net < 0 ? 'negative' : 'dim'} style={{ fontWeight: '800' }}>{money(p.net, { sign: true })}</Txt>
           </Row>
           {/* Winnings grow to the right of the middle, losses to the left. */}
           <View style={styles.track}>

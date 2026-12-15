@@ -218,7 +218,8 @@ export function Avatar(props: { user: AvatarUser | null; size?: number; ring?: s
   const size = props.size ?? 40;
   const user = props.user;
   // A ring sits outside a thin gap, so it shows whatever colours the avatar has.
-  const inner = props.ring ? size - 8 : size;
+  // Never below nothing: a caller that sizes the avatar from a measured width passes 0 until the first layout.
+  const inner = Math.max(0, props.ring ? size - 8 : size);
   const face = (
     <View
       accessibilityLabel={user ? `${user.displayName}'s avatar` : undefined}

@@ -7,7 +7,7 @@ export class ApiFailure extends Error {
   constructor(error: ApiError) { super(error.message); this.code = error.code; }
 }
 
-export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const token = getState().token;
   let response: Response;
   try {

@@ -1,4 +1,4 @@
-import { EMOTES, THROWS, type AdminUserRow, type GroupDetail, type GroupSummary, type Id, type Me, type PlatformConfig, type TableConfig, type TableSummary, type TableView, type WalletView } from '@poker/protocol';
+import { EMOTES, THROWS, type AdminUserRow, type GroupDetail, type GroupSummary, type HandHistorySummary, type Id, type Me, type PlatformConfig, type TableConfig, type TableSummary, type TableView, type WalletView } from '@poker/protocol';
 import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
@@ -36,6 +36,12 @@ export interface CrewOptions {
   adminToken?: string;
   /** Roughly how often a robot says something in a group's chat, in milliseconds (play mode only). Left out: never. */
   groupChatEveryMs?: number;
+  /**
+   * Roughly how often one of the friendly robots posts to its story, in milliseconds (play mode only): a hand it
+   * just played, a line, a poll, where it is sitting. The first few go up quickly so the app does not open empty.
+   * Left out: never.
+   */
+  storyEveryMs?: number;
   rng?: Rng;
   log: (line: string) => void;
 }
@@ -72,6 +78,21 @@ const GROUP_LINES = [
   'Seat open at my table if anyone wants in.', 'Anyone up for Omaha?', 'Good game tonight.', 'Who is starting the next table?',
   'Running it twice again, apparently.', 'Back in five.', 'That river card. Unreal.', 'Room for one more here.',
 ];
+
+/** What a robot writes over a hand it posts, by how the hand went for it. */
+const WIN_CAPTIONS = ['Had to call.', 'Never in doubt.', 'Read it all the way.', 'One time!', 'Slow-played it and it worked.', ''];
+const LOSS_CAPTIONS = ['How do you fold this?', 'Pain.', 'Was I supposed to get away from this?', 'Cooler.', ''];
+const STORY_LINES = [
+  'Table is running hot tonight.', 'Who wants a heads-up match?', 'Three hours in and still even.', 'Omaha night. Bring chips.',
+  'Folded for an hour and then this.', 'New avatar, same bad calls.', 'Looking for a 6-max game.', 'Good game everyone.',
+];
+const STORY_POLLS: { text: string; options: [string, string] }[] = [
+  { text: 'Jacks before the flop, facing a re-raise?', options: ['Call', 'Fold'] },
+  { text: 'Run it twice?', options: ['Always', 'Never'] },
+  { text: 'Better game?', options: ["Hold'em", 'Omaha'] },
+  { text: 'Show the bluff?', options: ['Show', 'Muck'] },
+];
+const STORY_SKIES = ['aurora', 'ice', 'dusk', 'gold', 'deep'];
 
 /**
  * Identifies one decision. Whenever the turn comes back to the same player, at least one of these has changed:
@@ -117,6 +138,12 @@ export class Crew {
   private friendsOff = false;
   private ticks = 0;
   private nextGroupChat = 0;
+  private nextStory = 0;
+  private storiesPosted = 0;
+  private storiesOff = false;
+  private readonly rulesAccepted = new Set<Id>();
+  private readonly postedHands = new Set<Id>();
+  private readonly unused = new Map<readonly unknown[], unknown[]>();
   private outOfPlayMoney = false;
 
   constructor(private readonly options: CrewOptions) {
@@ -249,6 +276,8 @@ export class Crew {
     }
 
     this.nextGroupChat = Date.now() + (this.options.groupChatEveryMs ?? 0);
+    // The first story waits until a few hands have been played, so there is a hand to post.
+    this.nextStory = Date.now() + 25_000;
     this.timer = setInterval(() => {
       for (const agent of this.agents) void this.tend(agent);
       this.watchForStalls();
@@ -256,6 +285,7 @@ export class Crew {
       if (this.options.mode === 'play') {
         if (this.ticks % 5 === 0) void this.befriendPeople();
         void this.chatInAGroup();
+        void this.postAStory();
       }
     }, this.options.tickMs);
     for (const agent of this.agents) void this.tend(agent);
@@ -303,6 +333,64 @@ export class Crew {
     try {
       await agent.client.send({ type: 'chat.send', channel: `group:${groupId}`, text: GROUP_LINES[Math.floor(this.rng() * GROUP_LINES.length)]! });
     } catch { /* chat is decoration: a refused line is not a fault in the game */ }
+  }
+
+  /**
+   * Now and then a friendly robot posts to its story, the way a person would: mostly a hand it just played, sometimes
+   * a line, a poll, a recap of its day or "I'm at this table". Only the robots that are people's friends post,
+   * because a story is only shown to friends.
+   */
+  private async postAStory(): Promise<void> {
+    const every = this.options.storyEveryMs;
+    if (!every || this.storiesOff || this.stopping || this.lost || Date.now() < this.nextStory) return;
+    // The first few follow each other closely; after that, at the pace asked for.
+    this.nextStory = Date.now() + (this.storiesPosted < 6 ? 4_000 : every * (0.5 + this.rng()));
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(this.rng() * list.length)]!;
+    // Lines and polls are used up before any comes round again, so two robots do not post the same thing.
+    const next = <T>(list: readonly T[]): T => {
+      let left = this.unused.get(list) as T[] | undefined;
+      if (!left || left.length === 0) { left = [...list]; this.unused.set(list, left); }
+      return left.splice(Math.floor(this.rng() * left.length), 1)[0]!;
+    };
+    const seated = this.agents.filter((agent) => agent.spec.friend && agent.tableId);
+    const lounger = this.loungers.length > 0 && this.rng() < 0.2 ? pick(this.loungers) : null;
+    const agent = lounger ? null : seated.length > 0 ? pick(seated) : null;
+    const client = lounger ?? agent?.client;
+    if (!client) return;
+    try {
+      if (!this.rulesAccepted.has(client.id)) { await client.api('POST', '/me/social-rules', {}); this.rulesAccepted.add(client.id); }
+      const roll = this.rng();
+      // The second and third posts of a run are a line and a poll, so every kind is there to look at early on.
+      const kind = !agent ? (roll < 0.7 ? 'text' : 'poll')
+        : this.storiesPosted === 1 ? 'text' : this.storiesPosted === 2 ? 'poll' : this.storiesPosted === 4 ? 'live'
+          : roll < 0.6 ? 'hand' : roll < 0.75 ? 'text' : roll < 0.83 ? 'poll' : roll < 0.93 ? 'live' : 'recap';
+      if (kind === 'hand') {
+        const hands = await client.api<HandHistorySummary[]>('GET', '/hands');
+        // The most interesting of its last few hands that it has not posted yet: the one that moved the most chips.
+        const fresh = hands.slice(0, 12).filter((hand) => !this.postedHands.has(hand.handId) && hand.boards[0] && hand.boards[0].length >= 3);
+        const best = fresh.sort((a, b) => Math.abs(b.myNet) - Math.abs(a.myNet))[0];
+        if (!best) return;
+        this.postedHands.add(best.handId);
+        await client.api('POST', '/stories', { kind: 'hand', handId: best.handId, caption: pick(best.myNet >= 0 ? WIN_CAPTIONS : LOSS_CAPTIONS) || undefined });
+      } else if (kind === 'text') {
+        await client.api('POST', '/stories', { kind: 'text', text: next(STORY_LINES), style: pick(STORY_SKIES) });
+      } else if (kind === 'poll') {
+        await client.api('POST', '/stories', { kind: 'poll', ...next(STORY_POLLS) });
+      } else if (kind === 'live') {
+        await client.api('POST', '/stories', { kind: 'live', tableId: agent!.tableId });
+      } else {
+        await client.api('POST', '/stories', { kind: 'recap', showResult: this.rng() < 0.5 });
+      }
+      this.storiesPosted += 1;
+    } catch (error) {
+      if (this.stopping || this.lost) return;
+      // A story is decoration. One the server turns down (nothing to recap yet, not seated) is not a fault in the game;
+      // a server with no stories at all is worth saying once.
+      if (error instanceof Refused && error.message === 'HTTP 404' && !this.storiesOff) {
+        this.storiesOff = true;
+        this.options.log('The robots could not post stories: this server has no stories.');
+      }
+    }
   }
 
   /** Everyone gets up. Resolves once no robot has chips left at a table (or after half a minute). */

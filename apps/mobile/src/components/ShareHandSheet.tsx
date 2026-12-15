@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { router } from 'expo-router';
 import type { Friend, HandHistory, ShareHandResult } from '@poker/protocol';
 import { MAX_SHARE_FRIENDS, MAX_STORY_CAPTION } from '@poker/protocol';
 import { HandCard } from '@/components/HandCard';
@@ -95,7 +96,10 @@ export function ShareHandSheet(props: { handId: string | null; onClose: () => vo
       <Row style={{ marginTop: space.lg }}>
         <Button testID="share-send" label={label} onPress={submit} busy={send.busy} disabled={nothing || !hand} style={{ flex: 1 }} />
       </Row>
-      <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>They see your cards and any cards shown at the table.</Txt>
+      <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>They see your cards and any cards shown at the table. Amounts are in big blinds.</Txt>
+      <Pressable testID="share-more" accessibilityRole="button" onPress={() => { props.onClose(); if (handId) router.push(`/post?kind=hand&hand=${handId}`); }} style={{ alignSelf: 'center', paddingVertical: space.sm }}>
+        <Txt variant="small" tone="accent" style={{ fontWeight: '700' }}>Dollars, hidden names, close friends…</Txt>
+      </Pressable>
     </Sheet>
   );
 }

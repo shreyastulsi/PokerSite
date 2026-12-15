@@ -90,6 +90,7 @@ function handle(event: ServerEvent): void {
       // A direct message that arrives while its conversation is closed is announced at the top of the screen.
       if (message.channel.startsWith('dm:') && !chatSubs.has(message.channel) && message.from.id !== getState().me?.user.id) {
         notify(`${message.from.displayName}: ${previewText(message.text)}`);
+        setState((s) => ({ socialWaiting: s.socialWaiting + 1 }));
       }
       addChat(message);
       return;
@@ -99,6 +100,7 @@ function handle(event: ServerEvent): void {
       return;
     case 'me.changed': setState({ me: event.me }); return;
     case 'notice': notify(event.text, event.level); return;
+    case 'stories.changed': setState((s) => ({ storiesVersion: s.storiesVersion + 1 })); return;
     case 'hello': return;
   }
 }

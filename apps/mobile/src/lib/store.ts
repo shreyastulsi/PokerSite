@@ -27,11 +27,16 @@ export interface AppState {
   tableLayout: 'one' | 'all';
   /** Whether the table that is waiting on you comes to the front by itself. Set from the table menu. */
   autoJump: boolean;
+  /** Goes up by one each time the server says a story the player can see was posted or taken down. */
+  storiesVersion: number;
+  /** Unread conversations plus friend requests: the dot on the Social tab. */
+  socialWaiting: number;
 }
 
 let state: AppState = {
   ready: false, token: null, me: null, config: null, connected: false,
   tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {}, motion: 'normal', weather: true, askShare: true, tableLayout: 'one', autoJump: true,
+  storiesVersion: 0, socialWaiting: 0,
 };
 const listeners = new Set<() => void>();
 

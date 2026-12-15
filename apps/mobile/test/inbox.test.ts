@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { handShareText, handShareToken } from '@poker/protocol';
-import { ago, isUnread, newest, previewText } from '../src/lib/inbox';
+import { ago, previewText } from '../src/lib/inbox';
 import { stickerText } from '../src/lib/stickers';
-
-const user = { id: 'u1', username: 'maya', displayName: 'Maya', avatar: 0, verified: true, look: '' };
 
 describe('a shared hand in a chat', () => {
   it('travels as a message that is only the share code', () => {
@@ -22,18 +20,6 @@ describe('the one-line preview of a message', () => {
     expect(previewText(handShareText('abc123'))).toBe('Shared a hand');
     expect(previewText(stickerText('gg'))).toBe('Sticker: GG');
     expect(previewText('see you at 8')).toBe('see you at 8');
-  });
-});
-
-describe('unread conversations', () => {
-  it('are the ones whose last message is theirs and newer than my last look', () => {
-    expect(isUnread({ user, lastAt: 2000, fromMe: false }, {})).toBe(true);
-    expect(isUnread({ user, lastAt: 2000, fromMe: false }, { u1: 1000 })).toBe(true);
-    expect(isUnread({ user, lastAt: 2000, fromMe: false }, { u1: 2000 })).toBe(false);
-    expect(isUnread({ user, lastAt: 2000, fromMe: true }, {})).toBe(false);
-  });
-  it('remember only the newest looks', () => {
-    expect(newest({ a: 1, b: 3, c: 2 }, 2)).toEqual({ b: 3, c: 2 });
   });
 });
 

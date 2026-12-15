@@ -10,7 +10,7 @@ export default function SharedHand() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const hand = useLoad(() => api<HandHistory>('GET', `/shared/${token}`), [token]);
   return (
-    <Screen title={hand.data ? `Hand #${hand.data.handNumber}` : 'Shared hand'} back scroll={false} padded={false}>
+    <Screen title={hand.data && hand.data.handNumber > 0 ? `Hand #${hand.data.handNumber}` : 'Shared hand'} back scroll={false} padded={false}>
       {hand.loading && !hand.data ? <Loading /> : null}
       {hand.error ? <Banner tone="negative" text={hand.error} /> : null}
       {hand.data ? <Replayer hand={hand.data} /> : null}

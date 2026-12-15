@@ -44,7 +44,7 @@ async function session(): Promise<void> {
     // Nobody lets a clock run out here: to a person at the table it looks like the game has frozen.
     // The hands-off check still does it, to exercise the timeout rules.
     sleepyOneIn: Number.POSITIVE_INFINITY, wanderOneIn: 1_000_000, chatOneIn: 6, log: (line) => console.log(line),
-    adminToken: process.env.ADMIN_TOKEN ?? 'dev-admin-token', groupChatEveryMs: 60_000,
+    adminToken: process.env.ADMIN_TOKEN ?? 'dev-admin-token', groupChatEveryMs: 60_000, storyEveryMs: 150_000,
   });
   crew = current;
   current.monitor.onProblem = (text) => console.log(`PROBLEM: ${text}`);

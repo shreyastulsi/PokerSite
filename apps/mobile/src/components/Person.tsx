@@ -17,7 +17,9 @@ export function Person(props: { look: Look; size: number; expression?: Expressio
   const id = useArtId();
   const code = encodeLook(props.look);
   const xml = useMemo(() => personSvg(props.look, { expression: props.expression, id }), [code, props.expression, id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <SvgXml xml={xml} width={props.size} height={props.size * 1.1} />;
+  // A size worked out from a measured box can be below nothing until that box has been laid out.
+  const size = Math.max(0, props.size);
+  return <SvgXml xml={xml} width={size} height={size * 1.1} />;
 }
 
 /** A player's avatar in a round frame on its own backdrop, for lists, chat and anywhere small. */

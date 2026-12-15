@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { HandHistory, HandHistorySummary } from '@poker/protocol';
-import { formatCents } from '@poker/protocol';
+import { GAME_LABEL, formatCents } from '@poker/protocol';
+import { inBigBlinds, moneyOf } from '@/lib/social';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Row, Txt } from '@/components/ui';
 import { loadSharedHand } from '@/lib/sharedHands';
@@ -14,6 +15,7 @@ import { colors, radius, space } from '@/theme';
  */
 export function HandCard(props: { hand: HandHistorySummary; large?: boolean }) {
   const { hand, large } = props;
+  const money = moneyOf(hand);
   const won = hand.myNet > 0;
   const board = hand.boards[0] ?? [];
   return (
@@ -25,8 +27,8 @@ export function HandCard(props: { hand: HandHistorySummary; large?: boolean }) {
             : <Txt variant="small" tone="dim">Cards not shown</Txt>}
         </Row>
         <View style={{ alignItems: 'flex-end' }}>
-          <Txt variant={large ? 'h2' : 'h3'} tone={won ? 'positive' : hand.myNet < 0 ? 'negative' : 'dim'}>{formatCents(hand.myNet, { sign: true })}</Txt>
-          <Txt variant="tiny" tone="dim">POT {formatCents(hand.totalPot)}</Txt>
+          <Txt variant={large ? 'h2' : 'h3'} tone={won ? 'positive' : hand.myNet < 0 ? 'negative' : 'dim'}>{money(hand.myNet, { sign: true })}</Txt>
+          <Txt variant="tiny" tone="dim">POT {money(hand.totalPot)}</Txt>
         </View>
       </Row>
       <Row gap={large ? 5 : 3} style={{ marginTop: space.sm, minHeight: (large ? 38 : 26) * 1.4 }}>
@@ -35,7 +37,7 @@ export function HandCard(props: { hand: HandHistorySummary; large?: boolean }) {
           : <Txt variant="small" tone="dim">Won before the flop</Txt>}
       </Row>
       <Txt variant="small" tone="dim" numberOfLines={1} style={{ marginTop: space.sm }}>
-        {hand.game} {formatCents(hand.stakes.smallBlind)}/{formatCents(hand.stakes.bigBlind)} · {hand.tableName}
+        {inBigBlinds(hand) ? `${GAME_LABEL[hand.game]} · big blinds` : `${GAME_LABEL[hand.game]} ${formatCents(hand.stakes.smallBlind)}/${formatCents(hand.stakes.bigBlind)} · ${hand.tableName}`}
       </Txt>
     </View>
   );
