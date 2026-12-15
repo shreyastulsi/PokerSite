@@ -729,6 +729,11 @@ export interface StoryTrayEntry {
   latestAt: Millis;
   /** Set while the poster has an "I'm at this table" item up for a table the viewer may see. */
   live: FriendTable | null;
+  /**
+   * The item a tile for this poster shows: the first the viewer has not opened, or the newest once all are
+   * opened. Null when none of their items has anything left to show (an invitation to a group since closed).
+   */
+  cover: StoryItem | null;
 }
 /** GET /stories/tray?cursor= */
 export interface StoryTray { entries: StoryTrayEntry[]; nextCursor: string | null }

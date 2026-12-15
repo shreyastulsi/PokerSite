@@ -63,6 +63,8 @@ describe('who may see a story, on every route', () => {
     const tray = await viewer.api<StoryTray>('GET', '/stories/tray');
     const entry = tray.entries.find((e) => e.user.id === pat.id);
     expect(entry?.count ?? 0, `${who}: tray`).toBe(sees.length);
+    // The cover a tile shows is one of the items this viewer may open, never another.
+    if (entry?.cover) expect(ids(sees), `${who}: tray cover`).toContain(entry.cover.id);
     const feed = await viewer.api<StoryFeed[]>('GET', '/stories');
     expect((feed.find((f) => f.user.id === pat.id)?.items ?? []).map((i) => i.id).sort(), `${who}: older feed`).toEqual(ids(sees.filter((k) => k.startsWith('H'))));
     if (blocked.includes(viewer) || posterSuspended) {

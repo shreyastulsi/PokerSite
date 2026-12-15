@@ -436,7 +436,7 @@ export function createStories(deps: {
   async function tray(userId: Id, cursor?: string): Promise<StoryTray> {
     limited(userId);
     const rows = await visible(userId, 's.expires_at > $2');
-    const entries: (StoryTrayEntry & { rank: number })[] = [];
+    const entries: (Omit<StoryTrayEntry, 'cover'> & { rank: number; list: StoryRow[] })[] = [];
     for (const [owner, list] of group(rows)) {
       const mine = owner === userId;
       const unseen = list.filter((row) => !row.seen).length;
@@ -444,6 +444,7 @@ export function createStories(deps: {
       entries.push({
         user: publicUserFrom(list[0]!, 'u_'), mine, count: list.length, unseen, latestAt: Math.max(...list.map((row) => row.created_at.getTime())), live,
         rank: mine ? 0 : live ? 1 : unseen > 0 ? 2 : 3,
+        list,
       });
     }
     const order = (a: typeof entries[number], b: typeof entries[number]): number =>
@@ -464,8 +465,14 @@ export function createStories(deps: {
     const page = entries.slice(from, from + STORY_TRAY_PAGE);
     const last = page[page.length - 1];
     const more = from + STORY_TRAY_PAGE < entries.length && last !== undefined;
+    // The covers are built for this page only, through the same step that builds every other item for this viewer.
+    const built = new Map((await toItems(userId, page.flatMap((entry) => entry.list))).map((item) => [item.id, item]));
+    const coverOf = (list: StoryRow[]): StoryItem | null => {
+      const items = list.map((row) => built.get(row.id)).filter((item): item is StoryItem => item !== undefined);
+      return items.find((item) => !item.seen) ?? items[items.length - 1] ?? null;
+    };
     return {
-      entries: page.map(({ rank: _rank, ...entry }) => entry),
+      entries: page.map(({ rank: _rank, list, ...entry }) => ({ ...entry, cover: coverOf(list) })),
       nextCursor: more ? Buffer.from(JSON.stringify([last.rank, last.latestAt, last.user.id]), 'utf8').toString('base64url') : null,
     };
   }
