@@ -1,36 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Conversation, Friend } from '@poker/protocol';
+import type { Conversation, Friend, StoryPost } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
-import { FriendSquare, openFriend } from '@/components/FriendsStrip';
 import { Icon, type IconName } from '@/components/Icons';
-import { FeedPost } from '@/components/social/FeedPost';
+import { FeedTile } from '@/components/social/FeedTile';
 import { StoriesRow } from '@/components/StoriesRow';
-import { Bust, Button, GlassFace, IceFace, Row, Txt, glow } from '@/components/ui';
+import { Bust, Button, GlassFace, Row, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
+import { wallFirstScreen, wallShape } from '@/lib/feedWall';
 import { useLoad, usePoll } from '@/lib/hooks';
-import { friendTables, sortFriends, stakeLabel } from '@/lib/lobby';
+import { sortFriends } from '@/lib/lobby';
 import { stories } from '@/lib/social';
 import { setState, useStore } from '@/lib/store';
-import { colors, radius, space } from '@/theme';
+import { colors, space } from '@/theme';
 
 /** Links written for the old three-pane screen still land in the right place. */
 const oldLink = (value: unknown): '/chats' | '/people' | null =>
   (value === 'chats' || value === 'messages' ? '/chats' : value === 'people' || value === 'friends' || value === 'groups' ? '/people' : null);
 
 /**
- * The Social tab: the stories row, friends who are at a table right now, and the feed (what friends
- * posted today, newest first: invitations to their games and groups, hands, sessions). Chats and
- * People are one tap away at the top right, each with a count when something is waiting. Your own
- * face at the top left opens your profile, where you change your avatar.
+ * The Social tab: the stories row, then the feed as a wall of tiles three across and edge to edge
+ * (what friends posted today, newest first: hands playing by themselves, invitations to their games
+ * and groups, sessions, short posts). A tap opens the post. Chats and People are one tap away at the
+ * top right, each with a count when something is waiting. Your own face at the top left opens your
+ * profile, where you change your avatar.
  */
 export default function Social() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const me = useStore((s) => s.me?.user);
   const storiesVersion = useStore((s) => s.storiesVersion);
-  const [width, setWidth] = useState(0);
+  const [box, setBox] = useState({ width: 0, height: 0 });
   const friends = useLoad(() => api<Friend[]>('GET', '/friends'), []);
   const chats = useLoad(() => api<Conversation[]>('GET', '/messages'), []);
   const feed = useLoad(() => stories.posts(), []);
@@ -43,33 +44,20 @@ export default function Social() {
   const current = sortFriends(list);
   const requests = list.filter((f) => f.state === 'incoming').length;
   const unread = (chats.data ?? []).filter((c) => c.unread > 0).length;
-  const atTables = current.filter((f) => friendTables(f).length > 0);
   const posts = feed.data ?? [];
   // The dot on the Social tab: conversations with something new, and people asking to be friends.
   useEffect(() => { setState({ socialWaiting: unread + requests }); }, [unread, requests]);
 
-  // Only the hand nearest the middle of the screen plays; the rest hold their first frame.
-  const places = useRef(new Map<string, { y: number; height: number }>());
-  const feedTop = useRef(0);
-  const view = useRef({ y: 0, height: 0 });
-  const [playing, setPlaying] = useState<string | null>(null);
-  const choose = useCallback(() => {
-    const middle = view.current.y + view.current.height / 2 - feedTop.current;
-    let best: string | null = null; let gap = Infinity;
-    for (const post of posts) {
-      if (post.item.kind !== 'hand') continue;
-      const place = places.current.get(post.item.id);
-      if (!place) continue;
-      const away = Math.abs(place.y + place.height / 2 - middle);
-      if (away < gap && place.y < middle + view.current.height / 2 && place.y + place.height > middle - view.current.height / 2) { gap = away; best = post.item.id; }
-    }
-    setPlaying(best);
-  }, [posts]);
-  useEffect(() => { choose(); }, [choose]);
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { view.current.y = e.nativeEvent.contentOffset.y; choose(); };
+  // Hands play only while they are on screen. Until the list has said which tiles those are, the first screenful plays.
+  const shape = useMemo(() => wallShape(box.width), [box.width]);
+  const [inView, setInView] = useState<Set<string> | null>(null);
+  const onViewable = useRef((info: { viewableItems: { item: StoryPost }[] }) => {
+    setInView(new Set(info.viewableItems.map((token) => token.item.item.id)));
+  }).current;
+  const viewability = useRef({ itemVisiblePercentThreshold: 25 }).current;
+  const first = wallFirstScreen(shape, box.height);
 
   if (!me) return null;
-  const postWidth = Math.max(0, width - space.lg * 2);
   const corner = (testID: string, icon: IconName, label: string, count: number, to: '/chats' | '/people') => (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={count > 0 ? `${label}, ${count} waiting` : label} onPress={() => router.push(to)} style={styles.round}>
       <GlassFace lit={count > 0} />
@@ -78,8 +66,29 @@ export default function Social() {
     </Pressable>
   );
 
+  const head = (
+    <View style={styles.head}>
+      <StoriesRow />
+      <Row between style={{ marginTop: space.lg }}>
+        <Txt variant="h3">Feed</Txt>
+        <Button small kind="secondary" testID="feed-invite" icon="go" label="Invite friends" onPress={() => router.push('/post?kind=invite')} />
+      </Row>
+    </View>
+  );
+  const empty = !feed.data ? undefined : (
+    <View testID="feed-empty" style={styles.quiet}>
+      <Bear size={120} />
+      <Txt variant="h2" center style={{ marginTop: space.sm }}>{current.length === 0 ? 'Bring your people' : 'Quiet out here'}</Txt>
+      <Txt tone="dim" center style={{ marginTop: 4 }}>{current.length === 0 ? 'Add friends to see their hands and join their games.' : 'Nobody has posted today. Go first.'}</Txt>
+      <Row gap={space.sm} wrap style={{ marginTop: space.lg, justifyContent: 'center' }}>
+        <Button small icon="cards" label="Post a hand" onPress={() => router.push('/post')} />
+        <Button small kind="secondary" icon="search" label="Find people" onPress={() => router.push('/people')} />
+      </Row>
+    </View>
+  );
+
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']} onLayout={(e) => { setWidth(e.nativeEvent.layout.width); view.current.height = e.nativeEvent.layout.height; }}>
+    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <Row between style={styles.top}>
         <Row gap={space.sm}>
           {/* My own face: my profile, where the avatar is changed and my story is posted. */}
@@ -93,56 +102,16 @@ export default function Social() {
           {corner('social-chats', 'chat', 'Chats', unread, '/chats')}
         </Row>
       </Row>
-      <ScrollView testID="social-feed" style={{ flex: 1 }} contentContainerStyle={styles.body} onScroll={onScroll} scrollEventThrottle={64}>
-        <StoriesRow />
-
-        {atTables.length > 0 ? (
-          <View style={{ marginTop: space.lg }}>
-            <Row between style={{ marginBottom: space.sm }}>
-              <Txt variant="h3">Playing now</Txt>
-              <Txt variant="small" tone="positive" style={{ fontWeight: '700' }}>{atTables.length} {atTables.length === 1 ? 'friend' : 'friends'}</Txt>
-            </Row>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-              {atTables.map((f) => {
-                const table = friendTables(f)[0]!;
-                return (
-                  <Pressable key={f.user.id} testID={`now-friend-${f.user.username}`} accessibilityRole="button"
-                    accessibilityLabel={`${f.user.displayName} is playing at ${table.name}. Join.`} onPress={() => openFriend(f)} style={styles.seatCard}>
-                    <FriendSquare user={f.user} size={58} lit expression="happy" count={friendTables(f).length > 1 ? friendTables(f).length : undefined} />
-                    <Txt numberOfLines={1} style={{ fontWeight: '800', marginTop: 6 }}>{f.user.displayName}</Txt>
-                    <Txt variant="tiny" tone="dim" numberOfLines={1}>{table.name}</Txt>
-                    <Txt variant="tiny" tone="accent" numberOfLines={1} style={{ fontWeight: '800' }}>{table.game} · {stakeLabel(table)}</Txt>
-                    <View style={[styles.joinPill, glow]}><IceFace /><Txt variant="small" style={{ fontWeight: '800', color: colors.onAccent }}>{table.member ? 'Join' : 'View'}</Txt></View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
-
-        <View onLayout={(e) => { feedTop.current = e.nativeEvent.layout.y; choose(); }} style={{ marginTop: space.lg }}>
-          <Row between style={{ marginBottom: space.sm }}>
-            <Txt variant="h3">Feed</Txt>
-            <Button small kind="secondary" testID="feed-invite" icon="go" label="Invite friends" onPress={() => router.push('/post?kind=invite')} />
-          </Row>
-          {posts.length > 0 && postWidth > 0 ? posts.map((post) => (
-            <View key={post.item.id} onLayout={(e) => { places.current.set(post.item.id, { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }); if (post.item.kind === 'hand') choose(); }}>
-              <FeedPost post={post} width={postWidth} play={playing === post.item.id} />
-            </View>
-          )) : null}
-          {feed.data && posts.length === 0 ? (
-            <View testID="feed-empty" style={styles.quiet}>
-              <Bear size={120} />
-              <Txt variant="h2" center style={{ marginTop: space.sm }}>{current.length === 0 ? 'Bring your people' : 'Quiet out here'}</Txt>
-              <Txt tone="dim" center style={{ marginTop: 4 }}>{current.length === 0 ? 'Add friends to see their hands and join their games.' : 'Nobody has posted today. Go first.'}</Txt>
-              <Row gap={space.sm} wrap style={{ marginTop: space.lg, justifyContent: 'center' }}>
-                <Button small icon="cards" label="Post a hand" onPress={() => router.push('/post')} />
-                <Button small kind="secondary" icon="search" label="Find people" onPress={() => router.push('/people')} />
-              </Row>
-            </View>
-          ) : null}
-        </View>
-      </ScrollView>
+      <FlatList
+        testID="social-feed" style={{ flex: 1 }} contentContainerStyle={styles.body}
+        data={shape.tileWidth > 0 ? posts : []} keyExtractor={(post) => post.item.id}
+        numColumns={shape.columns} columnWrapperStyle={{ gap: shape.gap, marginBottom: shape.gap }}
+        ListHeaderComponent={head} ListEmptyComponent={empty}
+        onViewableItemsChanged={onViewable} viewabilityConfig={viewability}
+        renderItem={({ item, index }) => (
+          <FeedTile post={item} width={shape.tileWidth} height={shape.tileHeight} play={inView ? inView.has(item.item.id) : index < first} />
+        )}
+      />
     </SafeAreaView>
   );
 }
@@ -150,11 +119,10 @@ export default function Social() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   top: { paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 52 },
-  body: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 110 },
+  body: { paddingTop: space.sm, paddingBottom: 110 },
+  head: { paddingHorizontal: space.lg, paddingBottom: space.sm },
   me: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.accent },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  quiet: { alignItems: 'center', paddingVertical: space.xl },
-  seatCard: { width: 132, alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingVertical: space.md, paddingHorizontal: space.sm },
-  joinPill: { marginTop: space.sm, alignSelf: 'stretch', minHeight: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  quiet: { alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.lg },
 });

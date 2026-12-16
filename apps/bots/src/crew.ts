@@ -357,8 +357,8 @@ export class Crew {
       const roll = this.rng();
       // The second and third posts of a run are an invitation and a line, so every kind is there to look at early on.
       const kind = !agent ? 'text'
-        : this.storiesPosted === 1 ? 'invite' : this.storiesPosted === 2 ? 'text' : this.storiesPosted === 4 ? 'live'
-          : roll < 0.5 ? 'hand' : roll < 0.72 ? 'invite' : roll < 0.84 ? 'text' : roll < 0.93 ? 'live' : 'recap';
+        : this.storiesPosted === 1 ? 'invite' : this.storiesPosted === 2 ? 'text'
+          : roll < 0.55 ? 'hand' : roll < 0.77 ? 'invite' : roll < 0.92 ? 'text' : 'recap';
       if (kind === 'hand') {
         const hands = await client.api<HandHistorySummary[]>('GET', '/hands');
         // The most interesting of its last few hands that it has not posted yet: the one that moved the most chips.
@@ -371,8 +371,6 @@ export class Crew {
         await client.api('POST', '/stories', { kind: 'text', text: next(STORY_LINES), style: pick(STORY_SKIES) });
       } else if (kind === 'invite') {
         await client.api('POST', '/stories', { kind: 'invite', tableId: agent!.tableId, caption: pick(INVITE_CAPTIONS) || undefined });
-      } else if (kind === 'live') {
-        await client.api('POST', '/stories', { kind: 'live', tableId: agent!.tableId });
       } else {
         await client.api('POST', '/stories', { kind: 'recap', showResult: this.rng() < 0.5 });
       }

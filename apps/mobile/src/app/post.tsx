@@ -18,13 +18,12 @@ import { mySocial, stories } from '@/lib/social';
 import { notify, useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
-type Kind = 'hand' | 'text' | 'recap' | 'invite' | 'live';
+type Kind = 'hand' | 'text' | 'recap' | 'invite';
 const KINDS: { key: Kind; label: string; icon: IconName }[] = [
   { key: 'hand', label: 'Hand', icon: 'cards' },
   { key: 'invite', label: 'Invite', icon: 'group' },
   { key: 'text', label: 'Post', icon: 'chat' },
   { key: 'recap', label: 'Recap', icon: 'eye' },
-  { key: 'live', label: 'Live', icon: 'play' },
 ];
 const RULES = [
   'Be kind. No bullying, hate or threats.',
@@ -94,7 +93,6 @@ export default function Post() {
   const [sky, setSky] = useState<StoryStyle>('aurora');
   const [showResult, setShowResult] = useState(false);
   const [invite, setInvite] = useState<{ tableId?: Id; groupId?: Id } | null>(params.table ? { tableId: params.table } : params.group ? { groupId: params.group } : null);
-  const [liveTable, setLiveTable] = useState<Id | null>(params.table ?? null);
   const [audience, setAudience] = useState<StoryAudience>('friends');
   const [audienceGroup, setAudienceGroup] = useState<Id | null>(null);
   const [to, setTo] = useState<Id[]>([]);
@@ -119,7 +117,6 @@ export default function Post() {
   }, [handId]);
 
   const seated = useMemo(() => tables.data ?? [], [tables.data]);
-  useEffect(() => { if (kind === 'live' && !liveTable && seated[0]) setLiveTable(seated[0].id); }, [kind, liveTable, seated]);
   useEffect(() => {
     if (kind !== 'invite' || invite) return;
     if (seated[0]) setInvite({ tableId: seated[0].id });
@@ -137,7 +134,6 @@ export default function Post() {
   const friendTable = (t: TableSummary) => ({ tableId: t.id, name: t.config.name, game: t.config.game, smallBlind: t.config.smallBlind, bigBlind: t.config.bigBlind, seats: t.config.seats, seated: t.seated, groupId: t.groupId, groupName: t.groupName, member: true });
   const inviteTable = invite?.tableId ? seated.find((t) => t.id === invite.tableId) : undefined;
   const inviteGroup = invite?.groupId ? groups.data?.mine.find((g) => g.id === invite.groupId) : undefined;
-  const live = liveTable ? seated.find((t) => t.id === liveTable) : undefined;
 
   /** What the preview draws for everything but a hand. Null while there is nothing to show yet. */
   const body: Exclude<StoryBody, { kind: 'hand' }> | null =
@@ -145,8 +141,7 @@ export default function Post() {
       : kind === 'recap' ? recap
         : kind === 'invite' ? (inviteTable ? { kind: 'invite', table: friendTable(inviteTable), group: null }
           : inviteGroup ? { kind: 'invite', table: null, group: { id: inviteGroup.id, name: inviteGroup.name, privacy: inviteGroup.privacy, memberCount: inviteGroup.memberCount, member: true, inviteCode: '' } } : null)
-          : kind === 'live' ? (live ? { kind: 'live', table: friendTable(live) } : null)
-            : null;
+          : null;
 
   const muted = social.data?.status === 'muted';
   const textBlocked = kind === 'text' && social.data?.canPostText === false;
@@ -154,8 +149,7 @@ export default function Post() {
     kind === 'hand' ? !!handId
       : kind === 'text' ? text.trim().length > 0
         : kind === 'recap' ? recap !== null
-          : kind === 'invite' ? !!(inviteTable || inviteGroup)
-            : !!live;
+          : !!(inviteTable || inviteGroup);
   const audienceReady = audience !== 'group' || !!audienceGroup;
 
   const request = (): PostStoryRequest => {
@@ -163,7 +157,6 @@ export default function Post() {
     if (kind === 'text') return { ...common, kind: 'text', text: text.trim(), style: sky };
     if (kind === 'recap') return { ...common, kind: 'recap', showResult };
     if (kind === 'invite') return { ...common, kind: 'invite', ...(inviteTable ? { tableId: inviteTable.id } : { groupId: inviteGroup!.id }) };
-    if (kind === 'live') return { ...common, kind: 'live', tableId: live!.id };
     return { ...common, kind: 'hand', handId: handId!, amounts: dollars ? 'exact' : 'bb', hideNames };
   };
   const upload = async () => {
@@ -223,9 +216,7 @@ export default function Post() {
         ) : (
           <View style={[styles.empty, { width, height: 200 }]}>
             <Txt tone="dim" center>
-              {kind === 'recap' ? 'Nothing to recap yet. Play a few hands today first.'
-                : kind === 'live' ? 'Sit down at a table first, then tell your friends where you are.'
-                  : 'Join a group or sit at a table to invite people to it.'}
+              {kind === 'recap' ? 'Nothing to recap yet. Play a few hands today first.' : 'Join a group or sit at a table to invite people to it.'}
             </Txt>
             {kind !== 'recap' ? <Button small label="Find a table" icon="play" onPress={() => router.replace('/home')} style={{ marginTop: space.md }} /> : null}
           </View>
@@ -265,15 +256,15 @@ export default function Post() {
 
       {kind === 'recap' && recap ? <Toggle testID="post-result" label="Show how I did" hint="Up or down, in big blinds. Never dollars" value={showResult} onChange={setShowResult} /> : null}
 
-      {kind === 'invite' || kind === 'live' ? (
+      {kind === 'invite' ? (
         <View style={styles.picker}>
           {seated.map((t) => {
-            const on = kind === 'live' ? liveTable === t.id : invite?.tableId === t.id;
-            return <Chip key={t.id} testID={`post-table-${t.id}`} label={t.config.name} selected={on} onPress={() => (kind === 'live' ? setLiveTable(t.id) : setInvite({ tableId: t.id }))} />;
+            const on = invite?.tableId === t.id;
+            return <Chip key={t.id} testID={`post-table-${t.id}`} label={t.config.name} selected={on} onPress={() => setInvite({ tableId: t.id })} />;
           })}
-          {kind === 'invite' ? (groups.data?.mine ?? []).map((g) => (
+          {(groups.data?.mine ?? []).map((g) => (
             <Chip key={g.id} testID={`post-group-${g.id}`} label={`${g.name} (group)`} selected={invite?.groupId === g.id} onPress={() => setInvite({ groupId: g.id })} />
-          )) : null}
+          ))}
         </View>
       ) : null}
 
