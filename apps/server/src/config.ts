@@ -87,6 +87,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     stakes: [
       { smallBlind: 5, bigBlind: 10 }, { smallBlind: 10, bigBlind: 20 }, { smallBlind: 25, bigBlind: 50 },
       { smallBlind: 50, bigBlind: 100 }, { smallBlind: 100, bigBlind: 200 }, { smallBlind: 200, bigBlind: 500 },
+      { smallBlind: 500, bigBlind: 1000 },
     ],
     seatOptions: [2, 6, 9],
     maxTablesPerPlayer: Number(env.MAX_TABLES_PER_PLAYER ?? 3),

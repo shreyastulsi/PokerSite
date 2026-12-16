@@ -36,7 +36,7 @@ The admin console is at `http://localhost:8787/admin`. The development token is 
 
 ## Play against robots
 
-With the server running, fill the app with robots: eleven tables at five blind levels, three public groups, and a ready-made friends list.
+With the server running, fill the app with robots: thirteen tables at six blind levels, three public groups, and a ready-made friends list.
 
 ```bash
 npm run bots
@@ -49,6 +49,8 @@ npm run bots
 | Main Room | Four Card Friday | Omaha $0.05/$0.10 | 3 of 6 seats |
 | Main Room | Action Only | Hold'em $0.05/$0.10 with straddles, bomb pots and run it twice | 4 of 6 seats |
 | Main Room | Quarter Game | Hold'em $0.25/$0.50 | 3 of 6 seats |
+| Main Room | High Stakes Hold'em | Hold'em $5/$10 | 4 of 6 seats |
+| Main Room | High Stakes Omaha | Omaha $5/$10 | 4 of 6 seats |
 | Night Owls | Owls: Hold'em | Hold'em $0.10/$0.20 | 3 of 6 seats |
 | Night Owls | Owls: Omaha | Omaha $0.10/$0.20 | 3 of 6 seats |
 | Omaha Club | Club: Pot-Limit | Omaha $0.25/$0.50 | 3 of 6 seats |
@@ -56,7 +58,7 @@ npm run bots
 | High Tide | Tide: Full ring | Hold'em $0.50/$1 | 5 of 9 seats |
 | High Tide | Tide: Deep | Hold'em $1/$2 with straddles | 3 of 6 seats |
 
-Open the client and sign in. Within a few seconds fourteen robots are your friends: ten at tables across the four groups, two online and not playing, two offline, so the two rows of friends on the home screen show friends at a table and friends who are only online (the bar under them opens the grid out to the offline ones). Three of the robots, Ada, Jo and Cal, sit at two tables at once (`guests` in `apps/bots/src/tables.ts`), so a friend at several tables can be seen. The home screen lists the Main Room tables; join Night Owls, Omaha Club or High Tide from the Social tab to see theirs. Sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
+Open the client and sign in. Within a few seconds sixteen robots are your friends: twelve at tables across the four groups, two online and not playing, two offline, so the two rows of friends on the home screen show friends at a table and friends who are only online (the bar under them opens the grid out to the offline ones). Three of the robots, Ada, Jo and Cal, sit at two tables at once (`guests` in `apps/bots/src/tables.ts`), so a friend at several tables can be seen. The home screen lists the Main Room tables; join Night Owls, Omaha Club or High Tide from the Social tab to see theirs. Sit in any open seat. Like any new player, you are dealt in when the big blind reaches you, so you may watch a hand or two first.
 
 The friends are added through a set-up route on the server (`POST /admin/api/dev/friendships`) that needs the admin token and is refused while real money is on. `ADMIN_TOKEN` tells the robots the token (default: the development one). Nothing on screen says "bot": the robots show by first name ("Ada", "Bo" and so on), sign up with ordinary-looking usernames (`ada07`, `bo22`; `botUsername` in `apps/bots/src/tables.ts`) and sit at tables with ordinary names, so the app can be judged as it would look with real players. A data folder made before this change keeps its old `bot_` usernames and table names; start with a fresh one to see the new ones. The robots say something in their group's chat about once a minute.
 

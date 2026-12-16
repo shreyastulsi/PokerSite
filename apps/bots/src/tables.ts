@@ -13,6 +13,11 @@ export interface BotSpec {
   checkOnly?: boolean;
   /** Becomes a friend of every person who signs up, so a new account has friends to see playing. */
   friend?: boolean;
+  /**
+   * The robot's own place in the phone numbers (see botPhone). Left out, it is counted from the robot's place in TABLES.
+   * A robot added after the loungers were numbered carries its own, so nobody already signed up changes number.
+   */
+  phone?: number;
 }
 
 export interface GroupSpec {
@@ -44,6 +49,9 @@ export const GROUPS: GroupSpec[] = [
   { name: 'Omaha Club', description: 'Four cards only. Pot-limit Omaha at two levels, six-handed and heads-up.' },
   { name: 'High Tide', description: 'The bigger games: a nine-handed table and a deep six-max.' },
 ];
+
+/** The $5/$10 level: its place in the server's list of stakes. */
+const FIVE_TEN = 6;
 
 /** The ready-made tables. Every seat not listed here is left open for people. */
 export const TABLES: TableSpec[] = [
@@ -178,6 +186,31 @@ export const TABLES: TableSpec[] = [
       { name: 'hope', style: 'mixed', friend: true },
       { name: 'ike', style: 'caller' },
       { name: 'jan', style: 'mixed' },
+    ],
+  },
+  // The $5/$10 games, in the main room. These robots carry their own phone numbers (the loungers took 37 to 40).
+  {
+    name: "High Stakes Hold'em",
+    purpose: '$5/$10 no-limit, six-handed',
+    settings: { game: 'NLH', seats: 6, runItTwice: 'ask' },
+    stake: FIVE_TEN,
+    bots: [
+      { name: 'theo', style: 'mixed', friend: true, phone: 41 },
+      { name: 'mira', style: 'mixed', phone: 42 },
+      { name: 'dane', style: 'caller', phone: 43 },
+      { name: 'rosa', style: 'mixed', phone: 44 },
+    ],
+  },
+  {
+    name: 'High Stakes Omaha',
+    purpose: '$5/$10 pot-limit Omaha, six-handed',
+    settings: { game: 'PLO4', seats: 6, runItTwice: 'ask' },
+    stake: FIVE_TEN,
+    bots: [
+      { name: 'noor', style: 'mixed', friend: true, phone: 45 },
+      { name: 'sam', style: 'caller', phone: 46 },
+      { name: 'lena', style: 'mixed', phone: 47 },
+      { name: 'drew', style: 'mixed', phone: 48 },
     ],
   },
 ];

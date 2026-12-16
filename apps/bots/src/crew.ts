@@ -168,10 +168,12 @@ export class Crew {
     let index = 0;
     for (const table of TABLES) {
       for (const spec of table.bots) {
-        index += 1; // counted even when skipped, so a robot keeps the same phone number in both modes
+        // Counted even when skipped, so a robot keeps the same phone number in both modes. A robot with a number of its own is not counted.
+        if (spec.phone === undefined) index += 1;
+        const phone = spec.phone ?? index;
         if (spec.checkOnly && mode !== 'check') continue;
-        const client = await BotClient.signIn(url, botPhone(index), botUsername(spec.name));
-        await introduce(client, spec.name, index);
+        const client = await BotClient.signIn(url, botPhone(phone), botUsername(spec.name));
+        await introduce(client, spec.name, phone);
         const me = await client.api<Me>('POST', '/me/location', { latitude: 36.78, longitude: -119.42, accuracyMeters: 10, devState: 'CA' });
         if (!me.eligibility.canPlay) throw new Error(`${spec.name} may not play: ${me.eligibility.reason ?? 'the server refused its location'}`);
         const buyIn = buyInOf(table);

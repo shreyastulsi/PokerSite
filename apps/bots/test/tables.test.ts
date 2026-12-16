@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '@poker/server';
+import { LOUNGERS, TABLES, botPhone, botUsername } from '../src/tables';
+
+/** The phone number each robot signs in with, worked out the way the crew does it. */
+function phones(): Map<string, number> {
+  const out = new Map<string, number>();
+  let index = 0;
+  for (const table of TABLES) {
+    for (const bot of table.bots) {
+      if (bot.phone === undefined) index += 1;
+      out.set(bot.name, bot.phone ?? index);
+    }
+  }
+  for (const lounger of LOUNGERS) { index += 1; out.set(lounger.name, index); }
+  return out;
+}
+
+describe('the ready-made tables', () => {
+  it('gives every robot its own name, handle and phone number', () => {
+    const names = [...TABLES.flatMap((table) => table.bots.map((bot) => bot.name)), ...LOUNGERS.map((l) => l.name)];
+    expect(new Set(names).size).toBe(names.length);
+    expect(new Set(names.map(botUsername)).size).toBe(names.length);
+    const numbers = [...phones().values()];
+    expect(new Set(numbers).size).toBe(numbers.length);
+    // botPhone writes two digits, inside the range set aside for fiction.
+    for (const n of numbers) { expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(100); expect(botPhone(n)).toMatch(/^20255501\d\d$/); }
+  });
+
+  it('leaves the numbers of robots that already exist alone', () => {
+    const all = phones();
+    // Signed up long before the $5/$10 tables were added: a changed number would be a different account.
+    expect(all.get('ada')).toBe(1);
+    expect(all.get('jan')).toBe(36);
+    expect(LOUNGERS.map((l) => all.get(l.name))).toEqual([37, 38, 39, 40]);
+  });
+
+  it('has a $5/$10 Hold\'em game and a $5/$10 Omaha game in the main room, with seats left for people', () => {
+    const stakes = loadConfig({}).stakes;
+    const big = TABLES.filter((table) => {
+      const stake = stakes[Math.min(table.stake ?? 0, stakes.length - 1)]!;
+      return stake.smallBlind === 500 && stake.bigBlind === 1000;
+    });
+    expect(big.map((table) => table.settings.game).sort()).toEqual(['NLH', 'PLO4']);
+    for (const table of big) {
+      expect(table.group).toBeUndefined();
+      expect(table.bots.length).toBeGreaterThanOrEqual(3);
+      expect(table.bots.length).toBeLessThan(table.settings.seats ?? 6);
+      expect(table.bots.some((bot) => bot.friend)).toBe(true);
+      expect(table.bots.every((bot) => bot.phone !== undefined && !bot.checkOnly)).toBe(true);
+    }
+  });
+
+  it('never points a table at a stake the server does not offer', () => {
+    const stakes = loadConfig({}).stakes;
+    for (const table of TABLES) expect(table.stake ?? 0).toBeLessThan(stakes.length);
+  });
+});
