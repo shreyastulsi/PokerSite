@@ -8,7 +8,7 @@ import { FriendSquare, openFriend } from '@/components/FriendsStrip';
 import { Icon, type IconName } from '@/components/Icons';
 import { FeedPost } from '@/components/social/FeedPost';
 import { StoriesRow } from '@/components/StoriesRow';
-import { Button, GlassFace, IceFace, Row, Txt, glow } from '@/components/ui';
+import { Bust, Button, GlassFace, IceFace, Row, Txt, glow } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLoad, usePoll } from '@/lib/hooks';
 import { friendTables, sortFriends, stakeLabel } from '@/lib/lobby';
@@ -23,7 +23,8 @@ const oldLink = (value: unknown): '/chats' | '/people' | null =>
 /**
  * The Social tab: the stories row, friends who are at a table right now, and the feed (what friends
  * posted today, newest first: invitations to their games and groups, hands, sessions). Chats and
- * People are one tap away at the top right, each with a count when something is waiting.
+ * People are one tap away at the top right, each with a count when something is waiting. Your own
+ * face at the top left opens your profile, where you change your avatar.
  */
 export default function Social() {
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -80,7 +81,13 @@ export default function Social() {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']} onLayout={(e) => { setWidth(e.nativeEvent.layout.width); view.current.height = e.nativeEvent.layout.height; }}>
       <Row between style={styles.top}>
-        <Txt variant="h1">Social</Txt>
+        <Row gap={space.sm}>
+          {/* My own face: my profile, where the avatar is changed and my story is posted. */}
+          <Pressable testID="social-me" accessibilityRole="button" accessibilityLabel="My profile" onPress={() => router.push(`/player/${me.id}`)} style={styles.me}>
+            <Bust user={me} size={40} />
+          </Pressable>
+          <Txt variant="h1">Social</Txt>
+        </Row>
         <Row gap={space.sm}>
           {corner('social-people', 'social', 'People and groups', requests, '/people')}
           {corner('social-chats', 'chat', 'Chats', unread, '/chats')}
@@ -144,6 +151,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   top: { paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 52 },
   body: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 110 },
+  me: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.accent },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   quiet: { alignItems: 'center', paddingVertical: space.xl },
