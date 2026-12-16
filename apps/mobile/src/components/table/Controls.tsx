@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { Card, HandView, LegalActions, PlayerAction, TableView } from '@poker/protocol';
-import { PlayingCard } from '@/components/PlayingCard';
+import type { HandView, LegalActions, PlayerAction, TableView } from '@poker/protocol';
 import { PRESETS, clampRaise, potRaise, typedRaise } from '@/lib/betSizing';
 import { offerAhead, type Queued } from '@/lib/preAction';
 import { colors, radius, space } from '@/theme';
@@ -68,6 +67,9 @@ export interface Raise {
   sizing: BetSizing;
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** What is being typed into the amount box, until it is taken as the amount. Null when nothing is. */
+  typed: string | null;
+  setTyped: (typed: string | null) => void;
   /** True for a moment after the question changes, while the buttons must not take a tap. */
   guarded: boolean;
 }
@@ -77,12 +79,14 @@ export function useRaise(view: TableView | null | undefined): Raise {
   const live = !!view?.me?.legal;
   const sizing = useBetSizing(hand, offer);
   const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState<string | null>(null);
   const question = hand ? `${view?.id}:${hand.handId}:${hand.street}:${hand.currentBet}` : `${view?.id}`;
-  useEffect(() => { setOpen(false); }, [question, live]);
+  useEffect(() => { setOpen(false); setTyped(null); }, [question, live]);
   const asked = useRef(question);
   const changedAt = useRef(0);
   if (asked.current !== question) { asked.current = question; changedAt.current = Date.now(); }
-  return { offer, live, sizing, open: open && live && !!offer?.canRaise && offer.maxRaiseTo > 0, setOpen, guarded: Date.now() - changedAt.current < BET_GUARD_MS };
+  const close = (next: boolean) => { setTyped(null); setOpen(next); };
+  return { offer, live, sizing, open: open && live && !!offer?.canRaise && offer.maxRaiseTo > 0, setOpen: close, typed, setTyped, guarded: Date.now() - changedAt.current < BET_GUARD_MS };
 }
 
 function ActionButton(props: {
@@ -106,7 +110,7 @@ function ActionButton(props: {
 
 /** How tall the row of buttons is: on a table by itself, and on a table sharing the page. */
 export const ACTION_ROW_HEIGHT = 60;
-export const ACTION_ROW_COMPACT = 52;
+export const ACTION_ROW_COMPACT = 46;
 
 /**
  * One table's buttons: fold, check or call, and raise. Nothing else is on show until Raise is
@@ -144,7 +148,8 @@ export function ActionRow(props: {
   return (
     <View testID={live ? 'actions-live' : 'actions-ahead'} style={[styles.actionRow, { height }]}>
       {showFold ? (
-        <ActionButton testID="action-fold" kind="fold" label={offer.canCheck ? 'Check/Fold' : 'Fold'} chosen={chosen('fold')} disabled={props.busy} compact={compact}
+        <ActionButton testID="action-fold" kind="fold" label={offer.canCheck && !compact ? 'Check/Fold' : 'Fold'} verb={offer.canCheck && compact ? 'Check or' : undefined}
+          accessibilityLabel={offer.canCheck ? 'Check, or fold to a bet' : 'Fold'} chosen={chosen('fold')} disabled={props.busy} compact={compact}
           onPress={press('fold', 0, { type: 'fold' })} />
       ) : null}
       {offer.canCheck ? (
@@ -167,21 +172,30 @@ export function ActionRow(props: {
 }
 
 /**
- * The sizing panel, opened by Raise: the amount (it can be typed), the ready-made sizes (the
- * smallest raise, half the pot, three quarters, the pot, and everything; a pot-limit game has no
- * "All in", there the pot is the most), a slider with a step of one big blind either side, and
- * the two ways out. The button that sends always reads the exact amount it will send.
+ * Sizing a raise, opened by Raise. It comes in two parts, so the player's cards and stack are
+ * never covered while they decide:
  *
- * On a table by itself it has room for your cards and your stack. On a table sharing the page it
- * is three short rows.
+ * `sizes` lies over the bottom of the table, just above that table's buttons: the amount (it can
+ * be typed), the ready-made sizes (the smallest raise, half the pot, three quarters, the pot, and
+ * everything; a pot-limit game has no "All in", there the pot is the most) and a slider with a
+ * step of one big blind either side.
+ *
+ * `buttons` takes the place of fold, call and raise: Back, and the button that sends, which always
+ * reads the exact amount it will send and what that comes to in big blinds.
+ *
+ * Both read the same state (the table's own `useRaise`). `compact` is the size for a table that
+ * shares the page.
  */
 export function RaisePanel(props: {
+  part: 'sizes' | 'buttons';
   offer: LegalActions; currentBet: number; bigBlind: number; allIn: boolean; sizing: BetSizing; money: (cents: number) => string;
-  stack?: number; cards?: Card[]; strength?: string | null; compact?: boolean; busy: boolean;
+  typed: string | null; setTyped: (typed: string | null) => void;
+  compact?: boolean; busy: boolean;
+  /** For `sizes`: how far above the bottom of its parent it sits (a number, or '100%' to sit on top of the parent). */
+  above?: number | `${number}%`;
   onBack: () => void; onConfirm: (action: PlayerAction) => void;
 }) {
-  const { offer, sizing, bigBlind, money, compact } = props;
-  const [typed, setTyped] = useState<string | null>(null);
+  const { offer, sizing, bigBlind, money, compact, typed, setTyped } = props;
   // What is in the box counts even before the keyboard is put away: the button sends what it reads.
   const typedTo = typed === null ? null : typedRaise(offer, typed);
   const amount = typedTo ?? clampRaise(offer, sizing.amount);
@@ -190,54 +204,41 @@ export function RaisePanel(props: {
   const everything = amount >= offer.maxRaiseTo;
   const verb = everything && props.allIn ? 'All in' : offer.isBet ? 'Bet' : 'Raise to';
   const blinds = amount / Math.max(1, bigBlind);
+
+  if (props.part === 'buttons') {
+    return (
+      <View testID="raise-send" style={[styles.actionRow, { height: compact ? ACTION_ROW_COMPACT : ACTION_ROW_HEIGHT }]}>
+        <ActionButton testID="raise-back" kind="passive" label="Back" accessibilityLabel="Back to fold, call and raise" compact={compact} onPress={props.onBack} />
+        <ActionButton testID="raise-confirm" kind="go" wide verb={`${verb} · ${blinds.toFixed(blinds % 1 === 0 ? 0 : 1)} BB`} label={money(amount)}
+          accessibilityLabel={`${verb} ${money(amount)}`} disabled={props.busy} compact={compact}
+          onPress={() => props.onConfirm({ type: offer.isBet ? 'bet' : 'raise', amount })} />
+      </View>
+    );
+  }
+
   const chips = [
     { label: 'Min', says: offer.isBet ? 'The smallest bet' : 'The smallest raise', to: offer.minRaiseTo },
     ...PRESETS.map((p) => ({ label: p.label, says: p.says, to: potRaise(offer, props.currentBet, p.fraction) })),
     ...(props.allIn ? [{ label: 'All in', says: 'All in', to: offer.maxRaiseTo }] : []),
   ];
-  const chipHeight = compact ? 38 : 42;
-  const sliderHeight = compact ? 34 : 38;
-  const box = (
-    <TextInput
-      testID="bet-amount" accessibilityLabel="Your bet in dollars" keyboardType="decimal-pad" selectTextOnFocus
-      value={typed ?? (amount / 100).toFixed(2)} onChangeText={setTyped} onBlur={applyTyped} onSubmitEditing={applyTyped}
-      style={[styles.amountInput, compact ? { width: 78, height: chipHeight, fontSize: 15 } : { width: 124, height: 44, fontSize: 22 }]} />
-  );
-  const chipRow = (
-    <View style={[styles.chipRow, compact && { flex: 1 }]} testID="size-chips">
-      {chips.map((chip) => (
-        <Pressable key={chip.label} testID={`size-${chip.label.toLowerCase().replace(' ', '')}`} accessibilityRole="button" accessibilityLabel={chip.says}
-          onPress={() => set(chip.to)} style={[styles.chip, { height: chipHeight }, amount === clampRaise(offer, chip.to) && styles.chipOn]}>
-          <Text style={[styles.chipText, compact && { fontSize: 13 }]} numberOfLines={1}>{chip.label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
+  const chipHeight = compact ? 38 : 44;
+  const sliderHeight = compact ? 34 : 40;
   return (
-    <View testID="raise-panel" style={[styles.panel, compact && styles.panelCompact]}>
-      {compact ? (
-        <View style={styles.panelRow}>{box}{chipRow}</View>
-      ) : (
-        <>
-          <View style={[styles.panelRow, { height: 46 }]}>
-            {props.cards && props.cards.length > 0 ? (
-              <View style={{ flexDirection: 'row' }}>
-                {props.cards.map((card, i) => <View key={card} style={{ marginLeft: i === 0 ? 0 : -12 }}><PlayingCard card={card} width={31} /></View>)}
-              </View>
-            ) : null}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              {props.strength ? <Text style={styles.panelStrength} numberOfLines={1}>{props.strength}</Text> : null}
-              {props.stack !== undefined ? <Text testID="raise-stack" style={styles.panelNote} numberOfLines={1}>Stack {money(props.stack)}</Text> : null}
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.yourBetLabel}>{verb}</Text>
-              <Text style={styles.panelNote}>{`${blinds.toFixed(blinds % 1 === 0 ? 0 : 1)} BB`}</Text>
-            </View>
-            {box}
-          </View>
-          {chipRow}
-        </>
-      )}
+    <View testID="raise-panel" style={[styles.panel, compact && styles.panelCompact, props.above !== undefined && { bottom: props.above }]}>
+      <View style={styles.panelRow}>
+        <TextInput
+          testID="bet-amount" accessibilityLabel="Your bet in dollars" keyboardType="decimal-pad" selectTextOnFocus
+          value={typed ?? (amount / 100).toFixed(2)} onChangeText={setTyped} onBlur={applyTyped} onSubmitEditing={applyTyped}
+          style={[styles.amountInput, compact ? { width: 78, height: chipHeight, fontSize: 15 } : { width: 92, height: chipHeight, fontSize: 18 }]} />
+        <View style={styles.chipRow} testID="size-chips">
+          {chips.map((chip) => (
+            <Pressable key={chip.label} testID={`size-${chip.label.toLowerCase().replace(' ', '')}`} accessibilityRole="button" accessibilityLabel={chip.says}
+              onPress={() => set(chip.to)} style={[styles.chip, { height: chipHeight }, amount === clampRaise(offer, chip.to) && styles.chipOn]}>
+              <Text style={[styles.chipText, compact && { fontSize: 13 }]} numberOfLines={1}>{chip.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
       <View style={[styles.panelRow, { height: sliderHeight }]} testID="size-slider">
         <Pressable accessibilityRole="button" accessibilityLabel="One big blind less" onPress={() => set(amount - bigBlind)} style={[styles.stepper, { width: sliderHeight, height: sliderHeight, borderRadius: sliderHeight / 2 }]}>
           <Text style={styles.stepperText}>−</Text>
@@ -249,11 +250,6 @@ export function RaisePanel(props: {
           <Text style={styles.stepperText}>+</Text>
         </Pressable>
       </View>
-      <View style={[styles.actionRow, { height: compact ? ACTION_ROW_COMPACT : 56 }]}>
-        <ActionButton testID="raise-back" kind="passive" label="Back" accessibilityLabel="Back to fold, call and raise" compact={compact} onPress={props.onBack} />
-        <ActionButton testID="raise-confirm" kind="go" wide verb={verb} label={money(amount)} accessibilityLabel={`${verb} ${money(amount)}`} disabled={props.busy} compact={compact}
-          onPress={() => props.onConfirm({ type: offer.isBet ? 'bet' : 'raise', amount })} />
-      </View>
     </View>
   );
 }
@@ -263,19 +259,16 @@ const styles = StyleSheet.create({
   off: { opacity: 0.32 },
   // The sizing panel lies over the bottom of its table, growing upward from the buttons it replaces.
   panel: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, gap: 6, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md,
+    position: 'absolute', left: 0, right: 0, bottom: 0, gap: 6, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.sm,
     backgroundColor: colors.dock, borderTopWidth: 1, borderColor: colors.border, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
     boxShadow: '0 -6px 18px rgba(0,0,0,0.28)',
   },
-  panelCompact: { paddingHorizontal: 6, paddingTop: 6, paddingBottom: 6, borderWidth: 1, borderRadius: radius.md, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
+  panelCompact: { paddingHorizontal: 6, paddingTop: 6, paddingBottom: 6, borderWidth: 0, borderTopWidth: 1, borderRadius: 0, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
   panelRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  panelStrength: { color: colors.accent, fontSize: 13, lineHeight: 16, fontWeight: '800' },
-  panelNote: { color: colors.textDim, fontSize: 12, lineHeight: 15, fontVariant: ['tabular-nums'] },
-  chipRow: { flexDirection: 'row', gap: 4, alignSelf: 'stretch' },
+  chipRow: { flex: 1, flexDirection: 'row', gap: 4 },
   chip: { flex: 1, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.border },
   chipOn: { borderColor: colors.accent, borderWidth: 2 },
   chipText: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  yourBetLabel: { color: colors.textDim, fontSize: 10, lineHeight: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
   stepper: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   stepperText: { color: colors.text, fontSize: 20, fontWeight: '700', lineHeight: 22 },
   amountInput: { paddingVertical: 0, borderRadius: radius.md, backgroundColor: colors.surfaceSunken, color: colors.text, textAlign: 'center', fontWeight: '800', borderWidth: 1.5, borderColor: colors.accent, fontVariant: ['tabular-nums'] },
@@ -297,5 +290,5 @@ const styles = StyleSheet.create({
   // The small word over the amount on a two-line button.
   actionVerb: { color: colors.textDim, fontSize: 10, lineHeight: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
   actionText: { color: colors.text, fontSize: 18, lineHeight: 22, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  actionTextCompact: { fontSize: 16, lineHeight: 19 },
+  actionTextCompact: { fontSize: 15, lineHeight: 18 },
 });

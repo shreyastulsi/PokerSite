@@ -247,6 +247,12 @@ export default function TableScreen() {
     onSitIn: (at) => run(() => send({ type: 'table.sitOut', tableId: at, sitOut: false })),
     onMenu: (at) => { go(at); setMenu(true); },
   };
+  // Sizing a raise at the table in front: the same state feeds the sizes above the dock and the two buttons in it.
+  const sizingRaise = raise.open && !!offer && !!hand && !!my;
+  const raisePanel = sizingRaise ? {
+    offer: offer!, currentBet: hand!.currentBet, bigBlind: bb, allIn: table.config.game !== 'PLO4', sizing: raise.sizing, money, typed: raise.typed, setTyped: raise.setTyped,
+    busy: busy || guarded, onBack: () => raise.setOpen(false), onConfirm: act,
+  } : null;
   const emptySeat = table.seats.find((seat) => !seat.user);
   // Seated with nothing to do for a while: sitting out, waiting for the next hand (or the big blind, after missing blinds), or alone at the table.
   // (Not simply "no hand": the table has none for a moment between hands, and the panel must not jump then.)
@@ -421,6 +427,8 @@ export default function TableScreen() {
           {error ? <Banner tone="negative" text={error} action={{ label: 'OK', onPress: () => setError(null) }} /> : null}
           {table.status === 'closed' ? <Banner tone="warning" text="This table has closed. Your chips are back in your wallet." /> : null}
         </View>
+        {/* Raise opens the sizes over the bottom of the table, just above the dock: the table never resizes, and my cards and stack in the dock stay on show. */}
+        {!showAll && sizingRaise ? <RaisePanel part="sizes" {...raisePanel!} /> : null}
       </View>
 
       {showAll ? null : (
@@ -462,11 +470,16 @@ export default function TableScreen() {
                 {hand?.winners && myNet !== null ? (
                   <Txt variant="h3" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'}>{formatCents(myNet, { sign: true })}</Txt>
                 ) : null}
-                <Txt testID="my-stack" variant="small" tone="dim" numberOfLines={1}>Stack {money(mySeatView?.stack ?? 0)}</Txt>
+                {/* My chips, also when the sizes above cover my seat. */}
+                <Txt testID="my-stack" variant={sizingRaise ? 'body' : 'small'} tone={sizingRaise ? 'default' : 'dim'} numberOfLines={1} style={sizingRaise ? { fontWeight: '800' } : undefined}>
+                  Stack {money(mySeatView?.stack ?? 0)}
+                </Txt>
               </View>
             </Row>
             <View style={styles.actions}>
-            {mustAnswerRit && hand ? (
+            {sizingRaise ? (
+              <RaisePanel part="buttons" {...raisePanel!} />
+            ) : mustAnswerRit && hand ? (
               <Row>
                 <Txt variant="small" style={{ flex: 1.2 }} numberOfLines={2}>All in. Run the board once or twice?</Txt>
                 <Button testID="rit-once" kind="secondary" label="Once" style={{ flex: 1 }} disabled={guarded} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: false }))} />
@@ -489,12 +502,6 @@ export default function TableScreen() {
               <ActionRow offer={NO_OFFER} live={false} kept={null} money={money} onAction={act} onKeep={keep} onLetGo={letGo} onRaise={() => undefined} busy off />
             )}
             </View>
-            {/* Raise opens the sizes over the dock. It grows upward from the buttons, so the table above never resizes. */}
-            {raise.open && offer && hand ? (
-              <RaisePanel offer={offer} currentBet={hand.currentBet} bigBlind={bb} allIn={table.config.game !== 'PLO4'} sizing={raise.sizing} money={money}
-                stack={mySeatView?.stack} cards={my.holeCards} strength={my.handStrength} busy={busy || guarded}
-                onBack={() => raise.setOpen(false)} onConfirm={act} />
-            ) : null}
           </>
         ) : (
           // Watching needs one line, so the table gets the rest of the screen.

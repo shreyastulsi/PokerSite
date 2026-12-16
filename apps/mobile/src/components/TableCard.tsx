@@ -176,11 +176,12 @@ export function MyTableCard(props: { table: TableSummary; live: boolean; friends
       <Pressable testID={`table-card-${t.id}`} accessibilityRole="button" accessibilityLabel={`${t.config.name}, ${status}. Back to my seat.`} onPress={go}
         style={({ pressed }) => [styles.mine, myTurn && { borderColor: colors.accent, borderWidth: 2 }, pressed && { backgroundColor: colors.surfaceRaised }]}>
         <Row gap={space.md}>
-          <View style={styles.myCards}>
-            {me && me.holeCards.length > 0
-              ? me.holeCards.map((card, i) => <View key={card} style={{ marginLeft: i === 0 ? 0 : -10 }}><PlayingCard card={card} width={me.holeCards.length > 2 ? 24 : 30} /></View>)
-              : <Txt variant="tiny" tone="faint">No cards</Txt>}
-          </View>
+          {/* My cards there, only while I hold some. With none, the name starts at the edge like every other table card. */}
+          {me && me.holeCards.length > 0 ? (
+            <View style={styles.myCards} testID={`my-table-cards-${t.id}`}>
+              {me.holeCards.map((card, i) => <View key={card} style={{ marginLeft: i === 0 ? 0 : -10 }}><PlayingCard card={card} width={me.holeCards.length > 2 ? 24 : 30} /></View>)}
+            </View>
+          ) : null}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Row between>
               <Txt variant="h3" numberOfLines={1} style={{ flex: 1 }}>{t.config.name}</Txt>
@@ -188,15 +189,18 @@ export function MyTableCard(props: { table: TableSummary; live: boolean; friends
                 <Txt testID={`my-table-status-${t.id}`} variant="tiny" style={{ fontWeight: '800', color: myTurn ? colors.onAccent : colors.textDim }}>{status.toUpperCase()}</Txt>
               </View>
             </Row>
-            <Txt variant="small" tone="dim" numberOfLines={1}>{t.config.game} · {stakeLabel(t.config)} · {seatsLabel(t.config.seats)} · {view ? view.seats.filter((s) => s.user).length : t.seated}/{t.config.seats}</Txt>
-            <Row gap={space.md} style={{ marginTop: 2 }}>
-              <Txt variant="small" numberOfLines={1}>Stack <Txt variant="small" tone="positive" style={{ fontWeight: '800' }}>{formatCents(seat?.stack ?? 0)}</Txt></Txt>
-              {hand && hand.totalPot > 0 ? <Txt variant="small" numberOfLines={1}>Pot <Txt variant="small" tone="positive" style={{ fontWeight: '800' }}>{formatCents(hand.totalPot)}</Txt></Txt> : null}
-            </Row>
+            <Txt variant="small" tone="dim" numberOfLines={1} style={{ marginTop: 2 }}>{t.config.game} · {stakeLabel(t.config)} · {seatsLabel(t.config.seats)} · {view ? view.seats.filter((s) => s.user).length : t.seated}/{t.config.seats}</Txt>
           </View>
         </Row>
+        {/* One line under that: my chips and the pot on the left, the two things to do on the right. */}
         <Row between gap={space.sm} style={{ marginTop: space.sm }}>
-          <View style={{ flex: 1 }} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt variant="tiny" tone="dim" numberOfLines={1}>Stack</Txt>
+            <Txt tone="positive" numberOfLines={1} style={{ fontWeight: '800' }}>
+              {formatCents(seat?.stack ?? 0)}
+              {hand && hand.totalPot > 0 ? <Txt variant="small" tone="dim">{'  ·  Pot '}<Txt variant="small" tone="positive" style={{ fontWeight: '800' }}>{formatCents(hand.totalPot)}</Txt></Txt> : null}
+            </Txt>
+          </View>
           <Pressable testID={`preview-${t.id}`} accessibilityRole="button" accessibilityLabel={`Preview ${t.config.name}`} hitSlop={6}
             onPress={() => setPreview(true)} style={({ pressed }) => [styles.eye, pressed && { transform: [{ scale: 0.94 }] }]}>
             {({ pressed }) => <><GlassFace pressed={pressed} /><Icon name="eye" color={colors.text} size={18} strokeWidth={2.2} /></>}

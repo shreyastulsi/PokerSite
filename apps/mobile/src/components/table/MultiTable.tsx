@@ -4,7 +4,7 @@ import type { PlayerAction, TableView } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Icon } from '@/components/Icons';
-import { ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
+import { ACTION_ROW_COMPACT, ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
 import { FeltPicture } from '@/components/table/ScaledFelt';
 import { Button, Txt } from '@/components/ui';
 import { STATE_LABEL, needsMe, seatState, secondsLeft, type SeatState } from '@/lib/multiTable';
@@ -115,6 +115,12 @@ function Half(props: {
   const guarded = props.busy || raise.guarded || Date.now() < props.guardUntil;
   const cards = me?.holeCards ?? [];
   const nothing = () => undefined;
+  // Sizing a raise at this table: the same state feeds the sizes above the bar and the two buttons in it.
+  const sizing = raise.open && !!raise.offer && !!hand;
+  const panel = sizing ? {
+    offer: raise.offer!, currentBet: hand!.currentBet, bigBlind: bb, allIn: hand!.game !== 'PLO4', sizing: raise.sizing, money, typed: raise.typed, setTyped: raise.setTyped,
+    busy: guarded, onBack: () => raise.setOpen(false), onConfirm: (action: PlayerAction) => handlers.onAction(table.id, action),
+  } : null;
   return (
     <View testID={`half-${table.id}`} accessibilityLabel={`${table.name}, ${statusText(shown, props.now)}`}
       style={[styles.half, waiting && { borderColor: props.color, boxShadow: `0 0 14px ${props.color}66` }]}>
@@ -135,51 +141,56 @@ function Half(props: {
 
       <View style={{ flex: 1 }} onLayout={(e) => setBox({ width: Math.floor(e.nativeEvent.layout.width), height: Math.floor(e.nativeEvent.layout.height) })}>
         {box && box.width > 0 && box.height > 0 ? <FeltPicture view={shown} width={box.width} height={box.height} wide /> : null}
-        {me?.handStrength && !folded ? (
-          // Kept clear of my own seat in the middle of the bottom edge.
-          <View style={[styles.halfStrength, { maxWidth: Math.max(60, (box?.width ?? 0) / 2 - 44) }]}><Txt testID={`half-strength-${table.id}`} variant="tiny" tone="accent" numberOfLines={1} style={{ fontWeight: '800' }}>{me.handStrength}</Txt></View>
-        ) : null}
       </View>
 
       <View style={styles.halfBottom}>
-        <View style={styles.halfCards} testID={`half-cards-${table.id}`}>
-          {cards.length > 0
-            ? cards.map((card, i) => (
-              <View key={card} style={{ marginLeft: i === 0 ? 0 : cards.length > 2 ? -20 : -12, transform: [{ rotate: `${(i - (cards.length - 1) / 2) * 5}deg` }] }}>
-                <PlayingCard card={card} width={cards.length > 2 ? 32 : 37} dimmed={folded} />
-              </View>
-            ))
-            : <Txt variant="tiny" tone="faint" center numberOfLines={2}>{seat ? `Stack\n${money(seat.stack)}` : ''}</Txt>}
-        </View>
-        <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
-          {mustAnswerRit && hand ? (
-            <View style={styles.halfRow}>
-              <Txt variant="tiny" style={{ flex: 1 }} numberOfLines={2}>All in. Run it once or twice?</Txt>
-              <Button testID="rit-once" small kind="secondary" label="Once" disabled={guarded} onPress={() => handlers.onRunItTwice(table.id, false)} />
-              <Button testID="rit-twice" small label="Twice" disabled={guarded} onPress={() => handlers.onRunItTwice(table.id, true)} />
+        {/* My cards here, large enough to read at a glance. With no cards the same space is left, so the buttons never move. */}
+        <View style={[styles.halfCards, { width: cards.length > 2 ? 44 + (cards.length - 1) * 22 : 88 }]} testID={`half-cards-${table.id}`}>
+          {cards.map((card, i) => (
+            <View key={card} style={{ marginLeft: i === 0 ? 0 : cards.length > 2 ? -22 : -14, transform: [{ rotate: `${(i - (cards.length - 1) / 2) * 5}deg` }] }}>
+              <PlayingCard card={card} width={cards.length > 2 ? 44 : 50} dimmed={folded} />
             </View>
-          ) : raise.offer && hand ? (
-            <ActionRow compact offer={raise.offer} live={raise.live} kept={props.kept} money={money} busy={guarded}
-              onAction={(action) => handlers.onAction(table.id, action)} onKeep={(kind, amount) => handlers.onKeep(table.id, kind, amount)}
-              onLetGo={() => handlers.onLetGo(table.id)} onRaise={() => raise.setOpen(true)} />
-          ) : state === 'sittingOut' ? (
-            <Button testID="sit-in" label="Deal me in" disabled={guarded} onPress={() => handlers.onSitIn(table.id)} />
-          ) : state === 'next' || state === 'waiting' ? (
-            <Txt testID="half-idle" variant="small" tone="dim" center>{state === 'waiting' ? "You're dealt in at the big blind" : "You're dealt in next hand"}</Txt>
-          ) : (
-            // Nothing to decide (folded, all in, or between hands): the same buttons, dim, so the half never changes shape.
-            <ActionRow compact off offer={NO_OFFER} live={false} kept={null} money={money} busy onAction={nothing} onKeep={nothing} onLetGo={nothing} onRaise={nothing} />
-          )}
+          ))}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {/* What I hold and my chips here. They stay on show while a raise is being sized, when the panel covers my seat. */}
+          <View style={styles.halfLine}>
+            <Txt testID={`half-strength-${table.id}`} variant="tiny" tone="accent" numberOfLines={1} style={{ flex: 1, fontWeight: '800' }}>{me?.handStrength && !folded ? me.handStrength : ''}</Txt>
+            {seat ? <Txt testID={`half-stack-${table.id}`} variant="tiny" tone={sizing ? 'default' : 'dim'} numberOfLines={1} style={{ fontWeight: sizing ? '800' : '600' }}>Stack {money(seat.stack)}</Txt> : null}
+          </View>
+          <View style={{ height: ACTION_ROW_COMPACT, justifyContent: 'center' }}>
+            {sizing ? (
+              <RaisePanel compact part="buttons" {...panel!} />
+            ) : mustAnswerRit && hand ? (
+              <View style={styles.halfRow}>
+                <Txt variant="tiny" style={{ flex: 1 }} numberOfLines={2}>All in. Run it once or twice?</Txt>
+                <Button testID="rit-once" small kind="secondary" label="Once" disabled={guarded} onPress={() => handlers.onRunItTwice(table.id, false)} />
+                <Button testID="rit-twice" small label="Twice" disabled={guarded} onPress={() => handlers.onRunItTwice(table.id, true)} />
+              </View>
+            ) : raise.offer && hand ? (
+              <ActionRow compact offer={raise.offer} live={raise.live} kept={props.kept} money={money} busy={guarded}
+                onAction={(action) => handlers.onAction(table.id, action)} onKeep={(kind, amount) => handlers.onKeep(table.id, kind, amount)}
+                onLetGo={() => handlers.onLetGo(table.id)} onRaise={() => raise.setOpen(true)} />
+            ) : state === 'sittingOut' ? (
+              <Button testID="sit-in" small label="Deal me in" disabled={guarded} onPress={() => handlers.onSitIn(table.id)} />
+            ) : state === 'next' || state === 'waiting' ? (
+              <Txt testID="half-idle" variant="small" tone="dim" center>{state === 'waiting' ? "You're dealt in at the big blind" : "You're dealt in next hand"}</Txt>
+            ) : (
+              // Nothing to decide (folded, all in, or between hands): the same buttons, dim, so the half never changes shape.
+              <ActionRow compact off offer={NO_OFFER} live={false} kept={null} money={money} busy onAction={nothing} onKeep={nothing} onLetGo={nothing} onRaise={nothing} />
+            )}
+          </View>
         </View>
       </View>
 
-      {raise.open && raise.offer && hand ? (
-        <RaisePanel compact offer={raise.offer} currentBet={hand.currentBet} bigBlind={bb} allIn={hand.game !== 'PLO4'} sizing={raise.sizing} money={money} busy={guarded}
-          onBack={() => raise.setOpen(false)} onConfirm={(action) => handlers.onAction(table.id, action)} />
-      ) : null}
+      {/* The sizes lie over the table just above the bar, so my cards and my stack in the bar are never covered. */}
+      {sizing ? <RaisePanel compact part="sizes" above={HALF_BAR} {...panel!} /> : null}
     </View>
   );
 }
+
+/** How tall the bar under each half is: my cards beside a line of text over the buttons. */
+const HALF_BAR = 82;
 
 /**
  * Two of my tables on one page, each with its own cards and buttons: one over the other on a
@@ -264,9 +275,9 @@ const styles = StyleSheet.create({
   half: { flex: 1, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.border, overflow: 'hidden' },
   halfTop: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingLeft: 10, paddingRight: 4 },
   halfMenu: { width: 28, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised },
-  halfStrength: { position: 'absolute', left: 6, bottom: 4, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.surface, paddingHorizontal: 8, paddingVertical: 1 },
-  halfBottom: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: 6, backgroundColor: colors.dock, borderTopWidth: 1, borderTopColor: colors.border },
-  halfCards: { width: 66, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  halfBottom: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 82, paddingHorizontal: 6, backgroundColor: colors.dock, borderTopWidth: 1, borderTopColor: colors.border },
+  halfCards: { height: 70, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  halfLine: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 20, marginBottom: 4, paddingHorizontal: 2 },
   halfRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   offRow: { gap: 4 },
