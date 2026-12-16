@@ -131,8 +131,8 @@ export const arcticHorizon: Palette = {
   text: '#08202F',
   textDim: '#3B5B6E',
   textFaint: '#587486',
-  accent: '#086A9F',
-  accentPressed: '#06557F',
+  accent: '#124A91',
+  accentPressed: '#103A73',
   onAccent: '#FFFFFF',
   positive: '#8A5300',
   negative: '#C22D38',
@@ -146,8 +146,8 @@ export const arcticHorizon: Palette = {
   walletPill: '#CFE8F4',
   overlay: 'rgba(8,32,47,0.45)',
   button: {
-    top: '#0F7DB6', bottom: '#064F7C', sheen: 'rgba(255,255,255,0.4)', glow: 'rgba(8,106,159,0.32)',
-    glass: 'rgba(255,255,255,0.74)', glassBorder: 'rgba(8,106,159,0.34)', glassPressed: 'rgba(8,106,159,0.12)',
+    top: '#1D58B4', bottom: '#103487', sheen: 'rgba(255,255,255,0.4)', glow: 'rgba(18,74,145,0.27)',
+    glass: 'rgba(255,255,255,0.74)', glassBorder: 'rgba(18,74,145,0.34)', glassPressed: 'rgba(18,74,145,0.12)',
   },
   sky: { top: '#7FCBEA', mid: '#CFEBF7', ribbonA: '#FFFFFF', ribbonB: '#8FD3EE', ribbonC: '#1C8FC0', star: '#FFFFFF', ridge: '#FFFFFF', ridgeEdge: '#A6D2E6' },
   table: {

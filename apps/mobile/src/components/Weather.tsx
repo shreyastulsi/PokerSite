@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { alpha } from '@/lib/colorMix';
@@ -15,7 +15,7 @@ const NATIVE = Platform.OS !== 'web';
 function FlakeView(props: { flake: Flake; width: number; height: number; melt: boolean }) {
   const { flake } = props;
   const { size } = flake;
-  const fall = useRef(new Animated.Value(flake.start)).current;
+  const [fall] = useState(() => new Animated.Value(flake.start));
   useEffect(() => {
     // The first fall starts part of the way down; after that each flake falls the whole way, again and again.
     const whole = Animated.loop(Animated.timing(fall, { toValue: 1, duration: flake.fallMs, easing: Easing.linear, useNativeDriver: NATIVE }));
@@ -106,7 +106,7 @@ function Curtain(props: { phase: number }) {
  * light rippling along the curtain. Only whole views move, so it costs almost nothing to run.
  */
 export function Lights(props: { moving: boolean }) {
-  const tide = useRef(new Animated.Value(0)).current;
+  const [tide] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!props.moving) { tide.setValue(0); return; }
     const running = Animated.loop(Animated.sequence([
@@ -143,7 +143,7 @@ export function Lights(props: { moving: boolean }) {
 
 function TwinkleView(props: { star: Twinkler }) {
   const { star } = props;
-  const glow = useRef(new Animated.Value(0)).current;
+  const [glow] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const running = Animated.loop(Animated.sequence([
       Animated.delay(star.delayMs),
@@ -166,7 +166,7 @@ function TwinkleView(props: { star: Twinkler }) {
 
 /** A streak across the top of the sky every several seconds. */
 function ShootingStar(props: { width: number; everyMs: number }) {
-  const run = useRef(new Animated.Value(0)).current;
+  const [run] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const running = Animated.loop(Animated.sequence([
       Animated.delay(props.everyMs),
@@ -214,7 +214,7 @@ export function Stars(props: { width: number; count?: number; rim?: boolean; eve
  * stars at the edges at night. It stays put behind the page while the page scrolls over it. With the weather
  * switched off only the still wash is left.
  */
-export function WeatherThrough() {
+export function WeatherThrough({ showWash = true }: { showWash?: boolean }) {
   const moving = useWeather();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const dark = themeName === 'dark';
@@ -224,21 +224,23 @@ export function WeatherThrough() {
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="weather-through"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={`wash${id}`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={top} stopOpacity={dark ? 0.9 : 0.75} />
-            <Stop offset="0.4" stopColor={top} stopOpacity={dark ? 0.25 : 0.2} />
-            <Stop offset="1" stopColor={top} stopOpacity={dark ? 0.12 : 0.3} />
-          </LinearGradient>
-          <RadialGradient id={`glow${id}`} cx="0.8" cy="0.06" rx="0.7" ry="0.24">
-            <Stop offset="0" stopColor={ribbonA} stopOpacity={dark ? 0.26 : 0.85} />
-            <Stop offset="1" stopColor={dark ? ribbonB : ribbonA} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#wash${id})`} />
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#glow${id})`} />
-      </Svg>
+      {showWash ? (
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id={`wash${id}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={top} stopOpacity={dark ? 0.9 : 0.75} />
+              <Stop offset="0.4" stopColor={top} stopOpacity={dark ? 0.25 : 0.2} />
+              <Stop offset="1" stopColor={top} stopOpacity={dark ? 0.12 : 0.3} />
+            </LinearGradient>
+            <RadialGradient id={`glow${id}`} cx="0.8" cy="0.06" rx="0.7" ry="0.24">
+              <Stop offset="0" stopColor={ribbonA} stopOpacity={dark ? 0.26 : 0.85} />
+              <Stop offset="1" stopColor={dark ? ribbonB : ribbonA} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100" height="100" fill={`url(#wash${id})`} />
+          <Rect x="0" y="0" width="100" height="100" fill={`url(#glow${id})`} />
+        </Svg>
+      ) : null}
       {moving && dark ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
       {moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : 30} layered /> : null}
     </View>

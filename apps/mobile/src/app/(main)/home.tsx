@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { BearPeek } from '@/components/Bear';
+import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Logo } from '@/components/Logo';
@@ -39,8 +40,9 @@ export default function Home() {
   const myTables = useMemo(() => (mine.data ?? []).map((t) => t.id), [mine.data]);
   if (!me) return null;
 
+  const glacier = themeName === 'light';
   return (
-    <Screen backdrop={<WeatherThrough />}>
+    <Screen backdrop={<>{glacier ? <CrevasseBackdrop /> : null}<WeatherThrough showWash={!glacier} /></>}>
       <Row between>
         <Logo size={34} />
         <Row gap={space.sm}>
