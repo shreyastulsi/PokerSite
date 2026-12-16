@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, LinearGradient, Polygon, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, SvgXml } from 'react-native-svg';
 import { Txt } from '@/components/ui';
 import { Lights, Snow, Stars } from '@/components/Weather';
-import { useWeather } from '@/lib/weather';
+import { scatter, useWeather } from '@/lib/weather';
 import { APP_NAME, colors, space, themeName } from '@/theme';
 
 /**
@@ -32,21 +32,34 @@ const STARS: readonly (readonly [number, number, number, number])[] = [
   [6, 7, 0.45, 0.9], [14, 19, 0.3, 0.6], [23, 5, 0.35, 0.7], [31, 13, 0.25, 0.5], [39, 4, 0.4, 0.8], [47, 16, 0.3, 0.55],
   [55, 8, 0.35, 0.75], [63, 3, 0.3, 0.6], [71, 12, 0.45, 0.9], [79, 6, 0.3, 0.6], [88, 15, 0.35, 0.7], [95, 5, 0.4, 0.8],
 ];
-/** The glacier in the light theme: flat faces of ice, [points, colour key, opacity]. */
-const FACETS: readonly (readonly [string, 'a' | 'b' | 'c', number])[] = [
-  ['0,0 38,0 16,34 0,26', 'b', 0.55], ['38,0 70,0 46,30 16,34', 'a', 0.7], ['70,0 100,0 100,22 76,36 46,30', 'b', 0.4],
-  ['0,26 16,34 8,58 0,54', 'a', 0.6], ['16,34 46,30 34,62 8,58', 'b', 0.42], ['46,30 76,36 66,64 34,62', 'a', 0.5],
-  ['76,36 100,22 100,60 66,64', 'b', 0.5], ['16,34 22,33 13,57 8,58', 'c', 0.16], ['76,36 80,34 70,63 66,64', 'c', 0.14],
-  ['46,30 49,31 37,62 34,62', 'c', 0.1],
+// Overlapping faces rise on either side, leaving a snowy saddle behind the page title.
+const iceFaces = [
+  'M0 4 L20 1 L29 19 L46 26 L38 42 L13 50 L0 41 Z',
+  'M0 18 L15 23 L27 18 L36 32 L22 48 L0 59 Z',
+  'M100 0 L85 4 L66 11 L72 29 L62 42 L84 48 L100 37 Z',
+  'M100 13 L86 15 L77 23 L74 42 L96 45 L100 42 Z',
+  'M0 35 L15 31 L30 37 L50 39 L66 34 L80 41 L100 33 L100 67 L0 67 Z',
 ];
 
-/**
- * The sky behind the top of the home and welcome screens. Dark theme: the northern lights, a curtain of rays that is
- * brightest along its lower edge and rises into violet, over a few stars. Light theme: the faces of a glacier under a
- * low sun. It fades into the page colour before any text sits on it. Decoration only.
- */
+const iceCreases = [
+  'M19 1 L24 16 L16 27 L23 36 L13 50 M24 16 L31 25 L45 26',
+  'M87 3 L84 14 L74 22 L72 37 L62 42 M74 22 L84 27 L100 23',
+  'M0 35 Q13 30 24 35 T48 38 T74 38 T100 33',
+  'M0 39 Q14 34 24 39 T49 42 T75 42 T100 37',
+  'M0 43 Q14 38 25 43 T50 46 T76 45 T100 42',
+];
+
+const frostGrain = Array.from({ length: 168 }, (_, i) => {
+  const x = scatter(i, 14) * 100;
+  const y = scatter(i, 15) * 52;
+  const length = 0.07 + scatter(i, 16) * 0.28;
+  return `M${x.toFixed(2)} ${y.toFixed(2)}h${length.toFixed(2)}`;
+}).join(' ');
+
+/** The same polar landscape greets players on the welcome screen and in the lobby. */
 export function Sky(props: { height?: number; through?: boolean }) {
   const height = props.height ?? 230;
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const { top, mid, ribbonA, ribbonB, ribbonC, star } = colors.sky;
   const dark = themeName === 'dark';
   // The weather: the lights shift and the stars twinkle in the dark theme, snow falls in the light one.
@@ -59,41 +72,60 @@ export function Sky(props: { height?: number; through?: boolean }) {
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
-          <LinearGradient id="sky-base" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={top} stopOpacity={1} />
-            <Stop offset="0.6" stopColor={mid} stopOpacity={dark ? 0.85 : 0.9} />
-            <Stop offset="1" stopColor={colors.bg} stopOpacity={0} />
+          <LinearGradient id={`skyBase${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={top} stopOpacity={dark ? 0.88 : 0.78} />
+            <Stop offset="0.38" stopColor={mid} stopOpacity={dark ? 0.68 : 0.64} />
+            <Stop offset="1" stopColor={mid} stopOpacity={0} />
           </LinearGradient>
-          <RadialGradient id="sky-glow" cx="0.5" cy="0.5" r="0.5">
-            <Stop offset="0" stopColor={dark ? ribbonA : star} stopOpacity={dark ? 0.3 : 0.95} />
+          <RadialGradient id={`skyGlow${id}`} cx="0.5" cy="0.5" r="0.5">
+            <Stop offset="0" stopColor={dark ? ribbonA : star} stopOpacity={dark ? 0.18 : 0.92} />
             <Stop offset="1" stopColor={dark ? ribbonA : star} stopOpacity={0} />
           </RadialGradient>
+          <LinearGradient id={`iceFace${id}`} x1="0.15" y1="0" x2="0.76" y2="1">
+            <Stop offset="0" stopColor={ribbonA} stopOpacity={0.95} />
+            <Stop offset="0.44" stopColor={ribbonB} stopOpacity={0.64} />
+            <Stop offset="0.75" stopColor={ribbonC} stopOpacity={0.48} />
+            <Stop offset="1" stopColor={ribbonB} stopOpacity={0} />
+          </LinearGradient>
+          <LinearGradient id={`iceFrost${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0.05" stopColor={ribbonA} stopOpacity={0} />
+            <Stop offset="0.42" stopColor={ribbonA} stopOpacity={0.66} />
+            <Stop offset="0.7" stopColor={ribbonA} stopOpacity={0.42} />
+            <Stop offset="1" stopColor={ribbonA} stopOpacity={0} />
+          </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#sky-base)" />
+        <Rect width="100" height="100" fill={`url(#skyBase${id})`} />
         {dark ? (
           <>
-            {STARS.map(([x, y, r, o]) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={star} opacity={o} />)}
-            <Ellipse cx="46" cy="31" rx="62" ry="15" fill="url(#sky-glow)" />
+            {STARS.map(([x, y, r, o]) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill={star} opacity={o * 0.7} />)}
+            <Ellipse cx="55" cy="29" rx="57" ry="34" fill={`url(#skyGlow${id})`} />
           </>
         ) : (
           <>
-            {FACETS.map(([points, key, o]) => (
-              <Polygon key={points} points={points} fill={key === 'a' ? ribbonA : key === 'b' ? ribbonB : ribbonC} opacity={o} />
+            {iceFaces.map((path, i) => (
+              <Path key={path} d={path} fill={`url(#${i % 2 === 0 ? 'iceFace' : 'iceFrost'}${id})`} opacity={i < 4 ? 0.82 : 0.64} />
             ))}
-            <Ellipse cx="84" cy="10" rx="34" ry="26" fill="url(#sky-glow)" />
+            {iceCreases.map((path, i) => (
+              <G key={path} opacity={i < 2 ? 0.43 : 0.21}>
+                <Path d={path} fill="none" stroke={ribbonC} strokeWidth="0.14" />
+                <Path d={path} fill="none" stroke={ribbonA} strokeWidth="0.2" transform="translate(0 0.45)" />
+              </G>
+            ))}
+            <Ellipse cx="65" cy="18" rx="43" ry="34" fill={`url(#skyGlow${id})`} />
+            <Path d={frostGrain} stroke={ribbonA} strokeWidth="0.14" strokeLinecap="round" opacity={0.46} />
           </>
         )}
       </Svg>
       {dark ? <Lights moving={moving} /> : null}
-      {/* The sky fades into the page colour before any text sits on it. */}
       <Svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, top: 0 }}>
         <Defs>
-          <LinearGradient id="sky-fade" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id={`skyFade${id}`} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={colors.bg} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.bg} stopOpacity={1} />
+            <Stop offset="0.48" stopColor={colors.bg} stopOpacity={props.through ? 0.24 : 0.48} />
+            <Stop offset="1" stopColor={colors.bg} stopOpacity={props.through ? 0 : 1} />
           </LinearGradient>
         </Defs>
-        <Rect x="0" y={dark ? 40 : 36} width="100" height={dark ? 60 : 64} fill="url(#sky-fade)" />
+        <Rect y={dark ? 28 : 31} width="100" height={dark ? 72 : 69} fill={`url(#skyFade${id})`} />
       </Svg>
       {moving && dark ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.45 }}><Stars width={width} /></View> : null}
       {/* With `through`, the snow belongs to the layer that runs down the whole screen, so none is drawn here. */}

@@ -17,6 +17,8 @@ export function Screen(props: {
   children: ReactNode; title?: string; back?: boolean; right?: ReactNode; scroll?: boolean; padded?: boolean;
   /** Something drawn behind the top of the screen, such as the sky glow. */
   backdrop?: ReactNode;
+  /** An absolute backdrop that travels with the scrolling content. */
+  scrollBackdrop?: ReactNode;
 }) {
   const body = props.scroll === false
     ? <View style={[styles.flex, props.padded !== false && styles.padded]}>{props.children}</View>
@@ -25,6 +27,7 @@ export function Screen(props: {
         style={styles.flex}
         contentContainerStyle={[props.padded !== false && styles.padded, { paddingBottom: space.xxl }]}
         keyboardShouldPersistTaps="handled">
+        {props.scrollBackdrop}
         {props.children}
       </ScrollView>
     );

@@ -8,7 +8,8 @@ import { BearPeek } from '@/components/Bear';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
-import { WeatherThrough } from '@/components/Weather';
+import { LobbyBackdrop } from '@/components/LobbyBackdrop';
+import { LobbyWeather } from '@/components/Weather';
 import { TableBrowser } from '@/components/TableBrowser';
 import { MyTableCard } from '@/components/TableCard';
 import { Banner, Button, GlassFace, Row, Screen, Section, Txt } from '@/components/ui';
@@ -40,7 +41,7 @@ export default function Home() {
   if (!me) return null;
 
   return (
-    <Screen backdrop={<><Sky height={300} through /><WeatherThrough /></>}>
+    <Screen backdrop={<><LobbyBackdrop /><LobbyWeather /></>} scrollBackdrop={<Sky height={340} through />}>
       <Row between>
         <Logo size={34} />
         <Row gap={space.sm}>
