@@ -111,6 +111,10 @@ export async function listTransactions(ctx: Ctx, input: ListTransactionsInput): 
     params.push([...input.kinds]);
     where += ` AND t.kind = ANY($${params.length}::text[])`;
   }
+  if (input.excludeKinds !== undefined && input.excludeKinds.length > 0) {
+    params.push([...input.excludeKinds]);
+    where += ` AND t.kind <> ALL($${params.length}::text[])`;
+  }
   params.push(limit + 1);
 
   const res = await ctx.db.query<HistoryRow>(
