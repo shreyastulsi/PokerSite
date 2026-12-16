@@ -2,28 +2,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Friend, GroupSummary, HandHistory, HandHistorySummary, Id, PostStoryRequest, ShareHandResult, SocialState, StoryAudience, StoryBody, TableSummary } from '@poker/protocol';
-import { MAX_SHARE_FRIENDS, MAX_STORY_CAPTION, MAX_STORY_TEXT } from '@poker/protocol';
+import { MAX_SHARE_FRIENDS, MAX_STORY_CAPTION } from '@poker/protocol';
 import { Icon, type IconName } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
-import { STORY_STYLES, StoryBackdrop, type StoryStyle } from '@/components/story/Backdrop';
 import { HandStage, useHandPlay } from '@/components/story/HandPlay';
 import { StoryCard } from '@/components/story/StoryCard';
 import { Banner, Bust, Button, Chip, GlassFace, IceFace, Loading, Row, Screen, Txt, glow } from '@/components/ui';
 import { api } from '@/lib/api';
-import { handPicks, maskNames, previewMoney, recapOf } from '@/lib/compose';
+import { handPicks, maskNames, previewMoney } from '@/lib/compose';
 import { useAction, useLoad } from '@/lib/hooks';
 import { sortFriends } from '@/lib/lobby';
 import { mySocial, stories } from '@/lib/social';
 import { notify, useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
-type Kind = 'hand' | 'text' | 'recap' | 'invite';
+type Kind = 'hand' | 'invite';
 const KINDS: { key: Kind; label: string; icon: IconName }[] = [
   { key: 'hand', label: 'Hand', icon: 'cards' },
   { key: 'invite', label: 'Invite', icon: 'group' },
-  { key: 'text', label: 'Post', icon: 'chat' },
-  { key: 'recap', label: 'Recap', icon: 'eye' },
 ];
 const RULES = [
   'Be kind. No bullying, hate or threats.',
@@ -89,9 +86,6 @@ export default function Post() {
   const [dollars, setDollars] = useState(false);
   const [hideNames, setHideNames] = useState(false);
   const [caption, setCaption] = useState('');
-  const [text, setText] = useState('');
-  const [sky, setSky] = useState<StoryStyle>('aurora');
-  const [showResult, setShowResult] = useState(false);
   const [invite, setInvite] = useState<{ tableId?: Id; groupId?: Id } | null>(params.table ? { tableId: params.table } : params.group ? { groupId: params.group } : null);
   const [audience, setAudience] = useState<StoryAudience>('friends');
   const [audienceGroup, setAudienceGroup] = useState<Id | null>(null);
@@ -125,7 +119,6 @@ export default function Post() {
 
   const shown = useMemo(() => (full && me ? (hideNames ? maskNames(full, me.id) : full) : null), [full, hideNames, me]);
   const money = useMemo(() => previewMoney(dollars ? 'exact' : 'bb', full?.stakes.bigBlind ?? 0), [dollars, full]);
-  const recap = useMemo(() => recapOf(hands.data ?? [], now, showResult), [hands.data, now, showResult]);
 
   if (!me) return null;
 
@@ -137,25 +130,17 @@ export default function Post() {
 
   /** What the preview draws for everything but a hand. Null while there is nothing to show yet. */
   const body: Exclude<StoryBody, { kind: 'hand' }> | null =
-    kind === 'text' ? { kind: 'text', text: text || 'Say something…', style: sky }
-      : kind === 'recap' ? recap
-        : kind === 'invite' ? (inviteTable ? { kind: 'invite', table: friendTable(inviteTable), group: null }
+    kind === 'invite' ? (inviteTable ? { kind: 'invite', table: friendTable(inviteTable), group: null }
           : inviteGroup ? { kind: 'invite', table: null, group: { id: inviteGroup.id, name: inviteGroup.name, privacy: inviteGroup.privacy, memberCount: inviteGroup.memberCount, member: true, inviteCode: '' } } : null)
           : null;
 
   const muted = social.data?.status === 'muted';
-  const textBlocked = kind === 'text' && social.data?.canPostText === false;
   const ready =
-    kind === 'hand' ? !!handId
-      : kind === 'text' ? text.trim().length > 0
-        : kind === 'recap' ? recap !== null
-          : !!(inviteTable || inviteGroup);
+    kind === 'hand' ? !!handId : !!(inviteTable || inviteGroup);
   const audienceReady = audience !== 'group' || !!audienceGroup;
 
   const request = (): PostStoryRequest => {
     const common = { audience, audienceGroupId: audience === 'group' ? audienceGroup ?? undefined : undefined, caption: caption.trim() || undefined };
-    if (kind === 'text') return { ...common, kind: 'text', text: text.trim(), style: sky };
-    if (kind === 'recap') return { ...common, kind: 'recap', showResult };
     if (kind === 'invite') return { ...common, kind: 'invite', ...(inviteTable ? { tableId: inviteTable.id } : { groupId: inviteGroup!.id }) };
     return { ...common, kind: 'hand', handId: handId!, amounts: dollars ? 'exact' : 'bb', hideNames };
   };
@@ -195,7 +180,6 @@ export default function Post() {
       </View>
 
       {muted ? <Banner tone="warning" text="Posting is switched off for this account. Get in touch with support if you think that is a mistake." /> : null}
-      {textBlocked ? <Banner tone="info" text="Verify who you are to write posts." action={{ label: 'Verify', onPress: () => router.push('/verify') }} /> : null}
       {send.error ? <Banner tone="negative" text={send.error} /> : null}
 
       {/* The preview: what goes up. */}
@@ -216,9 +200,9 @@ export default function Post() {
         ) : (
           <View style={[styles.empty, { width, height: 200 }]}>
             <Txt tone="dim" center>
-              {kind === 'recap' ? 'Nothing to recap yet. Play a few hands today first.' : 'Join a group or sit at a table to invite people to it.'}
+              Join a group or sit at a table to invite people to it.
             </Txt>
-            {kind !== 'recap' ? <Button small label="Find a table" icon="play" onPress={() => router.replace('/home')} style={{ marginTop: space.md }} /> : null}
+            <Button small label="Find a table" icon="play" onPress={() => router.replace('/home')} style={{ marginTop: space.md }} />
           </View>
         )}
       </View>
@@ -236,26 +220,6 @@ export default function Post() {
         </>
       ) : null}
 
-      {kind === 'text' ? (
-        <>
-          <TextInput testID="post-text" accessibilityLabel="Your post" value={text} onChangeText={setText} maxLength={MAX_STORY_TEXT} multiline editable={!textBlocked}
-            placeholder="What is on your mind?" placeholderTextColor={colors.textFaint} style={styles.text} />
-          <Row between>
-            <Row gap={space.sm}>
-              {STORY_STYLES.map((name) => (
-                <Pressable key={name} testID={`post-sky-${name}`} accessibilityRole="button" accessibilityLabel={`${name} background`} accessibilityState={{ selected: sky === name }}
-                  onPress={() => setSky(name)} style={[styles.swatch, sky === name && { borderColor: colors.accent }]}>
-                  <StoryBackdrop look={name} radius={9} />
-                </Pressable>
-              ))}
-            </Row>
-            <Txt variant="tiny" tone="dim">{text.length}/{MAX_STORY_TEXT}</Txt>
-          </Row>
-        </>
-      ) : null}
-
-      {kind === 'recap' && recap ? <Toggle testID="post-result" label="Show how I did" hint="Up or down, in big blinds. Never dollars" value={showResult} onChange={setShowResult} /> : null}
-
       {kind === 'invite' ? (
         <View style={styles.picker}>
           {seated.map((t) => {
@@ -268,10 +232,8 @@ export default function Post() {
         </View>
       ) : null}
 
-      {kind !== 'text' ? (
-        <TextInput testID="post-caption" accessibilityLabel="Caption" value={caption} onChangeText={setCaption} maxLength={MAX_STORY_CAPTION}
-          placeholder="Add a line (optional)" placeholderTextColor={colors.textFaint} style={styles.field} />
-      ) : null}
+      <TextInput testID="post-caption" accessibilityLabel="Caption" value={caption} onChangeText={setCaption} maxLength={MAX_STORY_CAPTION}
+        placeholder="Add a line (optional)" placeholderTextColor={colors.textFaint} style={styles.field} />
 
       {/* Who sees it. */}
       <Txt variant="tiny" tone="dim" style={styles.label}>WHO SEES IT</Txt>
@@ -303,7 +265,7 @@ export default function Post() {
       ) : null}
 
       <Button testID="post-send" icon="go" label={kind === 'hand' && to.length > 0 ? `Post and send to ${to.length}` : 'Post to my story'} onPress={post} busy={send.busy}
-        disabled={!ready || !audienceReady || muted || textBlocked} style={{ marginTop: space.lg }} />
+        disabled={!ready || !audienceReady || muted} style={{ marginTop: space.lg }} />
       <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>
         {kind === 'hand' ? 'Friends see your cards and any cards shown at the table. Nobody sees folded cards. ' : ''}Stays up for 24 hours.
       </Txt>
@@ -333,9 +295,7 @@ const styles = StyleSheet.create({
   choiceOn: { borderColor: colors.accent, backgroundColor: colors.surfaceRaised },
   tag: { position: 'absolute', top: -8, alignSelf: 'center', backgroundColor: colors.accent, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 1, zIndex: 1 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, marginTop: space.sm },
-  text: { minHeight: 76, marginTop: space.md, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, color: colors.text, padding: space.md, fontSize: 17, fontWeight: '600', textAlignVertical: 'top' },
   field: { minHeight: 46, marginTop: space.md, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: space.lg, fontSize: 15 },
-  swatch: { width: 34, height: 34, borderRadius: 11, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' },
   label: { fontWeight: '800', letterSpacing: 1, marginTop: space.lg, marginBottom: space.sm },
   picker: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
   friend: { width: 72, alignItems: 'center', gap: 2, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1.5, borderColor: 'transparent' },

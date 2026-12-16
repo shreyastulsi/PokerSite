@@ -82,12 +82,7 @@ const GROUP_LINES = [
 /** What a robot writes over a hand it posts, by how the hand went for it. */
 const WIN_CAPTIONS = ['Had to call.', 'Never in doubt.', 'Read it all the way.', 'One time!', 'Slow-played it and it worked.', ''];
 const LOSS_CAPTIONS = ['How do you fold this?', 'Pain.', 'Was I supposed to get away from this?', 'Cooler.', ''];
-const STORY_LINES = [
-  'Table is running hot tonight.', 'Who wants a heads-up match?', 'Three hours in and still even.', 'Omaha night. Bring chips.',
-  'Folded for an hour and then this.', 'New avatar, same bad calls.', 'Looking for a 6-max game.', 'Good game everyone.',
-];
 const INVITE_CAPTIONS = ['Two seats open. Come sit.', 'Need one more for a good game.', 'Pull up a chair.', 'Easy game tonight, promise.', 'Who is in?', ''];
-const STORY_SKIES = ['aurora', 'ice', 'dusk', 'gold', 'deep'];
 
 /**
  * Identifies one decision. Whenever the turn comes back to the same player, at least one of these has changed:
@@ -138,7 +133,6 @@ export class Crew {
   private storiesOff = false;
   private readonly rulesAccepted = new Set<Id>();
   private readonly postedHands = new Set<Id>();
-  private readonly unused = new Map<readonly unknown[], unknown[]>();
   private outOfPlayMoney = false;
 
   constructor(private readonly options: CrewOptions) {
@@ -333,9 +327,8 @@ export class Crew {
   }
 
   /**
-   * Now and then a friendly robot posts to its story, the way a person would: mostly a hand it just played, sometimes
-   * an invitation to its table, a line, a recap of its day or "I'm at this table". Only the robots that are people's friends post,
-   * because a story is only shown to friends.
+   * Now and then a friendly robot at a table posts to its story, the way a person would: mostly a hand it just played,
+   * sometimes an invitation to its table. Only the robots that are people's friends post, because a story is only shown to friends.
    */
   private async postAStory(): Promise<void> {
     const every = this.options.storyEveryMs;
@@ -343,24 +336,15 @@ export class Crew {
     // The first few follow each other closely; after that, at the pace asked for.
     this.nextStory = Date.now() + (this.storiesPosted < 6 ? 4_000 : every * (0.5 + this.rng()));
     const pick = <T>(list: readonly T[]): T => list[Math.floor(this.rng() * list.length)]!;
-    // Lines are used up before any comes round again, so two robots do not post the same thing.
-    const next = <T>(list: readonly T[]): T => {
-      let left = this.unused.get(list) as T[] | undefined;
-      if (!left || left.length === 0) { left = [...list]; this.unused.set(list, left); }
-      return left.splice(Math.floor(this.rng() * left.length), 1)[0]!;
-    };
     const seated = this.agents.filter((agent) => agent.spec.friend && agent.tableId);
-    const lounger = this.loungers.length > 0 && this.rng() < 0.2 ? pick(this.loungers) : null;
-    const agent = lounger ? null : seated.length > 0 ? pick(seated) : null;
-    const client = lounger ?? agent?.client;
-    if (!client) return;
+    const agent = seated.length > 0 ? pick(seated) : null;
+    if (!agent) return;
+    const client = agent.client;
     try {
       if (!this.rulesAccepted.has(client.id)) { await client.api('POST', '/me/social-rules', {}); this.rulesAccepted.add(client.id); }
       const roll = this.rng();
-      // The second and third posts of a run are an invitation and a line, so every kind is there to look at early on.
-      const kind = !agent ? 'text'
-        : this.storiesPosted === 1 ? 'invite' : this.storiesPosted === 2 ? 'text'
-          : roll < 0.55 ? 'hand' : roll < 0.77 ? 'invite' : roll < 0.92 ? 'text' : 'recap';
+      // The second post of a run is an invitation, so both kinds are there to look at early on.
+      const kind = this.storiesPosted === 1 ? 'invite' : roll < 0.7 ? 'hand' : 'invite';
       if (kind === 'hand') {
         const hands = await client.api<HandHistorySummary[]>('GET', '/hands');
         // The most interesting of its last few hands that it has not posted yet: the one that moved the most chips.
@@ -369,12 +353,8 @@ export class Crew {
         if (!best) return;
         this.postedHands.add(best.handId);
         await client.api('POST', '/stories', { kind: 'hand', handId: best.handId, caption: pick(best.myNet >= 0 ? WIN_CAPTIONS : LOSS_CAPTIONS) || undefined });
-      } else if (kind === 'text') {
-        await client.api('POST', '/stories', { kind: 'text', text: next(STORY_LINES), style: pick(STORY_SKIES) });
-      } else if (kind === 'invite') {
-        await client.api('POST', '/stories', { kind: 'invite', tableId: agent!.tableId, caption: pick(INVITE_CAPTIONS) || undefined });
       } else {
-        await client.api('POST', '/stories', { kind: 'recap', showResult: this.rng() < 0.5 });
+        await client.api('POST', '/stories', { kind: 'invite', tableId: agent.tableId, caption: pick(INVITE_CAPTIONS) || undefined });
       }
       this.storiesPosted += 1;
     } catch (error) {
