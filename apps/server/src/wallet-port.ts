@@ -31,6 +31,12 @@ const SPEED: Record<WithdrawalSpeed, 'instant' | 'standard'> = { instant: 'insta
 const SPEED_BACK: Record<'instant' | 'standard', WithdrawalSpeed> = { instant: 'instant', standard: 'bank' };
 const EXCLUSION: Record<ExclusionPeriod, SelfExclusionPeriod> = { '24h': '24h', '7d': '1w', '30d': '1m', '6m': '6m', '1y': '1y', permanent: 'permanent' };
 
+/**
+ * Chips moving between a player's wallet and a table. The ledger records every one, but the player's wallet history
+ * leaves them out: it lists money coming into the app and going out of it. What happened at a table is in the hand history.
+ */
+const TABLE_MOVES: readonly TransferKind[] = ['buy_in', 'top_up', 'cash_out'];
+
 const KIND: Partial<Record<TransferKind, [TransactionKind, string]>> = {
   deposit: ['deposit', 'Deposit'], deposit_fee: ['fee', 'Deposit fee'], deposit_return: ['adjustment', 'Deposit returned by the bank'],
   refund: ['adjustment', 'Deposit refunded'], refund_reversal: ['adjustment', 'Refund reversed'],
@@ -247,7 +253,7 @@ export function createLedgerWallet(options: LedgerWalletOptions): LedgerWallet {
     },
 
     async transactions(userId, limit) {
-      const page = await call(() => service.listTransactions({ userId, currency, limit: Math.min(Math.max(limit, 1), 200) }));
+      const page = await call(() => service.listTransactions({ userId, currency, limit: Math.min(Math.max(limit, 1), 200), excludeKinds: TABLE_MOVES }));
       return page.items.map((item): WalletTransaction => {
         const [kind, description] = KIND[item.kind] ?? ['adjustment', 'Adjustment'];
         return { id: item.id, kind, amount: item.amountCents, fee: 0, status: 'completed', description, createdAt: item.createdAt.getTime() };

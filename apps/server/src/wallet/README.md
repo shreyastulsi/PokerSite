@@ -249,6 +249,7 @@ interface ListTransactionsInput {
   limit?: number;                   // 1 to 200, default 50
   before?: string;                  // nextCursor of the previous page
   kinds?: readonly TransferKind[];  // only these kinds
+  excludeKinds?: readonly TransferKind[];  // leave these kinds out
 }
 interface TransactionPage { items: TransactionItem[]; nextCursor: string | null }
 interface TransactionItem {
@@ -264,7 +265,7 @@ interface TransactionItem {
 }
 ```
 
-`listTransactions` returns the entries of the user's **cash account** only, newest first. A table session therefore appears as its buy-in, top-ups and cash-out; hands are not listed one by one. A deposit with a fee appears as two items: `deposit` for amount + fee and `deposit_fee` for minus the fee. `nextCursor` is null on the last page.
+`listTransactions` returns the entries of the user's **cash account** only, newest first. A table session therefore appears as its buy-in, top-ups and cash-out; hands are not listed one by one. A deposit with a fee appears as two items: `deposit` for amount + fee and `deposit_fee` for minus the fee. `nextCursor` is null on the last page. The app's own wallet screen asks for this list with `excludeKinds: ['buy_in', 'top_up', 'cash_out']`, so a player sees money coming into the app and going out of it, not chips moving to and from a table; the ledger itself still records every one of those moves.
 
 ### Fees
 
