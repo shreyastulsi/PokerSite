@@ -10,10 +10,12 @@
 import { Appearance } from 'react-native';
 import { PALETTES, type Palette, type ThemeName } from './palettes';
 import { savedThemeChoice } from './lib/themeChoice';
+import { ICE_PALETTES, iceLook } from './iceLooks';
 
 export const themeChoice = savedThemeChoice();
 export const themeName: ThemeName = themeChoice === 'system' ? (Appearance.getColorScheme() === 'light' ? 'light' : 'dark') : themeChoice;
-export const colors: Palette = PALETTES[themeName];
+const ice = themeName === 'light' ? iceLook() : null;
+export const colors: Palette = ice ? ICE_PALETTES[ice] : PALETTES[themeName];
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 8, md: 12, lg: 18, pill: 999 } as const;

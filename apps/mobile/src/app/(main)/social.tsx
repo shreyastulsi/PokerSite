@@ -6,6 +6,8 @@ import type { Conversation, Friend, TableSummary } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
 import { Icon, type IconName } from '@/components/Icons';
 import { GameTile } from '@/components/social/GameTile';
+import { WeatherThrough } from '@/components/Weather';
+import { iceLook } from '@/iceLooks';
 import { StoriesRow } from '@/components/StoriesRow';
 import { Bust, Button, GlassFace, Row, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -92,6 +94,7 @@ export default function Social() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      {iceLook() ? <WeatherThrough /> : null}
       <Row between style={styles.top}>
         <Row gap={space.sm}>
           {/* My own face: my profile, where the avatar is changed and my story is posted. */}

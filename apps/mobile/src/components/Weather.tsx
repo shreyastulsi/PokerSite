@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { iceLook } from '@/iceLooks';
 import { alpha } from '@/lib/colorMix';
 import { curtain, flakes, scatter, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
 import { colors, themeName } from '@/theme';
@@ -220,6 +221,7 @@ export function WeatherThrough() {
   const dark = themeName === 'dark';
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const { top, ribbonA, ribbonB } = colors.sky;
+  const ice = dark ? null : iceLook();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="weather-through"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -238,9 +240,37 @@ export function WeatherThrough() {
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill={`url(#wash${id})`} />
         <Rect x="0" y="0" width="100" height="100" fill={`url(#glow${id})`} />
+        {ice === 'b' ? (
+          <>
+            {/* MOCK: a glacier. A range of ice peaks along the top, lit from the right, and bergs in the bottom corners. */}
+            {[[0, 9, 22, 7.5], [15, 30, 46, 3.5], [39, 51, 64, 8.5], [57, 73, 88, 2.5], [81, 93, 104, 7]].map(([from, tip, to, top], i) => (
+              <G key={i}>
+                <Polygon points={`${from},18 ${tip},${top} ${tip! + 4},18`} fill="#A9DCF4" />
+                <Polygon points={`${tip},${top} ${to},18 ${tip! + 4},18`} fill="#FFFFFF" />
+                <Polygon points={`${tip},${top} ${tip! + 2.2},${top! + 5} ${tip! - 2.5},${top! + 6.5}`} fill="#FFFFFF" opacity={0.9} />
+                <Path d={`M${from} 18 L${tip} ${top} L${to} 18`} stroke="#58BDE8" strokeWidth={0.35} fill="none" opacity={0.8} />
+              </G>
+            ))}
+            <Rect x="0" y="17.6" width="100" height="1.6" fill="#FFFFFF" opacity={0.85} />
+            <Polygon points="0,100 0,86 8,80 15,87 22,84 31,100" fill="#FFFFFF" /><Polygon points="8,80 15,87 12,100 0,100 0,86" fill="#BFE6F8" opacity={0.8} />
+            <Polygon points="100,100 100,84 91,78 84,88 78,85 68,100" fill="#FFFFFF" /><Polygon points="91,78 84,88 88,100 100,100 100,84" fill="#BFE6F8" opacity={0.8} />
+          </>
+        ) : null}
+        {ice === 'c' ? (
+          <>
+            {/* MOCK: polar weather. A low sun with its halo, wind in the snow, a drift along the bottom. */}
+            <Ellipse cx="80" cy="7" rx="7" ry="3.3" fill="#FFFFFF" />
+            <Ellipse cx="80" cy="7" rx="24" ry="11" stroke="#8FD3EE" strokeWidth={0.5} fill="none" opacity={0.9} />
+            <Ellipse cx="80" cy="7" rx="36" ry="16.6" stroke="#8FD3EE" strokeWidth={0.35} fill="none" opacity={0.55} />
+            {[[4, 22], [38, 30], [62, 41], [10, 52], [48, 61], [70, 70], [20, 78], [55, 86]].map(([x, y], i) => (
+              <Line key={i} x1={x} y1={y} x2={x! + 22} y2={y! + 1.6} stroke="#8FD3EE" strokeWidth={0.3} strokeLinecap="round" opacity={0.6} />
+            ))}
+            <Path d="M0 100 L0 93 Q 22 88 46 92.5 T 100 90 L100 100 Z" fill="#FFFFFF" stroke="#BFE6F8" strokeWidth={0.4} />
+          </>
+        ) : null}
       </Svg>
       {moving && dark ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
-      {moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : 30} layered /> : null}
+      {moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : ice === 'c' ? 70 : ice === 'b' ? 52 : ice === 'a' ? 44 : 30} layered /> : null}
     </View>
   );
 }

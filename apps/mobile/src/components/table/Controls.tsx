@@ -6,7 +6,7 @@ import { offerAhead, type Queued } from '@/lib/preAction';
 import { colors, radius, space } from '@/theme';
 
 /** A horizontal slider built on PanResponder so it behaves the same on iOS, Android and web. */
-function Slider(props: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; height: number }) {
+export function Slider(props: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; height: number }) {
   const width = useRef(1);
   const latest = useRef(props);
   latest.current = props;

@@ -12,6 +12,7 @@ import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
 import { TableBrowser } from '@/components/TableBrowser';
 import { ACTION_ROW_HEIGHT, ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
+import { DockMock, dockLook } from '@/components/table/DockVariants';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { LayoutToggle, TableHalves, TableTabs, type HalfHandlers, type TabTable } from '@/components/table/MultiTable';
 import { Arrive, Pop } from '@/components/table/Motion';
@@ -383,7 +384,7 @@ export default function TableScreen() {
           key={tableId} table={table} now={now} money={money} onSeatPress={openSit} emotes={emotes} bubbles={bubbles} motion={motion}
           onPlayerPress={(seat) => { if (my && seat === my.seat) setReacting(true); else setPlayerSeat(seat); }} />
         {/* Talking sits in the two bottom corners of the table, under the thumbs: chat on the left, reactions on the right. */}
-        <Pressable testID="table-chat" accessibilityRole="button" accessibilityLabel={unread > 0 ? `Table chat, ${unread} new` : 'Table chat'} onPress={openChat} style={[styles.corner, { left: space.md }]}>
+        <Pressable testID="table-chat" accessibilityRole="button" accessibilityLabel={unread > 0 ? `Table chat, ${unread} new` : 'Table chat'} onPress={openChat} style={[styles.corner, { left: space.md }, dockLook() === 'c' && { transform: [{ translateY: -58 }] }]}>
           <Icon name="chat" color={colors.text} size={22} />
           {unread > 0 ? <View style={styles.badge}><Txt variant="tiny" style={{ color: colors.onNegative }}>{unread > 9 ? '9+' : unread}</Txt></View> : null}
         </Pressable>
@@ -445,6 +446,11 @@ export default function TableScreen() {
             {offered ? <Button testID="share-last-hand" small kind="secondary" label="Share hand" onPress={() => setSharing(offered.handId)} /> : null}
             {mySeatView?.status === 'sittingOut' ? <Button testID="sit-in" small label="Deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} /> : null}
           </Row>
+        ) : my && dockLook() && !mustAnswerRit && !(offered && !offer) ? (
+          <DockMock look={dockLook()!} cards={my.holeCards} folded={!!myHandSeat?.folded}
+            offer={hand ? offer : null} live={raise.live} kept={kept[tableId] ?? null} money={money} sizing={raise.sizing}
+            currentBet={hand?.currentBet ?? 0} bigBlind={bb} allIn={table.config.game !== 'PLO4'} busy={busy || guarded}
+            onAction={act} onKeep={keep} onLetGo={letGo} />
         ) : my ? (
           <>
             <Row between style={styles.myCards}>
