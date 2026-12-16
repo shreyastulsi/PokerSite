@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { iceLook } from '@/iceLooks';
+import { Blizzard } from '@/components/Blizzard';
+import { blizzardLook, iceLook } from '@/iceLooks';
 import { alpha } from '@/lib/colorMix';
 import { curtain, flakes, scatter, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
 import { colors, themeName } from '@/theme';
@@ -256,6 +257,9 @@ export function WeatherThrough() {
             <Polygon points="100,100 100,84 91,78 84,88 78,85 68,100" fill="#FFFFFF" /><Polygon points="91,78 84,88 88,100 100,100 100,84" fill="#BFE6F8" opacity={0.8} />
           </>
         ) : null}
+        {ice === 'w' || ice === 's' || ice === 'g' ? (
+          <Path d="M0 100 L0 91 Q 14 86.5 30 90 T 62 89 T 100 87.5 L100 100 Z" fill="#FFFFFF" stroke="#A9C6D6" strokeWidth={0.3} />
+        ) : null}
         {ice === 'c' ? (
           <>
             {/* MOCK: polar weather. A low sun with its halo, wind in the snow, a drift along the bottom. */}
@@ -270,7 +274,7 @@ export function WeatherThrough() {
         ) : null}
       </Svg>
       {moving && dark ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
-      {moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : ice === 'c' ? 70 : ice === 'b' ? 52 : ice === 'a' ? 44 : 30} layered /> : null}
+      {moving && !dark && blizzardLook() ? <Blizzard /> : moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : ice === 'c' ? 70 : ice === 'b' ? 52 : ice === 'a' ? 44 : 30} layered /> : null}
     </View>
   );
 }

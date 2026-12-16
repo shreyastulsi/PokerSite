@@ -1,3 +1,4 @@
+import { SnowCap } from '@/components/Blizzard';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -63,6 +64,7 @@ export function TableListCard(props: {
       <Pressable testID={props.testID} accessibilityRole="button"
         accessibilityLabel={`${t.name}, ${t.game} ${stakeLabel(t)}, ${t.seated} of ${t.seats} seated. ${props.action}`}
         onPress={props.onPress} style={({ pressed }) => [styles.card, pressed && { backgroundColor: colors.surfaceRaised }]}>
+        <SnowCap />
         <Row between style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt variant="h3" numberOfLines={1}>{t.name}</Txt>

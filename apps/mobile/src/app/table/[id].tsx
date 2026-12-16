@@ -12,6 +12,7 @@ import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
 import { TableBrowser } from '@/components/TableBrowser';
 import { ACTION_ROW_HEIGHT, ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
+import { Blizzard, SnowCap } from '@/components/Blizzard';
 import { DockMock, dockLook } from '@/components/table/DockVariants';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { LayoutToggle, TableHalves, TableTabs, type HalfHandlers, type TabTable } from '@/components/table/MultiTable';
@@ -375,6 +376,7 @@ export default function TableScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
+        <Blizzard />
         {showAll ? (
           <TableHalves tabs={tabs.filter((t) => myIds.includes(t.id))} shown={shown} views={allTables} now={now} kept={kept} busy={busy} inBigBlinds={inBigBlinds}
             onBring={bring} handlers={halfHandlers} />
@@ -422,6 +424,7 @@ export default function TableScreen() {
         ) : null}
           </>
         )}
+        <Blizzard front />
         {/* Messages lie over the top of the table instead of pushing it down. */}
         <View style={styles.banners} pointerEvents="box-none">
           {!connected ? <Banner tone="warning" text="Connection lost. Reconnecting… your seat is held." /> : null}
@@ -434,6 +437,7 @@ export default function TableScreen() {
 
       {showAll ? null : (
       <View style={styles.bottom}>
+        <SnowCap deep />
         {my && idle ? (
           // Seated but not in a hand: one line, like watching, so the table gets the rest of the screen.
           <Row between style={styles.watching}>

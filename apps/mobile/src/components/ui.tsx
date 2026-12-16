@@ -1,3 +1,4 @@
+import { Blizzard, SnowCap } from '@/components/Blizzard';
 import { useId, type ReactNode } from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -46,6 +47,7 @@ export function Screen(props: {
         </View>
       )}
       {body}
+      <Blizzard front />
     </SafeAreaView>
   );
 }
@@ -152,11 +154,12 @@ export function Card(props: { children: ReactNode; style?: StyleProp<ViewStyle>;
     return (
       <Pressable testID={props.testID} accessibilityRole="button" onPress={props.onPress}
         style={({ pressed }) => [styles.card, pressed && { backgroundColor: colors.surfaceRaised }, props.style]}>
+        <SnowCap />
         {props.children}
       </Pressable>
     );
   }
-  return <View testID={props.testID} style={[styles.card, props.style]}>{props.children}</View>;
+  return <View testID={props.testID} style={[styles.card, props.style]}><SnowCap />{props.children}</View>;
 }
 
 export function Input(props: TextInputProps & { label?: string; error?: string | null }) {

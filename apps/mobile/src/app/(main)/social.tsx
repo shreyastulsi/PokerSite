@@ -7,6 +7,7 @@ import { Bear } from '@/components/Bear';
 import { Icon, type IconName } from '@/components/Icons';
 import { GameTile } from '@/components/social/GameTile';
 import { WeatherThrough } from '@/components/Weather';
+import { Blizzard } from '@/components/Blizzard';
 import { iceLook } from '@/iceLooks';
 import { StoriesRow } from '@/components/StoriesRow';
 import { Bust, Button, GlassFace, Row, Txt } from '@/components/ui';
@@ -118,6 +119,7 @@ export default function Social() {
           <GameTile game={item} width={shape.tileWidth} height={shape.tileHeight} live={inFront && (inView ? inView.has(item.table.tableId) : index < first)} />
         )}
       />
+      <Blizzard front />
     </SafeAreaView>
   );
 }
