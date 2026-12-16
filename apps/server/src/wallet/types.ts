@@ -123,6 +123,8 @@ export interface ListTransactionsInput {
   before?: string;
   /** Only these transfer kinds. */
   kinds?: readonly TransferKind[];
+  /** Leave these transfer kinds out. Applied before the limit, so a page is never short because of it. */
+  excludeKinds?: readonly TransferKind[];
 }
 
 export interface TransactionPage {

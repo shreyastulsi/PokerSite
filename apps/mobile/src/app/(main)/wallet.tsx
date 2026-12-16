@@ -55,7 +55,10 @@ export default function Wallet() {
         </Txt>
       </Section>
 
-      <Section title="Transactions">
+      <Section title="Money in and out" right={<Button small kind="ghost" testID="wallet-hands" label="Hand history" onPress={() => router.push('/hands')} />}>
+        <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>
+          {w?.realMoney ? 'Deposits and withdrawals.' : 'Play money added to your balance.'} Chips you take to a table and bring back are not listed here.
+        </Txt>
         {history.data?.length === 0 ? <Empty text="Nothing yet." /> : null}
         {history.data?.map((t) => (
           <Row key={t.id} between style={{ paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: colors.border }}>
