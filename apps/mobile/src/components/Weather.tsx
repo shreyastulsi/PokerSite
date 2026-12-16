@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import Svg, { ClipPath, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { alpha } from '@/lib/colorMix';
 import { curtain, flakes, scatter, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
 import { colors, themeName } from '@/theme';
@@ -42,7 +42,7 @@ function FlakeView(props: { flake: Flake; width: number; height: number; melt: b
   );
 }
 
-/** The lobby has more distant powder and only a few larger flakes, along the outer edges. */
+/** Snow over an area. `layered` is the lobby's: mostly distant powder, with the few larger flakes kept to the outer edges, off the cards. */
 export function Snow(props: { width: number; height: number; count?: number; melt?: boolean; layered?: boolean }) {
   const count = props.count ?? 26;
   const list = useMemo(() => {
@@ -54,9 +54,9 @@ export function Snow(props: { width: number; height: number; count?: number; mel
       return {
         ...flake,
         x: near ? (i % 12 === 0 ? edge : 1 - edge) : flake.x,
-        size: flake.size * (near ? 0.87 : 0.56),
-        opacity: flake.opacity * (near ? 0.67 : 0.47),
-        fallMs: flake.fallMs * (near ? 1.25 : 1.7),
+        size: flake.size * (near ? 0.9 : 0.68),
+        opacity: flake.opacity * (near ? 0.85 : 0.72),
+        fallMs: flake.fallMs * (near ? 1.25 : 1.6),
       };
     });
   }, [count, props.layered]);
@@ -72,19 +72,39 @@ const ribbons = [
   'M-5 25 C12 9 24 34 41 29 S63 9 77 16 S91 37 105 23',
   'M-5 34 C10 34 24 43 39 37 S56 23 69 25 S88 34 105 16',
 ];
+/** The same two hems as curves ([start, control, control, end] per piece), so each ray can stand on the hem. */
+const hems: readonly (readonly (readonly [number, number])[])[][] = [
+  [[[-5, 25], [12, 9], [24, 34], [41, 29]], [[41, 29], [58, 24], [63, 9], [77, 16]], [[77, 16], [91, 23], [91, 37], [105, 23]]],
+  [[[-5, 34], [10, 34], [24, 43], [39, 37]], [[39, 37], [54, 31], [56, 23], [69, 25]], [[69, 25], [82, 27], [88, 34], [105, 16]]],
+];
+/** How far down the hem is at `x`. */
+function hemAt(ribbon: number, x: number): number {
+  let best = 0; let gap = Infinity;
+  for (const [a, b, c, d] of hems[ribbon]) {
+    for (let step = 0; step <= 16; step++) {
+      const t = step / 16; const u = 1 - t;
+      const px = u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0];
+      if (Math.abs(px - x) < gap) {
+        gap = Math.abs(px - x);
+        best = u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1];
+      }
+    }
+  }
+  return best;
+}
 const curtainCaps = [
   'L105 0 C91 12 83 -5 69 -3 S51 10 39 11 S7 -5 -5 4 Z',
   'L105 -6 C87 8 80 7 65 6 S46 14 36 17 S5 6 -5 10 Z',
 ];
 
-/** A smooth hem, with fine strands showing inside the curtain and graded light around it. */
+/** A smooth hem with the rays of the lights standing on it: each ray is brightest at the hem and fades upward into violet. */
 function Curtain(props: { back?: boolean }) {
   const { ribbonA, ribbonB, ribbonC } = colors.sky;
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const ribbonIndex = props.back ? 1 : 0;
   const hem = ribbons[ribbonIndex];
   const shape = hem + curtainCaps[ribbonIndex];
-  const fibers = useMemo(() => curtain(props.back ? 23 : 0, 36), [props.back]);
+  const rays = useMemo(() => curtain(props.back ? 23 : 0, 44).map((ray) => ({ ...ray, foot: hemAt(ribbonIndex, ray.x + ray.width / 2) + 1.5 })), [props.back, ribbonIndex]);
   return (
     <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
       <Defs>
@@ -101,15 +121,21 @@ function Curtain(props: { back?: boolean }) {
           <Stop offset="0.77" stopColor={ribbonA} stopOpacity={0.74} />
           <Stop offset="1" stopColor={ribbonB} stopOpacity={0.45} />
         </LinearGradient>
+        <LinearGradient id={`ray${id}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={ribbonC} stopOpacity={0} />
+          <Stop offset="0.4" stopColor={ribbonB} stopOpacity={0.38} />
+          <Stop offset="0.82" stopColor={ribbonA} stopOpacity={0.7} />
+          <Stop offset="1" stopColor={ribbonA} stopOpacity={0.95} />
+        </LinearGradient>
         <ClipPath id={`curtainClip${id}`}><Path d={shape} /></ClipPath>
       </Defs>
       <Path d={hem} fill="none" stroke={`url(#hem${id})`} strokeWidth={8} opacity={0.09} />
       <Path d={hem} fill="none" stroke={`url(#hem${id})`} strokeWidth={4} opacity={0.19} />
       <Path d={shape} fill={`url(#curtain${id})`} />
       <G clipPath={`url(#curtainClip${id})`}>
-        {fibers.map((fiber) => (
-          <Path key={fiber.x} d={`M${fiber.x} 0 l-1.6 43`} fill="none" stroke={`url(#curtain${id})`}
-            strokeWidth={fiber.width * 0.22} opacity={fiber.strength * 0.34} />
+        {rays.map((ray) => (
+          <Rect key={ray.x} x={ray.x} y={ray.foot - ray.height} width={ray.width * 0.82} height={ray.height}
+            fill={`url(#ray${id})`} opacity={ray.strength * (props.back ? 0.5 : 0.8)} />
         ))}
       </G>
       <Path d={hem} fill="none" stroke={`url(#hem${id})`} strokeWidth={1.25} opacity={0.46} />
@@ -220,7 +246,7 @@ export function Stars(props: { width: number; count?: number; rim?: boolean; eve
   );
 }
 
-/** The air stays in view while the lobby landscape and tables scroll. */
+/** The air stays in view while the lobby landscape and tables scroll: snow in both themes, with a few stars at night. */
 export function LobbyWeather() {
   const moving = useWeather();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -229,9 +255,8 @@ export function LobbyWeather() {
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="weather-through"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-      {themeName === 'dark'
-        ? <Stars width={size.width} count={11} rim shooting={false} />
-        : <Snow width={size.width} height={size.height} count={30} layered />}
+      {themeName === 'dark' ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
+      <Snow width={size.width} height={size.height} count={themeName === 'dark' ? 24 : 30} layered />
     </View>
   );
 }
