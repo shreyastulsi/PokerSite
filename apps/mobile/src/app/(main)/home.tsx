@@ -9,6 +9,7 @@ import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Logo, Sky } from '@/components/Logo';
 import { LobbyBackdrop } from '@/components/LobbyBackdrop';
+import { DeepBlock, EmblemHalo, EngravedBackdrop, PostcardHero, QuietBackdrop, lobbyLook, onBlock } from '@/components/LobbyVariants';
 import { LobbyWeather } from '@/components/Weather';
 import { TableBrowser } from '@/components/TableBrowser';
 import { MyTableCard } from '@/components/TableCard';
@@ -39,11 +40,15 @@ export default function Home() {
   const friendsAt = useMemo(() => friendsByTable(friends.data ?? []), [friends.data]);
   const myTables = useMemo(() => (mine.data ?? []).map((t) => t.id), [mine.data]);
   if (!me) return null;
+  // MOCKS ONLY: which lobby look to draw.
+  const look = lobbyLook();
 
   return (
-    <Screen backdrop={<><LobbyBackdrop /><LobbyWeather /></>} scrollBackdrop={<Sky height={340} through />}>
+    <Screen
+      backdrop={look === 'g' ? <><QuietBackdrop /><LobbyWeather /></> : look === 'f' ? <><EngravedBackdrop /><LobbyWeather /></> : <><LobbyBackdrop /><LobbyWeather /></>}
+      scrollBackdrop={look === 'c' ? <Sky height={340} through /> : look === 'e' ? <DeepBlock height={171} /> : look === 'f' ? <EmblemHalo /> : null}>
       <Row between>
-        <Logo size={34} />
+        <Logo size={34} color={look === 'e' ? onBlock() : undefined} />
         <Row gap={space.sm}>
         {/* Day and night: one tap swaps the glacier for the northern lights and back. It shows where a tap takes you. */}
         <Pressable testID="theme-toggle" accessibilityRole="button" accessibilityLabel={themeName === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
@@ -68,13 +73,15 @@ export default function Home() {
         </Pressable>
         </Row>
       </Row>
+      {look === 'd' ? <PostcardHero greeting={greeting()} name={me.user.displayName} /> : (
       <Row between style={{ alignItems: 'flex-end', marginTop: space.md }}>
         <View style={{ flex: 1, paddingBottom: space.sm }}>
-          <Txt tone="dim">{greeting()},</Txt>
-          <Txt variant="h1" numberOfLines={1}>{me.user.displayName}</Txt>
+          <Txt tone="dim" style={look === 'e' ? { color: onBlock(), opacity: 0.85 } : undefined}>{greeting()},</Txt>
+          <Txt variant="h1" numberOfLines={1} style={look === 'e' ? { color: onBlock() } : undefined}>{me.user.displayName}</Txt>
         </View>
         <BearPeek width={132} />
       </Row>
+      )}
 
       {me.restrictions.suspended || !me.eligibility.canPlay ? (
         <View style={{ marginTop: space.lg }}>

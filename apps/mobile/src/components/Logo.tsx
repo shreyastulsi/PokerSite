@@ -18,12 +18,12 @@ export function LogoMark(props: { size?: number }) {
 }
 
 /** The mark with the name beside it. */
-export function Logo(props: { size?: number }) {
+export function Logo(props: { size?: number; color?: string }) {
   const size = props.size ?? 36;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
       <LogoMark size={size} />
-      <Txt style={{ fontSize: size * 0.62, fontWeight: '800', letterSpacing: -0.4 }}>{APP_NAME}</Txt>
+      <Txt style={[{ fontSize: size * 0.62, fontWeight: '800', letterSpacing: -0.4 }, props.color ? { color: props.color } : null]}>{APP_NAME}</Txt>
     </View>
   );
 }
