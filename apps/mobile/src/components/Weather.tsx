@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { alpha } from '@/lib/colorMix';
-import { curtain, flakes, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
+import { curtain, flakes, scatter, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
 import { colors, themeName } from '@/theme';
 
 /**
@@ -12,10 +12,9 @@ import { colors, themeName } from '@/theme';
  */
 const NATIVE = Platform.OS !== 'web';
 
-function FlakeView(props: { flake: Flake; width: number; height: number; melt: boolean; bold: boolean }) {
+function FlakeView(props: { flake: Flake; width: number; height: number; melt: boolean }) {
   const { flake } = props;
-  // Snow that runs down a whole page has to read against cards and text, so it is a little larger there.
-  const size = props.bold ? flake.size * 1.35 : flake.size;
+  const { size } = flake;
   const fall = useRef(new Animated.Value(flake.start)).current;
   useEffect(() => {
     // The first fall starts part of the way down; after that each flake falls the whole way, again and again.
@@ -32,7 +31,7 @@ function FlakeView(props: { flake: Flake; width: number; height: number; melt: b
         backgroundColor: '#FFFFFF',
         boxShadow: themeName === 'dark'
           ? `0 0 ${Math.round(size * 1.2)}px ${alpha(colors.sky.star, 0.5)}`
-          : `0 0 ${Math.round(size * (props.bold ? 1.3 : 0.9))}px ${alpha(colors.sky.ribbonC, props.bold ? 0.85 : 0.55)}`,
+          : `0 0 ${Math.round(size * 0.9)}px ${alpha(colors.sky.ribbonC, 0.55)}`,
         // Under a sky that fades into the page, the snow melts away before it reaches the text.
         opacity: fall.interpolate({ inputRange: [0, 0.06, props.melt ? 0.55 : 0.92, props.melt ? 0.85 : 1, 1], outputRange: [0, flake.opacity, flake.opacity, 0, 0] }),
         transform: [
@@ -43,13 +42,31 @@ function FlakeView(props: { flake: Flake; width: number; height: number; melt: b
   );
 }
 
-/** Snow over an area of the given size. `melt` fades each flake out partway down; `bold` draws it larger, for a whole page. */
-export function Snow(props: { width: number; height: number; count?: number; melt?: boolean; bold?: boolean }) {
-  const list = useMemo(() => flakes(props.count ?? 26), [props.count]);
+/**
+ * Snow over an area of the given size. `melt` fades each flake out partway down. `layered` is the home screen's:
+ * mostly fine, distant powder, with the few larger flakes kept to the outer edges so they stay off the cards.
+ */
+export function Snow(props: { width: number; height: number; count?: number; melt?: boolean; layered?: boolean }) {
+  const count = props.count ?? 26;
+  const list = useMemo(() => {
+    const snow = flakes(count);
+    if (!props.layered) return snow;
+    return snow.map((flake, i) => {
+      const near = i % 6 === 0;
+      const edge = scatter(i, 19) * 0.14;
+      return {
+        ...flake,
+        x: near ? (i % 12 === 0 ? edge : 1 - edge) : flake.x,
+        size: flake.size * (near ? 0.9 : 0.68),
+        opacity: flake.opacity * (near ? 0.85 : 0.72),
+        fallMs: flake.fallMs * (near ? 1.25 : 1.6),
+      };
+    });
+  }, [count, props.layered]);
   if (props.width === 0 || props.height === 0) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} testID="weather-snow">
-      {list.map((flake, i) => <FlakeView key={i} flake={flake} width={props.width} height={props.height} melt={!!props.melt} bold={!!props.bold} />)}
+      {list.map((flake, i) => <FlakeView key={i} flake={flake} width={props.width} height={props.height} melt={!!props.melt} />)}
     </View>
   );
 }
@@ -192,33 +209,38 @@ export function Stars(props: { width: number; count?: number; rim?: boolean; eve
 }
 
 /**
- * The sky carried down the whole screen instead of stopping under the header. A wash of the sky's own
- * colour deepens towards the bottom (pale ice in the light theme, the violet of the night in the dark
- * one), and the weather runs through it: snow falling all the way down in both themes, over stars
- * scattered down the page at night. It stays put behind the page while the page scrolls over it. With
- * the weather switched off only the still wash is left.
+ * The home screen's quiet sky. One soft wash of the sky's colour, strongest at the top, with a glow in one
+ * corner; nothing is drawn behind the words. Fine snow falls down the whole page in both themes, over a few
+ * stars at the edges at night. It stays put behind the page while the page scrolls over it. With the weather
+ * switched off only the still wash is left.
  */
 export function WeatherThrough() {
   const moving = useWeather();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const dark = themeName === 'dark';
-  const wash = `wash${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const { top, ribbonA, ribbonB } = colors.sky;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="weather-through"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
-          <LinearGradient id={wash} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0.3" stopColor={colors.sky.mid} stopOpacity={0} />
-            <Stop offset="0.7" stopColor={colors.sky.mid} stopOpacity={dark ? 0.85 : 0.95} />
-            <Stop offset="1" stopColor={dark ? colors.sky.top : colors.sky.ribbonB} stopOpacity={dark ? 0.9 : 0.8} />
+          <LinearGradient id={`wash${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={top} stopOpacity={dark ? 0.9 : 0.75} />
+            <Stop offset="0.4" stopColor={top} stopOpacity={dark ? 0.25 : 0.2} />
+            <Stop offset="1" stopColor={top} stopOpacity={dark ? 0.12 : 0.3} />
           </LinearGradient>
+          <RadialGradient id={`glow${id}`} cx="0.8" cy="0.06" rx="0.7" ry="0.24">
+            <Stop offset="0" stopColor={ribbonA} stopOpacity={dark ? 0.26 : 0.85} />
+            <Stop offset="1" stopColor={dark ? ribbonB : ribbonA} stopOpacity={0} />
+          </RadialGradient>
         </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${wash})`} />
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#wash${id})`} />
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#glow${id})`} />
       </Svg>
-      {moving && dark ? <Stars width={size.width} count={24} shooting={false} /> : null}
-      {moving ? <Snow width={size.width} height={size.height} count={dark ? 34 : 40} bold /> : null}
+      {moving && dark ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
+      {moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : 30} layered /> : null}
     </View>
   );
 }

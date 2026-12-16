@@ -7,7 +7,7 @@ import { formatCents } from '@poker/protocol';
 import { BearPeek } from '@/components/Bear';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
-import { Logo, Sky } from '@/components/Logo';
+import { Logo } from '@/components/Logo';
 import { WeatherThrough } from '@/components/Weather';
 import { TableBrowser } from '@/components/TableBrowser';
 import { MyTableCard } from '@/components/TableCard';
@@ -40,7 +40,7 @@ export default function Home() {
   if (!me) return null;
 
   return (
-    <Screen backdrop={<><Sky height={300} through /><WeatherThrough /></>}>
+    <Screen backdrop={<WeatherThrough />}>
       <Row between>
         <Logo size={34} />
         <Row gap={space.sm}>
