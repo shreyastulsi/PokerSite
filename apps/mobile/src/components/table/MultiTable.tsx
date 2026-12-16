@@ -1,14 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import type { TableView } from '@poker/protocol';
+import type { PlayerAction, TableView } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
-import { ScaledFelt } from '@/components/table/ScaledFelt';
-import { Txt } from '@/components/ui';
-import { STATE_LABEL, needsMe, seatState, secondsLeft } from '@/lib/multiTable';
+import { Icon } from '@/components/Icons';
+import { ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
+import { FeltPicture } from '@/components/table/ScaledFelt';
+import { Button, Txt } from '@/components/ui';
+import { STATE_LABEL, needsMe, seatState, secondsLeft, type SeatState } from '@/lib/multiTable';
+import { NO_OFFER, type Queued } from '@/lib/preAction';
+import { useRunOut } from '@/lib/runOut';
+import { useStore } from '@/lib/store';
 import { colors, radius, space } from '@/theme';
 
-/** A table to show a tab or a tile for. The name and blinds come from the lobby, so they are there before the live view is. */
+/** A table to show a tab or a half for. The name and blinds come from the lobby, so they are there before the live view is. */
 export interface TabTable { id: string; name: string; game: string; smallBlind: number; bigBlind: number; seats: number }
 
 function statusText(view: TableView | undefined, now: number, short = false): string {
@@ -19,11 +24,13 @@ function statusText(view: TableView | undefined, now: number, short = false): st
 /**
  * The tables you are playing, along the top of the table screen. One tap brings a table to the
  * front. A table that is waiting on you is filled in and counts down. At the right: one table at
- * a time, or all of them on one page.
+ * a time, or two of them on one page.
  */
 export function TableTabs(props: {
   tabs: TabTable[]; views: Record<string, TableView | undefined>; currentId: string; now: number;
-  onSwitch: (id: string) => void; all: boolean; onToggleAll: () => void;
+  onSwitch: (id: string) => void;
+  /** Puts two tables on one page. Left out when there is only one table to show. */
+  onShowTwo?: () => void;
 }) {
   // Two tabs have room for your cards. Three share the row with less to say each.
   const tight = props.tabs.length > 2;
@@ -51,72 +58,196 @@ export function TableTabs(props: {
           </Pressable>
         );
       })}
-      <Pressable testID="tabs-layout" accessibilityRole="button" accessibilityLabel={props.all ? 'Show one table' : 'Show all tables on one page'} onPress={props.onToggleAll}
-        style={[styles.layout, props.all && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-        {/* Two small tables, one over the other: all of them on one page. */}
-        <View style={{ gap: 2 }}>
-          <View style={[styles.glyph, { backgroundColor: props.all ? colors.onAccent : colors.text }]} />
-          <View style={[styles.glyph, { backgroundColor: props.all ? colors.onAccent : colors.text }]} />
-        </View>
-        <Txt variant="tiny" style={{ fontWeight: '800', color: props.all ? colors.onAccent : colors.text }}>All</Txt>
-      </Pressable>
+      {props.onShowTwo ? <LayoutToggle all={false} onToggle={props.onShowTwo} tall /> : null}
     </View>
   );
 }
 
-/** One table of several on the same page: the real table drawn small on the left, and what you hold there on the right. */
-function Tile(props: { table: TabTable; view: TableView | undefined; current: boolean; now: number; onPress: () => void }) {
-  const { table, view } = props;
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const waiting = needsMe(view);
-  const me = view?.me ?? null;
-  const seat = me ? view!.seats.find((s) => s.seat === me.seat) : null;
-  const folded = seatState(view) === 'folded';
-  // The table keeps the upright shape it has in the game, as tall as the tile and never more than three fifths of its width.
-  const boxHeight = size ? Math.max(0, size.height - 16) : 0;
-  const boxWidth = size ? Math.round(Math.min(boxHeight * 0.78, size.width * 0.6)) : 0;
+/** The few words a half has room for beside its table's name. */
+const SHORT: Record<SeatState, string> = {
+  turn: 'YOUR TURN', choose: 'ONCE OR TWICE?', hand: 'IN THE HAND', folded: 'FOLDED', between: 'BETWEEN HANDS',
+  next: 'NEXT HAND', waiting: 'BIG BLIND', sittingOut: 'SITTING OUT', watching: 'WATCHING',
+};
+function pillText(view: TableView | undefined, now: number): string {
+  const left = secondsLeft(view, now);
+  return left === null ? SHORT[seatState(view)] : `YOUR TURN · ${left}s`;
+}
+
+/** The colour that marks each of my tables: its dot, and its frame when it is waiting on me. */
+const tint = (index: number): string => [colors.accent, colors.admin, colors.positive][index % 3]!;
+
+/** What the halves ask of the screen. Every one names its table, so a tap at one table can never act at another. */
+export interface HalfHandlers {
+  onAction: (tableId: string, action: PlayerAction) => void;
+  onKeep: (tableId: string, kind: Queued['kind'], amount: number) => void;
+  onLetGo: (tableId: string) => void;
+  onRunItTwice: (tableId: string, accept: boolean) => void;
+  onSitIn: (tableId: string) => void;
+  onMenu: (tableId: string) => void;
+}
+
+/**
+ * One of two tables sharing the page: the real table drawn to fill its half, and under it my
+ * cards and that table's own buttons. Raise opens that table's own sizing panel over the bottom
+ * of its half.
+ */
+function Half(props: {
+  table: TabTable; view: TableView | undefined; color: string; now: number; kept: Queued | null; busy: boolean; inBigBlinds: boolean;
+  /** Until then the buttons take no tap: this table has just been put in this place. */
+  guardUntil: number;
+  handlers: HalfHandlers;
+}) {
+  const { table, handlers } = props;
+  const config = useStore((s) => s.config);
+  const shown = useRunOut(props.view, config?.runOut);
+  const raise = useRaise(shown);
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const waiting = needsMe(shown);
+  const state = seatState(shown);
+  const me = shown?.me ?? null;
+  const hand = shown?.hand ?? null;
+  const seat = me ? shown!.seats.find((s) => s.seat === me.seat) : undefined;
+  const folded = state === 'folded';
+  const bb = Math.max(1, table.bigBlind);
+  const money = (cents: number) => (props.inBigBlinds ? `${(cents / bb).toFixed(cents % bb === 0 ? 0 : 1)} BB` : formatCents(cents));
+  const rit = hand?.runItTwice ?? null;
+  const mustAnswerRit = !!(rit && me && rit.seats.includes(me.seat) && rit.votes[me.seat] === null);
+  const guarded = props.busy || raise.guarded || Date.now() < props.guardUntil;
+  const cards = me?.holeCards ?? [];
+  const nothing = () => undefined;
   return (
-    <Pressable testID={`tile-${table.id}`} accessibilityRole="button" accessibilityState={{ selected: props.current }}
-      accessibilityLabel={`${table.name}, ${statusText(view, props.now)}`} onPress={props.onPress}
-      onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
-      style={[styles.tile, waiting && { borderColor: colors.accent, borderStyle: 'dashed' }, props.current && { borderColor: colors.accent, borderStyle: 'solid', backgroundColor: colors.surfaceRaised }]}>
-      {boxWidth > 0 ? <ScaledFelt view={view} width={boxWidth} height={boxHeight} /> : null}
-      <View style={styles.tileSide}>
-        <Txt variant="small" numberOfLines={1} style={{ fontWeight: '800' }}>{table.name}</Txt>
-        <Txt variant="tiny" tone="dim" numberOfLines={1}>{formatCents(table.smallBlind)}/{formatCents(table.bigBlind)} · {table.game}</Txt>
-        <View style={{ flexDirection: 'row', marginTop: space.xs, minHeight: 42, alignItems: 'center' }}>
-          {me && me.holeCards.length > 0
-            ? me.holeCards.map((card, i) => <View key={card} style={{ marginLeft: i === 0 ? 0 : -10 }}><PlayingCard card={card} width={me.holeCards.length > 2 ? 25 : 30} dimmed={folded} /></View>)
-            : <Txt variant="tiny" tone="faint">{me ? 'No cards' : 'Not seated'}</Txt>}
-        </View>
-        {me?.handStrength && !folded ? <Txt variant="tiny" tone="accent" numberOfLines={1} style={{ fontWeight: '800' }}>{me.handStrength}</Txt> : null}
-        {seat ? <Txt variant="tiny" tone="dim" numberOfLines={1}>Stack {formatCents(seat.stack)}</Txt> : null}
-        {me?.legal?.canCall ? <Txt testID={`tile-call-${table.id}`} variant="tiny" numberOfLines={1} style={{ fontWeight: '800' }}>{formatCents(me.legal.callAmount)} to call</Txt> : null}
+    <View testID={`half-${table.id}`} accessibilityLabel={`${table.name}, ${statusText(shown, props.now)}`}
+      style={[styles.half, waiting && { borderColor: props.color, boxShadow: `0 0 14px ${props.color}66` }]}>
+      <View style={styles.halfTop}>
+        <View style={[styles.dot, { backgroundColor: props.color }]} />
+        <Txt variant="small" numberOfLines={1} style={{ fontWeight: '800', flexShrink: 1 }}>{table.name}</Txt>
+        <Txt variant="tiny" tone="dim" numberOfLines={1} style={{ flexShrink: 0 }}>{formatCents(table.smallBlind)}/{formatCents(table.bigBlind)}</Txt>
         <View style={{ flex: 1 }} />
-        <View style={[styles.state, waiting && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-          <Txt testID={`tile-status-${table.id}`} variant="tiny" numberOfLines={1} style={{ fontWeight: '800', color: waiting ? colors.onAccent : colors.textDim }}>
-            {statusText(view, props.now).toUpperCase()}
+        <View style={[styles.state, waiting && { backgroundColor: props.color, borderColor: props.color }]}>
+          <Txt testID={`half-status-${table.id}`} variant="tiny" numberOfLines={1} style={{ fontWeight: '800', color: waiting ? colors.onAccent : colors.textDim }}>
+            {pillText(shown, props.now)}
           </Txt>
         </View>
+        <Pressable testID={`half-menu-${table.id}`} accessibilityRole="button" accessibilityLabel={`${table.name}: table menu`} hitSlop={8} onPress={() => handlers.onMenu(table.id)} style={styles.halfMenu}>
+          <Icon name="menu" color={colors.text} size={16} />
+        </Pressable>
       </View>
-    </Pressable>
+
+      <View style={{ flex: 1 }} onLayout={(e) => setBox({ width: Math.floor(e.nativeEvent.layout.width), height: Math.floor(e.nativeEvent.layout.height) })}>
+        {box && box.width > 0 && box.height > 0 ? <FeltPicture view={shown} width={box.width} height={box.height} wide /> : null}
+        {me?.handStrength && !folded ? (
+          // Kept clear of my own seat in the middle of the bottom edge.
+          <View style={[styles.halfStrength, { maxWidth: Math.max(60, (box?.width ?? 0) / 2 - 44) }]}><Txt testID={`half-strength-${table.id}`} variant="tiny" tone="accent" numberOfLines={1} style={{ fontWeight: '800' }}>{me.handStrength}</Txt></View>
+        ) : null}
+      </View>
+
+      <View style={styles.halfBottom}>
+        <View style={styles.halfCards} testID={`half-cards-${table.id}`}>
+          {cards.length > 0
+            ? cards.map((card, i) => (
+              <View key={card} style={{ marginLeft: i === 0 ? 0 : cards.length > 2 ? -20 : -12, transform: [{ rotate: `${(i - (cards.length - 1) / 2) * 5}deg` }] }}>
+                <PlayingCard card={card} width={cards.length > 2 ? 32 : 37} dimmed={folded} />
+              </View>
+            ))
+            : <Txt variant="tiny" tone="faint" center numberOfLines={2}>{seat ? `Stack\n${money(seat.stack)}` : ''}</Txt>}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
+          {mustAnswerRit && hand ? (
+            <View style={styles.halfRow}>
+              <Txt variant="tiny" style={{ flex: 1 }} numberOfLines={2}>All in. Run it once or twice?</Txt>
+              <Button testID="rit-once" small kind="secondary" label="Once" disabled={guarded} onPress={() => handlers.onRunItTwice(table.id, false)} />
+              <Button testID="rit-twice" small label="Twice" disabled={guarded} onPress={() => handlers.onRunItTwice(table.id, true)} />
+            </View>
+          ) : raise.offer && hand ? (
+            <ActionRow compact offer={raise.offer} live={raise.live} kept={props.kept} money={money} busy={guarded}
+              onAction={(action) => handlers.onAction(table.id, action)} onKeep={(kind, amount) => handlers.onKeep(table.id, kind, amount)}
+              onLetGo={() => handlers.onLetGo(table.id)} onRaise={() => raise.setOpen(true)} />
+          ) : state === 'sittingOut' ? (
+            <Button testID="sit-in" label="Deal me in" disabled={guarded} onPress={() => handlers.onSitIn(table.id)} />
+          ) : state === 'next' || state === 'waiting' ? (
+            <Txt testID="half-idle" variant="small" tone="dim" center>{state === 'waiting' ? "You're dealt in at the big blind" : "You're dealt in next hand"}</Txt>
+          ) : (
+            // Nothing to decide (folded, all in, or between hands): the same buttons, dim, so the half never changes shape.
+            <ActionRow compact off offer={NO_OFFER} live={false} kept={null} money={money} busy onAction={nothing} onKeep={nothing} onLetGo={nothing} onRaise={nothing} />
+          )}
+        </View>
+      </View>
+
+      {raise.open && raise.offer && hand ? (
+        <RaisePanel compact offer={raise.offer} currentBet={hand.currentBet} bigBlind={bb} allIn={hand.game !== 'PLO4'} sizing={raise.sizing} money={money} busy={guarded}
+          onBack={() => raise.setOpen(false)} onConfirm={(action) => handlers.onAction(table.id, action)} />
+      ) : null}
+    </View>
   );
 }
 
 /**
- * All your tables on one page: stacked on a phone, side by side on a wide screen. The one with
- * the lit frame is the one the buttons under the page act on; tap another to bring it forward.
+ * Two of my tables on one page, each with its own cards and buttons: one over the other on a
+ * phone, side by side on a wide screen. A table that is waiting on me lights its frame in its own
+ * colour. A third table waits in a strip along the top; a tap puts it on the page.
  */
-export function TableTiles(props: { tabs: TabTable[]; views: Record<string, TableView | undefined>; currentId: string; now: number; onSwitch: (id: string) => void }) {
+export function TableHalves(props: {
+  tabs: TabTable[]; shown: string[]; views: Record<string, TableView | undefined>; now: number; kept: Record<string, Queued>; busy: boolean; inBigBlinds: boolean;
+  onBring: (tableId: string) => void; handlers: HalfHandlers;
+}) {
   const wide = useWindowDimensions().width >= 760;
+  // When each place on the page last changed table, so buttons that have just arrived under a thumb take no tap for a moment.
+  const places = useRef<{ id: string; at: number }[]>([]);
+  props.shown.forEach((id, i) => { if (places.current[i]?.id !== id) places.current[i] = { id, at: places.current[i] ? Date.now() : 0 }; });
+  const byId = new Map(props.tabs.map((t, i) => [t.id, { table: t, color: tint(i) }]));
+  const waitingOff = props.tabs.filter((t) => !props.shown.includes(t.id));
   return (
-    <View testID="table-tiles" style={[styles.tiles, wide && { flexDirection: 'row' }]}>
-      {props.tabs.map((t) => (
-        <Tile key={t.id} table={t} view={props.views[t.id]} current={t.id === props.currentId} now={props.now} onPress={() => props.onSwitch(t.id)} />
-      ))}
+    <View testID="table-halves" style={styles.halves}>
+      {waitingOff.length > 0 ? (
+        <View style={styles.offRow}>
+          {waitingOff.map((t) => {
+            const view = props.views[t.id];
+            const waiting = needsMe(view);
+            const color = byId.get(t.id)!.color;
+            return (
+              <Pressable key={t.id} testID={`half-bring-${t.id}`} accessibilityRole="button" accessibilityLabel={`${t.name}, ${statusText(view, props.now)}. Put it on the page`}
+                onPress={() => props.onBring(t.id)} style={[styles.offPill, waiting && { backgroundColor: color, borderColor: color }]}>
+                <View style={[styles.dot, { backgroundColor: waiting ? colors.onAccent : color }]} />
+                <Txt variant="small" numberOfLines={1} style={{ fontWeight: '800', flexShrink: 1, color: waiting ? colors.onAccent : colors.text }}>{t.name}</Txt>
+                <Txt testID={`half-bring-status-${t.id}`} variant="tiny" numberOfLines={1} style={{ color: waiting ? colors.onAccent : colors.textDim }}>{statusText(view, props.now)}</Txt>
+                <View style={{ flex: 1 }} />
+                <Txt variant="tiny" style={{ fontWeight: '800', color: waiting ? colors.onAccent : colors.accent }}>SHOW</Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      <View style={[{ flex: 1, gap: 6 }, wide && { flexDirection: 'row' }]}>
+        {props.shown.map((id, i) => {
+          const entry = byId.get(id);
+          if (!entry) return null;
+          return (
+            <Half key={id} table={entry.table} view={props.views[id]} color={entry.color} now={props.now} kept={props.kept[id] ?? null} busy={props.busy} inBigBlinds={props.inBigBlinds}
+              guardUntil={(places.current[i]?.at ?? 0) + PLACE_GUARD_MS} handlers={props.handlers} />
+          );
+        })}
+      </View>
     </View>
   );
 }
+
+/** The switch between one table at a time and two on the page, for the top bar. */
+export function LayoutToggle(props: { all: boolean; onToggle: () => void; tall?: boolean }) {
+  return (
+    <Pressable testID="tabs-layout" accessibilityRole="button" accessibilityLabel={props.all ? 'Show one table' : 'Show two tables on one page'} onPress={props.onToggle}
+      style={[props.tall ? styles.layout : styles.toggle, props.all && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
+      {/* Two small tables, one over the other: both on one page. */}
+      <View style={{ gap: 2 }}>
+        <View style={[styles.glyph, { backgroundColor: props.all ? colors.onAccent : colors.text }]} />
+        <View style={[styles.glyph, { backgroundColor: props.all ? colors.onAccent : colors.text }]} />
+      </View>
+      {props.tall ? <Txt variant="tiny" style={{ fontWeight: '800' }}>Both</Txt> : null}
+    </Pressable>
+  );
+}
+
+/** After a table is put in a place on the page, its buttons wait this long, so a tap meant for the table that was there cannot land on them. */
+const PLACE_GUARD_MS = 600;
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'stretch', gap: 6, paddingHorizontal: space.md, paddingBottom: space.xs },
@@ -129,11 +260,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border,
   },
   glyph: { width: 16, height: 6, borderRadius: 2 },
-  tiles: { flex: 1, padding: space.sm, gap: space.sm },
-  tile: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: 6, borderRadius: radius.lg, backgroundColor: colors.surface,
-    borderWidth: 2, borderColor: colors.border, overflow: 'hidden',
+  halves: { flex: 1, paddingHorizontal: 6, paddingBottom: 6, gap: 6 },
+  half: { flex: 1, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.border, overflow: 'hidden' },
+  halfTop: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingLeft: 10, paddingRight: 4 },
+  halfMenu: { width: 28, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised },
+  halfStrength: { position: 'absolute', left: 6, bottom: 4, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.surface, paddingHorizontal: 8, paddingVertical: 1 },
+  halfBottom: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: 6, backgroundColor: colors.dock, borderTopWidth: 1, borderTopColor: colors.border },
+  halfCards: { width: 66, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  halfRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  offRow: { gap: 4 },
+  offPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 12, borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border,
   },
-  tileSide: { flex: 1, minWidth: 0, alignSelf: 'stretch', paddingVertical: 2 },
+  toggle: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   state: { alignSelf: 'flex-start', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 8, paddingVertical: 2 },
 });

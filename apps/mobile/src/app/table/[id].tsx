@@ -3,16 +3,17 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Switch,
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { ChatMessage, PlayerAction, TableSummary, TableView } from '@poker/protocol';
+import type { ChatMessage, Friend, PlayerAction, TableSummary, TableView } from '@poker/protocol';
 import { GAME_LABEL, formatCents } from '@poker/protocol';
 import { ChatPanel } from '@/components/ChatPanel';
 import { Icon } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { ShareHandSheet } from '@/components/ShareHandSheet';
 import { Sheet } from '@/components/Sheet';
-import { ACTION_ROW_HEIGHT, ActionRow, SizeChips, SizeSlider, YourBet, useBetSizing, type BetSizing } from '@/components/table/Controls';
+import { TableBrowser } from '@/components/TableBrowser';
+import { ACTION_ROW_HEIGHT, ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
-import { TableTabs, TableTiles, type TabTable } from '@/components/table/MultiTable';
+import { LayoutToggle, TableHalves, TableTabs, type HalfHandlers, type TabTable } from '@/components/table/MultiTable';
 import { Arrive, Pop } from '@/components/table/Motion';
 import { Bust, Banner, Button, Input, Loading, Row, Txt } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
@@ -27,8 +28,8 @@ import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { offeredHand, shareableHand } from '@/lib/shareOffer';
 import { revealOf } from '@/lib/showdown';
-import { tabIds, tableToJumpTo, turnKey } from '@/lib/multiTable';
-import { NO_OFFER, offerAhead, queue, resolve, stillStands, type Queued } from '@/lib/preAction';
+import { halvesShown, swapIn, tabIds, tableToJumpTo, tableToSwapIn, turnKey } from '@/lib/multiTable';
+import { NO_OFFER, queue, resolve, stillStands, type Queued } from '@/lib/preAction';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space, themeName } from '@/theme';
 
@@ -38,8 +39,6 @@ const NO_CHAT: ChatMessage[] = [];
 const BUBBLE_MS = 4500;
 /** After a table comes to the front by itself, its buttons wait this long, so a tap meant for the table that was there cannot land on them. */
 const JUMP_GUARD_MS = 600;
-/** After the bet to answer changes, the buttons wait this long: a tap aimed at "Check" must not land on the "Call" that has just replaced it. */
-const BET_GUARD_MS = 450;
 
 export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -63,7 +62,8 @@ export default function TableScreen() {
       if (saved === 'normal' || saved === 'fast' || saved === 'off') setState({ motion: saved });
       else if (await AccessibilityInfo.isReduceMotionEnabled().catch(() => false)) setState({ motion: 'off' });
       if ((await getItem('share.ask')) === 'off') setState({ askShare: false });
-      if ((await getItem('tables.layout')) === 'all') setState({ tableLayout: 'all' });
+      // Two tables share the page unless the player has chosen one at a time.
+      if ((await getItem('tables.layout')) === 'one') setState({ tableLayout: 'one' });
       if ((await getItem('tables.jump')) === 'off') setState({ autoJump: false });
     })();
   }, []);
@@ -80,7 +80,12 @@ export default function TableScreen() {
   const [reacting, setReacting] = useState(false);
   const [playerSeat, setPlayerSeat] = useState<number | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
+  // The menu that adds a table: the tables to choose from (null while it is shut), the friends shown in it,
+  // and the table being bought into. Neither moves me off the table in front.
   const [adding, setAdding] = useState<TableSummary[] | null>(null);
+  const [addFriends, setAddFriends] = useState<Friend[]>([]);
+  const [joining, setJoining] = useState<TableSummary | null>(null);
+  const [joinBuyIn, setJoinBuyIn] = useState('');
   // The last hand I was dealt into here can be shared from the menu. The offer under my cards shows only
   // from the end of that hand until the next deal, and not at all once the player has said not to ask.
   const lastHand = useStore((s) => s.lastHandNet[tableId] ?? null);
@@ -91,10 +96,10 @@ export default function TableScreen() {
   // When I win a showdown, the cards in my hand that play are picked out in step with the table.
   const reveal = useMemo(() => revealOf(table), [table]);
   const revealAt = useRevealStep(reveal && table?.hand ? table.hand.handId : null, MOTION_FACTOR[motion]);
-  // What I am, or would be, offered. The slider and the buttons are in the dock for the whole hand:
-  // on my turn they send, before it they keep the move for when the turn arrives.
-  const offer = offerAhead(table);
-  const sizing = useBetSizing(table?.hand ?? null, offer);
+  // What I am, or would be, offered at the table in front. The buttons are in the dock for the whole hand: on my
+  // turn they send, before it they keep the move for when the turn arrives. Raise opens the sizing panel.
+  const raise = useRaise(table);
+  const offer = raise.offer;
   // The move kept at each of my tables. It is sent the moment that table's turn reaches me, if the
   // bet it answered has not changed; otherwise it is let go and I decide for myself.
   const [kept, setKept] = useState<Record<string, Queued>>({});
@@ -116,16 +121,13 @@ export default function TableScreen() {
     }
     if (next !== kept) setKept(next);
   }, [allTables, kept]);
-  const keep = (kind: Queued['kind'], amount: number) => {
-    const move = liveTable ? queue(liveTable, kind, amount) : null;
-    if (move) setKept((all) => ({ ...all, [tableId]: move }));
+  // Every one of these names its table: a move is kept at, let go at, and sent to the table whose button was tapped.
+  const keepAt = (at: string, kind: Queued['kind'], amount: number) => {
+    const view = allTables[at];
+    const move = view ? queue(view, kind, amount) : null;
+    if (move) setKept((all) => ({ ...all, [at]: move }));
   };
-  const letGo = () => setKept((all) => { if (!all[tableId]) return all; const next = { ...all }; delete next[tableId]; return next; });
-  const size: BetSizing = sizing;
-  const betKey = table?.hand ? `${tableId}:${table.hand.handId}:${table.hand.street}:${table.hand.currentBet}` : tableId;
-  const lastBetKey = useRef(betKey);
-  const betChangedAt = useRef(0);
-  if (lastBetKey.current !== betKey) { lastBetKey.current = betKey; betChangedAt.current = Date.now(); }
+  const letGoAt = (at: string) => setKept((all) => { if (!all[at]) return all; const next = { ...all }; delete next[at]; return next; });
   const chooseAskShare = (ask: boolean) => { setState({ askShare: ask }); void setItem('share.ask', ask ? 'on' : 'off'); };
   const stopAsking = () => { chooseAskShare(false); notify('Okay, no more asking. Share any hand from the table menu.'); };
 
@@ -152,6 +154,9 @@ export default function TableScreen() {
   }, [wonHand]);
 
   useEffect(() => subscribeTable(tableId), [tableId]);
+  // The table being bought into is followed while its buy-in is open, so an empty seat there is known.
+  const joiningId = joining?.id ?? '';
+  useEffect(() => (joiningId ? subscribeTable(joiningId) : undefined), [joiningId]);
   // Keep every table the player is seated at subscribed, for the switcher along the top.
   const otherIds = (mine.data ?? []).map((t) => t.id).filter((t) => t !== tableId).join(',');
   useEffect(() => {
@@ -192,12 +197,23 @@ export default function TableScreen() {
   // When another table is waiting on me and this one is not, it comes forward by itself. Never while a
   // decision is open here, and never from under an open sheet.
   const jumpedAt = useRef(0);
-  const sheetOpen = menu || chat || reacting || sitSeat !== null || playerSeat !== null || sharing !== null || adding !== null;
+  const sheetOpen = menu || chat || reacting || sitSeat !== null || playerSeat !== null || sharing !== null || adding !== null || joining !== null;
   // A table whose turn a kept move is about to answer does not need me.
   const answered = (t: string) => !!kept[t] && resolve(kept[t]!, allTables[t]) !== null;
-  const jumpTo = autoJump && !sheetOpen ? tableToJumpTo(tableId, myIds.filter((t) => t === tableId || !answered(t)), allTables, lookedAway.current) : null;
+  // Two tables on one page, each with its own buttons: only while I sit at the table in front and at another.
+  const showAll = layout === 'all' && myIds.length > 1 && myIds.includes(tableId);
+  const [pair, setPair] = useState<string[]>([]);
+  const shown = showAll ? halvesShown(myIds, pair, tableId, allTables) : pair;
+  const shownKey = shown.join(',');
+  useEffect(() => { if (showAll && shownKey !== pair.join(',')) setPair(shownKey ? shownKey.split(',') : []); }, [showAll, shownKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Puts a table of mine that is off the page onto it, in place of the one that needs me least. */
+  const bring = (to: string, byItself = false) => { setPair(swapIn(shown, to, allTables)); go(to, byItself); };
+  // With one table on screen, the one that needs me comes forward. With two on the page, a third that needs me takes a place.
+  const jumpTo = autoJump && !sheetOpen && !showAll ? tableToJumpTo(tableId, myIds.filter((t) => t === tableId || !answered(t)), allTables, lookedAway.current) : null;
   useEffect(() => { if (jumpTo) { jumpedAt.current = Date.now(); go(jumpTo, true); } }, [jumpTo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const guarded = Date.now() - jumpedAt.current < JUMP_GUARD_MS || Date.now() - betChangedAt.current < BET_GUARD_MS;
+  const swapTo = autoJump && !sheetOpen && showAll ? tableToSwapIn(shown, myIds, allTables, answered) : null;
+  useEffect(() => { if (swapTo) bring(swapTo, true); }, [swapTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const guarded = Date.now() - jumpedAt.current < JUMP_GUARD_MS || raise.guarded;
 
   if (!table) {
     return (
@@ -216,12 +232,21 @@ export default function TableScreen() {
   const rit = hand?.runItTwice ?? null;
   const mustAnswerRit = !!(rit && my && rit.seats.includes(my.seat) && rit.votes[my.seat] === null);
 
-  const act = (action: PlayerAction) => {
-    if (!hand) return;
-    run(() => send({ type: 'table.action', tableId, handId: hand.handId, action }));
+  // A move goes to the table whose button was tapped, for the hand that table is showing.
+  const actAt = (at: string, action: PlayerAction) => {
+    const handId = allTables[at]?.hand?.handId;
+    if (!handId) return;
+    run(() => send({ type: 'table.action', tableId: at, handId, action }));
   };
-  // A bet is sized on my turn only. Before it the sizing controls are there, grey.
-  const sizeOff = !offer || !my?.legal;
+  const act = (action: PlayerAction) => actAt(tableId, action);
+  const keep = (kind: Queued['kind'], amount: number) => keepAt(tableId, kind, amount);
+  const letGo = () => letGoAt(tableId);
+  const halfHandlers: HalfHandlers = {
+    onAction: actAt, onKeep: keepAt, onLetGo: letGoAt,
+    onRunItTwice: (at, accept) => { const handId = allTables[at]?.hand?.handId; if (handId) run(() => send({ type: 'table.runItTwice', tableId: at, handId, accept })); },
+    onSitIn: (at) => run(() => send({ type: 'table.sitOut', tableId: at, sitOut: false })),
+    onMenu: (at) => { go(at); setMenu(true); },
+  };
   const emptySeat = table.seats.find((seat) => !seat.user);
   // Seated with nothing to do for a while: sitting out, waiting for the next hand (or the big blind, after missing blinds), or alone at the table.
   // (Not simply "no hand": the table has none for a moment between hands, and the panel must not jump then.)
@@ -255,13 +280,34 @@ export default function TableScreen() {
     const c = t === tableId ? table.config : summaries.get(t) ?? allTables[t]?.config ?? table.config;
     return { id: t, name: c.name, game: GAME_LABEL[c.game], smallBlind: c.smallBlind, bigBlind: c.bigBlind, seats: c.seats };
   });
-  const showAll = layout === 'all' && tabs.length > 1;
   const canAdd = myIds.length > 0 && myIds.length < (config?.maxTablesPerPlayer ?? 1);
   const openAdd = () => {
     setAdding([]);
     api<TableSummary[]>('GET', '/tables').then((all) => setAdding((open) => (open === null ? null : all))).catch((e) => { setAdding(null); setError(errorText(e)); });
+    api<Friend[]>('GET', '/friends').then(setAddFriends).catch(() => undefined);
   };
-  const joinable = (adding ?? []).filter((t) => t.status === 'open' && !tabs.some((tab) => tab.id === t.id));
+  // "Join" in that menu goes straight to the buy-in for that table. I stay where I am until I am seated there.
+  const startJoin = (t: TableSummary) => {
+    if (!me?.eligibility.canPlay) { setAdding(null); setError(me?.eligibility.reason ?? 'Confirm your location before sitting down.'); return; }
+    const preferred = Math.min(t.config.maxBuyIn, Math.max(t.config.minBuyIn, t.config.bigBlind * (config?.buyIn.defaultBigBlinds ?? 100)));
+    setJoinBuyIn((Math.min(preferred, Math.max(me.balance, t.config.minBuyIn)) / 100).toFixed(2));
+    setAdding(null);
+    setJoining(t);
+  };
+  const joinSeat = joining ? allTables[joining.id]?.seats.find((seat) => !seat.user)?.seat : undefined;
+  const confirmJoin = () => {
+    const cents = Math.round(parseFloat(joinBuyIn) * 100);
+    if (!joining || joinSeat === undefined || !Number.isFinite(cents)) return;
+    const to = joining.id;
+    setJoining(null);
+    run(async () => {
+      await send({ type: 'table.sit', tableId: to, seat: joinSeat, buyIn: cents });
+      setLeft((ids) => ids.filter((t) => t !== to));
+      await mine.reload();
+      // Two on the page: the new table takes a place there. One at a time: it comes to the front.
+      if (layout === 'all') bring(to); else go(to);
+    });
+  };
 
   const seatOfUser = new Map(table.seats.filter((s) => s.user).map((s) => [s.user!.id, s.seat]));
   const bubbles: SeatBubble[] = talk
@@ -291,30 +337,40 @@ export default function TableScreen() {
         <Pressable testID="table-back" accessibilityRole="button" accessibilityLabel="Back to lobby" onPress={() => router.replace('/home')} style={styles.iconButton}>
           <Icon name="back" color={colors.text} size={22} />
         </Pressable>
-        <View style={{ flex: 1 }}>
-          <Txt variant="h3" numberOfLines={1}>{table.config.name}</Txt>
-          <Txt variant="small" tone="dim" numberOfLines={1}>
-            {GAME_LABEL[table.config.game]} · {formatCents(table.config.smallBlind)}/{formatCents(table.config.bigBlind)}
-            {hand ? ` · Hand #${hand.handNumber}` : ''}
-          </Txt>
-        </View>
+        {showAll ? (
+          // Each table names itself on its own half, so the bar only counts them.
+          <View style={{ flex: 1 }}><Txt testID="tables-count" variant="h3" numberOfLines={1}>{myIds.length} tables</Txt></View>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <Txt variant="h3" numberOfLines={1}>{table.config.name}</Txt>
+            <Txt variant="small" tone="dim" numberOfLines={1}>
+              {GAME_LABEL[table.config.game]} · {formatCents(table.config.smallBlind)}/{formatCents(table.config.bigBlind)}
+              {hand ? ` · Hand #${hand.handNumber}` : ''}
+            </Txt>
+          </View>
+        )}
+        {showAll ? <LayoutToggle all onToggle={() => chooseLayout('one')} /> : null}
         {canAdd ? (
           <Pressable testID="table-add" accessibilityRole="button" accessibilityLabel="Open another table" onPress={openAdd} style={styles.iconButton}>
             <Icon name="plus" color={colors.text} size={22} />
           </Pressable>
         ) : null}
-        <Pressable testID="table-menu" accessibilityRole="button" accessibilityLabel="Table menu" onPress={() => setMenu(true)} style={styles.iconButton}>
-          <Icon name="menu" color={colors.text} size={22} />
-        </Pressable>
+        {showAll ? null : (
+          <Pressable testID="table-menu" accessibilityRole="button" accessibilityLabel="Table menu" onPress={() => setMenu(true)} style={styles.iconButton}>
+            <Icon name="menu" color={colors.text} size={22} />
+          </Pressable>
+        )}
       </Row>
 
-      {tabs.length > 1 ? (
-        <TableTabs tabs={tabs} views={allTables} currentId={tableId} now={now} onSwitch={go} all={showAll} onToggleAll={() => chooseLayout(showAll ? 'one' : 'all')} />
+      {tabs.length > 1 && !showAll ? (
+        <TableTabs tabs={tabs} views={allTables} currentId={tableId} now={now} onSwitch={go}
+          onShowTwo={myIds.length > 1 ? () => { chooseLayout('all'); if (!myIds.includes(tableId)) go(myIds[0]!); } : undefined} />
       ) : null}
 
       <View style={{ flex: 1 }}>
         {showAll ? (
-          <TableTiles tabs={tabs} views={allTables} currentId={tableId} now={now} onSwitch={go} />
+          <TableHalves tabs={tabs.filter((t) => myIds.includes(t.id))} shown={shown} views={allTables} now={now} kept={kept} busy={busy} inBigBlinds={inBigBlinds}
+            onBring={bring} handlers={halfHandlers} />
         ) : (
           <>
         <Felt
@@ -367,6 +423,7 @@ export default function TableScreen() {
         </View>
       </View>
 
+      {showAll ? null : (
       <View style={styles.bottom}>
         {my && idle ? (
           // Seated but not in a hand: one line, like watching, so the table gets the rest of the screen.
@@ -399,19 +456,15 @@ export default function TableScreen() {
                   : <Txt tone="dim">{mySeatView?.status === 'sittingOut' ? 'Sitting out' : mySeatView?.waiting ? 'Waiting to be dealt in' : 'No cards this hand'}</Txt>}
               </Row>
               <View style={styles.beside}>
-                <Row gap={6} style={{ justifyContent: 'flex-end', height: 22 }}>
-                  {hand?.winners && myNet !== null ? (
-                    <Txt variant="small" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'} style={{ fontWeight: '800' }}>{formatCents(myNet, { sign: true })}</Txt>
-                  ) : null}
-                  {my.handStrength ? (
-                    <View style={styles.strength}><Txt testID="hand-strength" variant="small" tone="accent" style={{ fontWeight: '800' }} numberOfLines={1}>{my.handStrength}</Txt></View>
-                  ) : null}
-                </Row>
-                <YourBet offer={offer ?? NO_OFFER} bigBlind={bb} sizing={size} off={sizeOff} />
-                <SizeChips offer={offer ?? NO_OFFER} currentBet={hand?.currentBet ?? 0} sizing={size} allIn={table.config.game !== 'PLO4'} off={sizeOff} />
+                {my.handStrength ? (
+                  <View style={styles.strength}><Txt testID="hand-strength" tone="accent" style={{ fontWeight: '800' }} numberOfLines={1}>{my.handStrength}</Txt></View>
+                ) : null}
+                {hand?.winners && myNet !== null ? (
+                  <Txt variant="h3" tone={myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : 'dim'}>{formatCents(myNet, { sign: true })}</Txt>
+                ) : null}
+                <Txt testID="my-stack" variant="small" tone="dim" numberOfLines={1}>Stack {money(mySeatView?.stack ?? 0)}</Txt>
               </View>
             </Row>
-            <SizeSlider offer={offer ?? NO_OFFER} bigBlind={bb} sizing={size} off={sizeOff} />
             <View style={styles.actions}>
             {mustAnswerRit && hand ? (
               <Row>
@@ -420,8 +473,8 @@ export default function TableScreen() {
                 <Button testID="rit-twice" label="Twice" style={{ flex: 1 }} disabled={guarded} onPress={() => run(() => send({ type: 'table.runItTwice', tableId, handId: hand.handId, accept: true }))} />
               </Row>
             ) : offer && hand ? (
-              <ActionRow offer={offer} live={!!my.legal} kept={kept[tableId] ?? null} money={money} sizing={size}
-                onAction={act} onKeep={keep} onLetGo={letGo} busy={busy || guarded} />
+              <ActionRow offer={offer} live={raise.live} kept={kept[tableId] ?? null} money={money}
+                onAction={act} onKeep={keep} onLetGo={letGo} onRaise={() => raise.setOpen(true)} busy={busy || guarded} />
             ) : mySeatView?.status === 'sittingOut' ? (
               <Button testID="sit-in" label="I'm back: deal me in" onPress={() => run(() => send({ type: 'table.sitOut', tableId, sitOut: false }))} />
             ) : offered ? (
@@ -433,9 +486,15 @@ export default function TableScreen() {
               </Row>
             ) : (
               // Nothing to decide (folded, all in, or between hands): the same buttons, dim, so the dock never changes shape.
-              <ActionRow offer={NO_OFFER} live={false} kept={null} money={money} sizing={size} onAction={act} onKeep={keep} onLetGo={letGo} busy off />
+              <ActionRow offer={NO_OFFER} live={false} kept={null} money={money} onAction={act} onKeep={keep} onLetGo={letGo} onRaise={() => undefined} busy off />
             )}
             </View>
+            {/* Raise opens the sizes over the dock. It grows upward from the buttons, so the table above never resizes. */}
+            {raise.open && offer && hand ? (
+              <RaisePanel offer={offer} currentBet={hand.currentBet} bigBlind={bb} allIn={table.config.game !== 'PLO4'} sizing={raise.sizing} money={money}
+                stack={mySeatView?.stack} cards={my.holeCards} strength={my.handStrength} busy={busy || guarded}
+                onBack={() => raise.setOpen(false)} onConfirm={act} />
+            ) : null}
           </>
         ) : (
           // Watching needs one line, so the table gets the rest of the screen.
@@ -450,6 +509,7 @@ export default function TableScreen() {
           </Row>
         )}
       </View>
+      )}
 
       <Sheet visible={sitSeat !== null} title="Buy in" onClose={() => setSitSeat(null)}>
         <Row between style={{ marginBottom: space.sm }}>
@@ -466,7 +526,7 @@ export default function TableScreen() {
         <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>No rake. Your chips go back to your wallet when you leave.</Txt>
       </Sheet>
 
-      <Sheet visible={menu} title="Table" onClose={() => setMenu(false)}>
+      <Sheet visible={menu} title={table.config.name} onClose={() => setMenu(false)}>
         <Row between style={styles.menuRow}>
           <Txt>Show amounts in big blinds</Txt>
           <Switch accessibilityLabel="Show amounts in big blinds" value={inBigBlinds} onValueChange={setInBigBlinds} trackColor={{ true: colors.accent, false: colors.border }} />
@@ -527,19 +587,31 @@ export default function TableScreen() {
 
       <ShareHandSheet handId={sharing} onClose={() => setSharing(null)} />
 
-      <Sheet visible={adding !== null} title="Open another table" onClose={() => setAdding(null)}>
-        {joinable.length === 0 ? <Txt tone="dim" style={{ marginBottom: space.md }}>No other open tables right now.</Txt> : null}
-        {joinable.map((t) => (
-          <Pressable key={t.id} testID={`add-table-${t.id}`} accessibilityRole="button" accessibilityLabel={`Open ${t.config.name}`}
-            onPress={() => { setAdding(null); go(t.id); }} style={({ pressed }) => [styles.addRow, pressed && { backgroundColor: colors.border }]}>
-            <View style={{ flex: 1 }}>
-              <Txt style={{ fontWeight: '800' }} numberOfLines={1}>{t.config.name}</Txt>
-              <Txt variant="small" tone="dim" numberOfLines={1}>{GAME_LABEL[t.config.game]} · {formatCents(t.config.smallBlind)}/{formatCents(t.config.bigBlind)}</Txt>
-            </View>
-            <Txt variant="small" tone="dim">{t.seated}/{t.config.seats} seated</Txt>
-          </Pressable>
-        ))}
-        <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>You can play up to {config?.maxTablesPerPlayer ?? 1} tables at once. Pick one, then take a seat.</Txt>
+      <Sheet visible={adding !== null} title="Add a table" onClose={() => setAdding(null)}>
+        <View testID="add-table-menu">
+          <TableBrowser tables={adding !== null && adding.length > 0 ? adding : null} friends={addFriends} exclude={myIds} onOpen={startJoin} friendFaces
+            empty="No other open tables right now." />
+          <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>You can play up to {config?.maxTablesPerPlayer ?? 1} tables at once.</Txt>
+        </View>
+      </Sheet>
+
+      <Sheet visible={joining !== null} title={joining ? `Buy in · ${joining.config.name}` : 'Buy in'} onClose={() => setJoining(null)}>
+        {joining ? (
+          <>
+            <Row between style={{ marginBottom: space.sm }}>
+              <Txt variant="small" tone="dim">{GAME_LABEL[joining.config.game]} · {formatCents(joining.config.smallBlind)}/{formatCents(joining.config.bigBlind)}</Txt>
+              <Txt variant="small" tone="dim">Balance {formatCents(me?.balance ?? 0)}</Txt>
+            </Row>
+            <Input testID="join-amount" accessibilityLabel="Amount in dollars" value={joinBuyIn} onChangeText={setJoinBuyIn} keyboardType="decimal-pad" />
+            <Row style={{ marginBottom: space.md }}>
+              {[joining.config.minBuyIn, Math.round((joining.config.minBuyIn + joining.config.maxBuyIn) / 2), joining.config.maxBuyIn].map((v) => (
+                <Button key={v} small kind="secondary" label={formatCents(v)} onPress={() => setJoinBuyIn((v / 100).toFixed(2))} style={{ flex: 1 }} />
+              ))}
+            </Row>
+            <Button testID="confirm-join" label={allTables[joining.id] && joinSeat === undefined ? 'Table is full' : 'Sit down'} disabled={joinSeat === undefined} onPress={confirmJoin} />
+            <Txt variant="tiny" tone="dim" center style={{ marginTop: space.sm }}>No rake. You keep your seat at the table you are playing.</Txt>
+          </>
+        ) : null}
       </Sheet>
 
       <Sheet visible={chat} title="Table chat" onClose={closeChat} scroll={false}>
@@ -597,16 +669,15 @@ const styles = StyleSheet.create({
   reactGlyph: { fontSize: 22, lineHeight: 28, textAlign: 'center' },
   quickLine: { paddingHorizontal: 12, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
   throwButton: { flex: 1, minHeight: 64, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  strength: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 10, paddingVertical: 1, flexShrink: 1 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingHorizontal: space.md, marginBottom: space.sm, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  strength: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 12, paddingVertical: 2, flexShrink: 1 },
   bottom: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: colors.dock, borderTopWidth: 1, borderTopColor: colors.border },
   // While you are seated the bottom panel keeps one height whether it holds the betting controls, a
   // question or a line of text. Otherwise the table above it would resize every time the turn passes.
   // While you only watch it is a single slim row.
-  myCards: { marginBottom: 4, height: 92 },
+  myCards: { marginBottom: 6, height: 92 },
   // Beside my cards: what I hold and my stack, over the pot shortcuts.
-  beside: { flex: 1, marginLeft: space.md, alignSelf: 'stretch', justifyContent: 'space-between' },
-  actions: { height: ACTION_ROW_HEIGHT, justifyContent: 'center', marginTop: 4 },
+  beside: { flex: 1, marginLeft: space.md, alignSelf: 'stretch', alignItems: 'flex-end', justifyContent: 'center', gap: 4 },
+  actions: { height: ACTION_ROW_HEIGHT, justifyContent: 'center' },
   watching: { minHeight: 44, gap: space.md },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },

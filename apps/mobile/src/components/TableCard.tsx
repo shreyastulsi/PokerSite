@@ -109,13 +109,17 @@ export function TableListCard(props: {
 }
 
 /** A table in the lobby. Tapping it opens the table, where a seat can be taken. */
-export function TableCard(props: { table: TableSummary; friends?: Friend[]; mine?: boolean; canPreview?: boolean }) {
+export function TableCard(props: {
+  table: TableSummary; friends?: Friend[]; mine?: boolean; canPreview?: boolean;
+  /** What "Join" does where a table is added without leaving the one in front. Left out, the table opens. A full table is not offered there. */
+  onOpen?: () => void;
+}) {
   const t = props.table;
   const full = t.seated >= t.config.seats;
   return (
     <TableListCard testID={`table-card-${t.id}`} previewTestID={`preview-${t.id}`} table={fromSummary(t)} friends={props.friends}
-      canPreview={props.canPreview} action={props.mine ? 'Back to my seat' : full ? 'Watch' : 'Join'} quiet={props.mine || full}
-      onPress={() => router.push(`/table/${t.id}`)} />
+      canPreview={props.canPreview} action={props.mine ? 'Back to my seat' : full ? (props.onOpen ? 'Full' : 'Watch') : 'Join'} quiet={props.mine || full}
+      onPress={props.onOpen ? () => { if (!full) props.onOpen!(); } : () => router.push(`/table/${t.id}`)} />
   );
 }
 

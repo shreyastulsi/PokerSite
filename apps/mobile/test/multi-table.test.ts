@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HandSeatView, HandView, LegalActions, SeatView, TableView } from '@poker/protocol';
-import { fitFelt, needsMe, seatState, secondsLeft, tabIds, tableToJumpTo, turnKey } from '../src/lib/multiTable';
+import { fitFelt, fitWideFelt, halvesShown, needsMe, seatState, secondsLeft, swapIn, tabIds, tableToJumpTo, tableToSwapIn, turnKey } from '../src/lib/multiTable';
 
 const user = (name: string) => ({ id: name, username: name, displayName: name, avatar: 0, look: '', verified: false });
 const seat = (index: number, name: string, over: Partial<SeatView> = {}): SeatView =>
@@ -114,5 +114,68 @@ describe('drawing the real table small', () => {
 
   it('draws nothing in a box that has no size yet', () => {
     expect(fitFelt(0, 0).scale).toBe(0);
+  });
+
+  it('draws a table to the shape of its half of the page', () => {
+    // A half of a phone screen is wider than it is tall: the table is laid out wider, at full width.
+    const half = fitWideFelt(366, 280);
+    expect(half.height).toBe(400);
+    expect(half.width).toBe(523);
+    expect(half.width * half.scale).toBeCloseTo(366, 0);
+    expect(half.height * half.scale).toBeLessThanOrEqual(280.5);
+    // An upright box gets the upright table, never narrower than a phone.
+    expect(fitWideFelt(300, 500)).toMatchObject({ width: 390, height: 600 });
+    expect(fitWideFelt(390, 400)).toMatchObject({ width: 390, height: 400, scale: 1 });
+    // A very wide box stops widening the table: it is centred instead.
+    expect(fitWideFelt(1400, 400).width).toBe(700);
+    expect(fitWideFelt(0, 300).scale).toBe(0);
+    for (const [w, h] of [[366, 240], [366, 280], [500, 600], [640, 360], [320, 200]] as const) {
+      const fit = fitWideFelt(w, h);
+      expect(fit.width * fit.scale).toBeLessThanOrEqual(w + 0.5);
+      expect(fit.height * fit.scale).toBeLessThanOrEqual(h + 0.5);
+    }
+  });
+
+  it('keeps two tables on the page, each in its place', () => {
+    const views = { a: view('a'), b: view('b'), c: view('c') };
+    expect(halvesShown(['a', 'b'], [], 'a', views)).toEqual(['a', 'b']);
+    expect(halvesShown(['a', 'b'], [], 'b', views)).toEqual(['b', 'a']);
+    // What is on the page stays where it is, whichever table is in front.
+    expect(halvesShown(['a', 'b', 'c'], ['b', 'a'], 'a', views)).toEqual(['b', 'a']);
+    // A table I left gives up its place to the next one of mine.
+    expect(halvesShown(['a', 'c'], ['a', 'b'], 'a', views)).toEqual(['a', 'c']);
+    expect(halvesShown(['a'], ['a', 'b'], 'a', views)).toEqual(['a']);
+    // A table I am only watching is never put on the page.
+    expect(halvesShown(['a', 'b'], ['a', 'b'], 'z', views)).toEqual(['a', 'b']);
+  });
+
+  it('gives up the place of the table that needs me least', () => {
+    const between = view('x', { hand: null });
+    const holding = view('x');
+    const turn = (deadline: number) => view('x', { legal: true, hand: { actionDeadline: deadline, actingSeat: 0 } });
+    expect(swapIn(['a', 'b'], 'c', { a: between, b: holding })).toEqual(['c', 'b']);
+    expect(swapIn(['a', 'b'], 'c', { a: holding, b: between })).toEqual(['a', 'c']);
+    expect(swapIn(['a', 'b'], 'c', { a: turn(5_000), b: holding })).toEqual(['a', 'c']);
+    // Level: the lower place goes, the upper one stays under the eye.
+    expect(swapIn(['a', 'b'], 'c', { a: holding, b: holding })).toEqual(['a', 'c']);
+    // Both waiting on me, and I asked for the third: the one with more time left goes.
+    expect(swapIn(['a', 'b'], 'c', { a: turn(30_000), b: turn(8_000) })).toEqual(['c', 'b']);
+    expect(swapIn(['a', 'b'], 'a', {})).toEqual(['a', 'b']);
+    expect(swapIn(['a'], 'c', {})).toEqual(['a', 'c']);
+  });
+
+  it('puts a third table on the page by itself only when it is waiting on me and a place is free of a decision', () => {
+    const turn = (id: string, deadline: number) => view(id, { legal: true, hand: { actionDeadline: deadline, actingSeat: 0 } });
+    const quiet = { a: view('a'), b: view('b', { hand: null }), c: turn('c', 9_000) };
+    expect(tableToSwapIn(['a', 'b'], ['a', 'b', 'c'], quiet)).toBe('c');
+    // Not while it is not my turn there, and not for a turn a kept move is about to answer.
+    expect(tableToSwapIn(['a', 'b'], ['a', 'b', 'c'], { ...quiet, c: view('c') })).toBeNull();
+    expect(tableToSwapIn(['a', 'b'], ['a', 'b', 'c'], quiet, (id) => id === 'c')).toBeNull();
+    // Both tables on the page are waiting on me: nothing is swapped out from under a decision.
+    const busy = { a: turn('a', 5_000), b: turn('b', 6_000), c: turn('c', 2_000) };
+    expect(tableToSwapIn(['a', 'b'], ['a', 'b', 'c'], busy)).toBeNull();
+    // Unless a kept move already answers one of them.
+    expect(tableToSwapIn(['a', 'b'], ['a', 'b', 'c'], busy, (id) => id === 'b')).toBe('c');
+    expect(tableToSwapIn(['a', 'b'], ['a', 'b'], quiet)).toBeNull();
   });
 });

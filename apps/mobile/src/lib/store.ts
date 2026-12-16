@@ -23,7 +23,7 @@ export interface AppState {
   weather: boolean;
   /** Whether the table offers to share a hand right after it ends. Set from the table menu, or by "Don't ask" on the offer. */
   askShare: boolean;
-  /** With more than one table open: one at a time behind tabs, or all of them on one page. Set by the button at the end of the tabs. */
+  /** With more than one table open: two of them on one page, each with its own buttons ('all', the usual), or one at a time behind tabs. Set by the layout button. */
   tableLayout: 'one' | 'all';
   /** Whether the table that is waiting on you comes to the front by itself. Set from the table menu. */
   autoJump: boolean;
@@ -35,7 +35,7 @@ export interface AppState {
 
 let state: AppState = {
   ready: false, token: null, me: null, config: null, connected: false,
-  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {}, motion: 'normal', weather: true, askShare: true, tableLayout: 'one', autoJump: true,
+  tables: {}, chat: {}, emotes: {}, notice: null, lastHandNet: {}, motion: 'normal', weather: true, askShare: true, tableLayout: 'all', autoJump: true,
   storiesVersion: 0, socialWaiting: 0,
 };
 const listeners = new Set<() => void>();
