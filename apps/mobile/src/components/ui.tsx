@@ -8,10 +8,11 @@ import { router } from 'expo-router';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { PublicUser } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
+import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 import { Icon, type IconName } from '@/components/Icons';
 import { Person, PersonBadge } from '@/components/Person';
 import { lookOf, type Expression } from '@/lib/look';
-import { colors, font, radius, space } from '@/theme';
+import { colors, font, radius, space, themeName } from '@/theme';
 
 export function Screen(props: {
   children: ReactNode; title?: string; back?: boolean; right?: ReactNode; scroll?: boolean; padded?: boolean;
@@ -30,7 +31,8 @@ export function Screen(props: {
     );
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      {props.backdrop}
+      {/* Glacier: the ice walls stand behind every screen that brings no backdrop of its own. */}
+      {props.backdrop ?? (themeName === 'light' ? <CrevasseBackdrop /> : null)}
       {(props.title || props.back) && (
         <View style={styles.header}>
           {props.back ? (

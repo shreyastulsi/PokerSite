@@ -32,6 +32,7 @@ import { halvesShown, swapIn, tabIds, tableToJumpTo, tableToSwapIn, turnKey } fr
 import { NO_OFFER, queue, resolve, stillStands, type Queued } from '@/lib/preAction';
 import { MOTION_FACTOR, type MotionSpeed } from '@/lib/tableMotion';
 import { colors, radius, space, themeName } from '@/theme';
+import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 
 const NO_EMOTES: TableEmote[] = [];
 const NO_CHAT: ChatMessage[] = [];
@@ -374,6 +375,7 @@ export default function TableScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
+        {themeName === 'light' ? <CrevasseBackdrop /> : null}
         {showAll ? (
           <TableHalves tabs={tabs.filter((t) => myIds.includes(t.id))} shown={shown} views={allTables} now={now} kept={kept} busy={busy} inBigBlinds={inBigBlinds}
             onBring={bring} handlers={halfHandlers} />

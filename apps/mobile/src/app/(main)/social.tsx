@@ -13,7 +13,8 @@ import { friendGames, wallFirstScreen, wallShape, type FriendGame } from '@/lib/
 import { useLoad, usePoll } from '@/lib/hooks';
 import { sortFriends } from '@/lib/lobby';
 import { setState, useStore } from '@/lib/store';
-import { colors, space } from '@/theme';
+import { colors, space, themeName } from '@/theme';
+import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 
 /** Links written for the old three-pane screen still land in the right place. */
 const oldLink = (value: unknown): '/chats' | '/people' | null =>
@@ -92,6 +93,7 @@ export default function Social() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      {themeName === 'light' ? <CrevasseBackdrop /> : null}
       <Row between style={styles.top}>
         <Row gap={space.sm}>
           {/* My own face: my profile, where the avatar is changed and my story is posted. */}
