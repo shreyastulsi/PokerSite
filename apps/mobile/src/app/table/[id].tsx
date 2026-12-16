@@ -534,6 +534,11 @@ export default function TableScreen() {
       </Sheet>
 
       <Sheet visible={menu} title={table.config.name} onClose={() => setMenu(false)}>
+        {/* Leaving is the first thing in the menu, full width, so it is never a scroll away. */}
+        {my ? (
+          <Button testID="leave-table" kind="danger" icon="back" style={styles.leave}
+            label={`Leave table · cash out ${formatCents(mySeatView?.stack ?? 0)}`} onPress={leave} />
+        ) : null}
         <Row between style={styles.menuRow}>
           <Txt>Show amounts in big blinds</Txt>
           <Switch accessibilityLabel="Show amounts in big blinds" value={inBigBlinds} onValueChange={setInBigBlinds} trackColor={{ true: colors.accent, false: colors.border }} />
@@ -589,7 +594,6 @@ export default function TableScreen() {
         </Txt>
         {shareable ? <Button testID="menu-share-hand" label="Share my last hand" onPress={() => { setMenu(false); setSharing(shareable.handId); }} style={{ marginBottom: space.sm }} /> : null}
         <Button kind="secondary" label="Hand history" onPress={() => { setMenu(false); router.push('/hands'); }} style={{ marginBottom: space.sm }} />
-        {my ? <Button testID="leave-table" kind="danger" label="Leave table and cash out" onPress={leave} /> : null}
       </Sheet>
 
       <ShareHandSheet handId={sharing} onClose={() => setSharing(null)} />
@@ -688,4 +692,5 @@ const styles = StyleSheet.create({
   watching: { minHeight: 44, gap: space.md },
   banners: { position: 'absolute', left: space.md, right: space.md, top: 0, gap: space.sm },
   menuRow: { paddingVertical: space.sm, minHeight: 48 },
+  leave: { minHeight: 56, marginBottom: space.md },
 });
