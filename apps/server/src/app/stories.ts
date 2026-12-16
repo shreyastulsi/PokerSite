@@ -1,9 +1,9 @@
 import type {
   ChatMessage, FriendTable, HandAmounts, Id, PollResult, PostStoryRequest, PublicUser, ShareHandRequest, ShareHandResult, SharedHand,
-  StoryAudience, StoryBody, StoryFeed, StoryItem, StoryKind, StoryRef, StoryTray, StoryTrayEntry, StoryViewer,
+  StoryAudience, StoryBody, StoryFeed, StoryItem, StoryKind, StoryPost, StoryRef, StoryTray, StoryTrayEntry, StoryViewer,
 } from '@poker/protocol';
 import {
-  BB_UNITS, EMOTES, MAX_PINNED_STORIES, MAX_POLL_OPTION, MAX_SHARE_FRIENDS, MAX_STORY_CAPTION, MAX_STORY_TEXT, MAX_VIEW_BATCH, STORY_HOURS, STORY_TRAY_PAGE,
+  BB_UNITS, EMOTES, MAX_PINNED_STORIES, MAX_POLL_OPTION, MAX_SHARE_FRIENDS, MAX_STORY_CAPTION, MAX_STORY_TEXT, MAX_VIEW_BATCH, STORY_FEED_MAX, STORY_HOURS, STORY_TRAY_PAGE,
   dmChannel, handShareText,
 } from '@poker/protocol';
 import type { ServerConfig } from '../config';
@@ -477,6 +477,19 @@ export function createStories(deps: {
     };
   }
 
+  /**
+   * The feed: what the people this viewer may see posted in the last day, newest first, their own posts
+   * left out. Invitations, hands, recaps and short posts; "I'm at this table" is not a post (the app shows
+   * who is playing by itself) and polls are no longer shown. At most STORY_FEED_MAX.
+   */
+  async function posts(userId: Id): Promise<StoryPost[]> {
+    limited(userId);
+    const rows = await visible(userId, `s.user_id <> $1 AND s.expires_at > $2 AND s.kind IN ('hand', 'text', 'recap', 'invite')`);
+    const newest = rows.slice(-STORY_FEED_MAX).reverse();
+    const users = new Map(newest.map((row) => [row.id, publicUserFrom(row, 'u_')]));
+    return (await toItems(userId, newest)).map((item) => ({ user: users.get(item.id)!, item })).sort((a, b) => b.item.postedAt - a.item.postedAt);
+  }
+
   /** One person's story: the items of the last day that this viewer may see, oldest first. */
   async function userStories(viewerId: Id, userId: Id): Promise<StoryFeed> {
     limited(viewerId);
@@ -716,7 +729,7 @@ export function createStories(deps: {
   }
 
   return {
-    canSee, create, shareHand, shareLink, feed, tray, userStories, pinned, hand, sharedHand, markViewed, viewers, react, unreact, vote, reply, refs,
+    canSee, create, shareHand, shareLink, feed, posts, tray, userStories, pinned, hand, sharedHand, markViewed, viewers, react, unreact, vote, reply, refs,
     remove, pin, forReport, hide, unhide, takeDown, isHidden, leftTable, sweep,
   };
 }

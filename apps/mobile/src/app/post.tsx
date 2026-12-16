@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Friend, GroupSummary, HandHistory, HandHistorySummary, Id, PostStoryRequest, ShareHandResult, SocialState, StoryAudience, StoryBody, TableSummary } from '@poker/protocol';
-import { MAX_POLL_OPTION, MAX_SHARE_FRIENDS, MAX_STORY_CAPTION, MAX_STORY_TEXT } from '@poker/protocol';
+import { MAX_SHARE_FRIENDS, MAX_STORY_CAPTION, MAX_STORY_TEXT } from '@poker/protocol';
 import { Icon, type IconName } from '@/components/Icons';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
@@ -21,9 +21,9 @@ import { colors, radius, space } from '@/theme';
 type Kind = 'hand' | 'text' | 'recap' | 'invite' | 'live';
 const KINDS: { key: Kind; label: string; icon: IconName }[] = [
   { key: 'hand', label: 'Hand', icon: 'cards' },
+  { key: 'invite', label: 'Invite', icon: 'group' },
   { key: 'text', label: 'Post', icon: 'chat' },
   { key: 'recap', label: 'Recap', icon: 'eye' },
-  { key: 'invite', label: 'Invite', icon: 'group' },
   { key: 'live', label: 'Live', icon: 'play' },
 ];
 const RULES = [
@@ -92,8 +92,6 @@ export default function Post() {
   const [caption, setCaption] = useState('');
   const [text, setText] = useState('');
   const [sky, setSky] = useState<StoryStyle>('aurora');
-  const [poll, setPoll] = useState(false);
-  const [options, setOptions] = useState<[string, string]>(['', '']);
   const [showResult, setShowResult] = useState(false);
   const [invite, setInvite] = useState<{ tableId?: Id; groupId?: Id } | null>(params.table ? { tableId: params.table } : params.group ? { groupId: params.group } : null);
   const [liveTable, setLiveTable] = useState<Id | null>(params.table ?? null);
@@ -143,9 +141,7 @@ export default function Post() {
 
   /** What the preview draws for everything but a hand. Null while there is nothing to show yet. */
   const body: Exclude<StoryBody, { kind: 'hand' }> | null =
-    kind === 'text' ? (poll
-      ? { kind: 'poll', text: text || 'Ask something…', options: [options[0] || 'One answer', options[1] || 'The other'], myVote: null, votes: null, closed: false }
-      : { kind: 'text', text: text || 'Say something…', style: sky })
+    kind === 'text' ? { kind: 'text', text: text || 'Say something…', style: sky }
       : kind === 'recap' ? recap
         : kind === 'invite' ? (inviteTable ? { kind: 'invite', table: friendTable(inviteTable), group: null }
           : inviteGroup ? { kind: 'invite', table: null, group: { id: inviteGroup.id, name: inviteGroup.name, privacy: inviteGroup.privacy, memberCount: inviteGroup.memberCount, member: true, inviteCode: '' } } : null)
@@ -156,7 +152,7 @@ export default function Post() {
   const textBlocked = kind === 'text' && social.data?.canPostText === false;
   const ready =
     kind === 'hand' ? !!handId
-      : kind === 'text' ? text.trim().length > 0 && (!poll || (options[0].trim().length > 0 && options[1].trim().length > 0))
+      : kind === 'text' ? text.trim().length > 0
         : kind === 'recap' ? recap !== null
           : kind === 'invite' ? !!(inviteTable || inviteGroup)
             : !!live;
@@ -164,7 +160,7 @@ export default function Post() {
 
   const request = (): PostStoryRequest => {
     const common = { audience, audienceGroupId: audience === 'group' ? audienceGroup ?? undefined : undefined, caption: caption.trim() || undefined };
-    if (kind === 'text') return poll ? { ...common, kind: 'poll', text: text.trim(), options: [options[0].trim(), options[1].trim()] } : { ...common, kind: 'text', text: text.trim(), style: sky };
+    if (kind === 'text') return { ...common, kind: 'text', text: text.trim(), style: sky };
     if (kind === 'recap') return { ...common, kind: 'recap', showResult };
     if (kind === 'invite') return { ...common, kind: 'invite', ...(inviteTable ? { tableId: inviteTable.id } : { groupId: inviteGroup!.id }) };
     if (kind === 'live') return { ...common, kind: 'live', tableId: live!.id };
@@ -206,7 +202,7 @@ export default function Post() {
       </View>
 
       {muted ? <Banner tone="warning" text="Posting is switched off for this account. Get in touch with support if you think that is a mistake." /> : null}
-      {textBlocked ? <Banner tone="info" text="Verify who you are to write posts and polls." action={{ label: 'Verify', onPress: () => router.push('/verify') }} /> : null}
+      {textBlocked ? <Banner tone="info" text="Verify who you are to write posts." action={{ label: 'Verify', onPress: () => router.push('/verify') }} /> : null}
       {send.error ? <Banner tone="negative" text={send.error} /> : null}
 
       {/* The preview: what goes up. */}
@@ -251,31 +247,19 @@ export default function Post() {
 
       {kind === 'text' ? (
         <>
-          <TextInput testID="post-text" accessibilityLabel={poll ? 'Your question' : 'Your post'} value={text} onChangeText={setText} maxLength={MAX_STORY_TEXT} multiline editable={!textBlocked}
-            placeholder={poll ? 'Ask your friends something' : 'What is on your mind?'} placeholderTextColor={colors.textFaint} style={styles.text} />
+          <TextInput testID="post-text" accessibilityLabel="Your post" value={text} onChangeText={setText} maxLength={MAX_STORY_TEXT} multiline editable={!textBlocked}
+            placeholder="What is on your mind?" placeholderTextColor={colors.textFaint} style={styles.text} />
           <Row between>
-            {!poll ? (
-              <Row gap={space.sm}>
-                {STORY_STYLES.map((name) => (
-                  <Pressable key={name} testID={`post-sky-${name}`} accessibilityRole="button" accessibilityLabel={`${name} background`} accessibilityState={{ selected: sky === name }}
-                    onPress={() => setSky(name)} style={[styles.swatch, sky === name && { borderColor: colors.accent }]}>
-                    <StoryBackdrop look={name} radius={9} />
-                  </Pressable>
-                ))}
-              </Row>
-            ) : <View />}
-            <Txt variant="tiny" tone="dim">{text.length}/{MAX_STORY_TEXT}</Txt>
-          </Row>
-          <Toggle testID="post-poll" label="Make it a poll" hint="Two answers; friends tap one" value={poll} onChange={setPoll} />
-          {poll ? (
             <Row gap={space.sm}>
-              {[0, 1].map((i) => (
-                <TextInput key={i} testID={`post-option-${i}`} accessibilityLabel={`Answer ${i + 1}`} value={options[i as 0 | 1]} maxLength={MAX_POLL_OPTION}
-                  onChangeText={(value) => setOptions((o) => (i === 0 ? [value, o[1]] : [o[0], value]))}
-                  placeholder={i === 0 ? 'Call' : 'Fold'} placeholderTextColor={colors.textFaint} style={[styles.field, { flex: 1 }]} />
+              {STORY_STYLES.map((name) => (
+                <Pressable key={name} testID={`post-sky-${name}`} accessibilityRole="button" accessibilityLabel={`${name} background`} accessibilityState={{ selected: sky === name }}
+                  onPress={() => setSky(name)} style={[styles.swatch, sky === name && { borderColor: colors.accent }]}>
+                  <StoryBackdrop look={name} radius={9} />
+                </Pressable>
               ))}
             </Row>
-          ) : null}
+            <Txt variant="tiny" tone="dim">{text.length}/{MAX_STORY_TEXT}</Txt>
+          </Row>
         </>
       ) : null}
 

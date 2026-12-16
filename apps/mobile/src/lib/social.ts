@@ -1,5 +1,5 @@
 import type {
-  Id, PollResult, PublicUser, PostStoryRequest, Profile, ReportRequest, SharedHand, SocialState, StoryFeed, StoryItem, StoryTray, StoryViewer,
+  Id, PollResult, PublicUser, PostStoryRequest, Profile, ReportRequest, SharedHand, SocialState, StoryFeed, StoryItem, StoryPost, StoryTray, StoryViewer,
 } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { api } from './api';
@@ -30,6 +30,8 @@ function firstTrayPage(): Promise<StoryTray> {
 
 export const stories = {
   tray: (cursor?: string | null) => (cursor ? api<StoryTray>('GET', `/stories/tray?cursor=${encodeURIComponent(cursor)}`) : firstTrayPage()),
+  /** The feed: friends' posts of the last day, newest first. */
+  posts: () => api<StoryPost[]>('GET', '/stories/feed'),
   of: (userId: Id) => api<StoryFeed>('GET', `/stories/user/${userId}`),
   post: (request: PostStoryRequest) => api<StoryItem>('POST', '/stories', request).finally(forgetTray),
   remove: (storyId: Id) => api('DELETE', `/stories/${storyId}`).finally(forgetTray),

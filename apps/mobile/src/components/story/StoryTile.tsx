@@ -12,7 +12,7 @@ import { bigBlinds } from '@/lib/storyPlay';
 import { colors, radius, space } from '@/theme';
 
 /** A posted hand, small, playing itself over and over. */
-function HandTile(props: { item: StoryItem; width: number; height: number; play: boolean }) {
+export function HandTile(props: { item: StoryItem; width: number; height: number; play: boolean }) {
   const [hand, setHand] = useState<SharedHand | null>(null);
   useEffect(() => {
     let alive = true;

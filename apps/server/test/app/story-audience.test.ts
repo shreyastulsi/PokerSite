@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AdminReportRow, ChatMessage, GroupDetail, HandHistorySummary, PollResult, Profile, SharedHand, StoryFeed, StoryItem, StoryTray, TableSummary } from '@poker/protocol';
+import type { AdminReportRow, ChatMessage, GroupDetail, HandHistorySummary, PollResult, Profile, SharedHand, StoryFeed, StoryItem, StoryPost, StoryTray, TableSummary } from '@poker/protocol';
 import { dmChannel } from '@poker/protocol';
 import { defaultTableConfig } from '../../src/config';
 import { playOut, startTestApp, testConfig, type Player, type TestApp } from '../support/harness';
@@ -65,6 +65,11 @@ describe('who may see a story, on every route', () => {
     expect(entry?.count ?? 0, `${who}: tray`).toBe(sees.length);
     // The cover a tile shows is one of the items this viewer may open, never another.
     if (entry?.cover) expect(ids(sees), `${who}: tray cover`).toContain(entry.cover.id);
+    // The feed holds exactly the posts this viewer may open, polls left out, newest first, each with its poster.
+    const posts = await viewer.api<StoryPost[]>('GET', '/stories/feed');
+    expect(posts.map((p) => p.item.id).sort(), `${who}: feed`).toEqual(ids(sees.filter((k) => !k.startsWith('P'))));
+    expect(posts.every((p) => p.user.id === pat.id && p.item.activity === null), `${who}: feed posters`).toBe(true);
+    expect(posts.map((p) => p.item.postedAt), `${who}: feed order`).toEqual(posts.map((p) => p.item.postedAt).sort((x, y) => y - x));
     const feed = await viewer.api<StoryFeed[]>('GET', '/stories');
     expect((feed.find((f) => f.user.id === pat.id)?.items ?? []).map((i) => i.id).sort(), `${who}: older feed`).toEqual(ids(sees.filter((k) => k.startsWith('H'))));
     if (blocked.includes(viewer) || posterSuspended) {
@@ -130,6 +135,8 @@ describe('who may see a story, on every route', () => {
   async function askPoster(): Promise<void> {
     const mine = KEYS.filter((k) => !goneForPoster.has(k));
     const feed = await pat.api<StoryFeed>('GET', `/stories/user/${pat.id}`);
+    // Your own posts are not in your feed.
+    expect(await pat.api<StoryPost[]>('GET', '/stories/feed')).toEqual([]);
     expect(feed.items.map((i) => i.id).sort()).toEqual(ids(mine.filter((k) => story[k].expiresAt > Date.now() + clock.ms)));
     for (const k of KEYS) {
       if (story[k].kind !== 'hand') continue;
@@ -139,7 +146,7 @@ describe('who may see a story, on every route', () => {
       else { expect(open).toMatchObject({ anonymous: true, amounts: 'bb' }); expect(JSON.stringify(open)).not.toContain(pat.id); }
       expect(await code(t.api('GET', `/stories/${story[k].id}/hand`))).toBe('unauthenticated');
     }
-    for (const route of ['/stories', '/stories/tray', `/stories/user/${pat.id}`, `/people/${pat.id}`]) expect(await code(t.api('GET', route)), `signed out: ${route}`).toBe('unauthenticated');
+    for (const route of ['/stories', '/stories/feed', '/stories/tray', `/stories/user/${pat.id}`, `/people/${pat.id}`]) expect(await code(t.api('GET', route)), `signed out: ${route}`).toBe('unauthenticated');
   }
 
   async function askEveryone(): Promise<void> {
@@ -313,6 +320,7 @@ describe('who may see a story, on every route', () => {
     for (const reader of [fin, gil]) {
       expect((await reader.api<StoryTray>('GET', '/stories/tray')).entries).toEqual([]);
       expect(await reader.api<StoryFeed[]>('GET', '/stories')).toEqual([]);
+      expect(await reader.api<StoryPost[]>('GET', '/stories/feed')).toEqual([]);
       expect((await reader.api<StoryFeed>('GET', `/stories/user/${pat.id}`)).items).toEqual([]);
       expect((await reader.api<Profile>('GET', `/people/${pat.id}`)).pinned).toEqual([]);
       for (const k of KEYS) {

@@ -191,7 +191,7 @@ export default function Home() {
       <Section title="More">
         <Row gap={space.sm} wrap>
           <Button small kind="secondary" icon="cards" label="Hand history" onPress={() => router.push('/hands')} />
-          <Button small kind="secondary" icon="group" label="Find groups" onPress={() => router.replace('/social?tab=groups')} />
+          <Button small kind="secondary" icon="group" label="Find groups" onPress={() => router.push('/people')} />
         </Row>
       </Section>
     </Screen>

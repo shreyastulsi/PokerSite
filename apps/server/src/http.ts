@@ -194,6 +194,7 @@ export function registerHttp(app: FastifyInstance, deps: HttpDeps): void {
   app.post('/hands/:id/send', async (req) => stories.shareHand(await user(req), param(req, 'id'), body<ShareHandRequest>(req)));
   app.get('/stories', async (req) => stories.feed(await user(req)));
   app.post('/stories', async (req) => stories.create(await user(req), body<PostStoryRequest>(req)));
+  app.get('/stories/feed', async (req) => stories.posts(await user(req)));
   app.get('/stories/tray', async (req) => stories.tray(await user(req), (req.query as { cursor?: string }).cursor));
   app.get('/stories/user/:id', async (req) => stories.userStories(await user(req), param(req, 'id')));
   app.post('/stories/views', async (req) => stories.markViewed(await user(req), body<{ ids: unknown }>(req).ids));

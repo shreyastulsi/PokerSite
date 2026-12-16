@@ -107,7 +107,7 @@ export default function Profile() {
         </Card>
         <Row wrap>
           <Button small kind="secondary" label="Hand history" onPress={() => router.push('/hands')} />
-          <Button small kind="secondary" label="Friends" onPress={() => router.replace('/social')} />
+          <Button small kind="secondary" label="Friends" onPress={() => router.push('/people')} />
           <Button small kind="secondary" label="Limits and breaks" onPress={() => router.push('/limits')} />
         </Row>
       </Section>

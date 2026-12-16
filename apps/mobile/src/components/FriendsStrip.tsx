@@ -154,7 +154,7 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
           {all.length > 0 ? <Txt variant="small" tone={active > 0 ? 'positive' : 'dim'}>{active} active</Txt> : null}
           {requests > 0 ? <Tag label={`${requests} ${requests === 1 ? 'request' : 'requests'}`} color={colors.accent} /> : null}
         </Row>
-        <Pressable testID="friends-add" accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={8} onPress={() => router.replace('/social')} style={styles.add}>
+        <Pressable testID="friends-add" accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={8} onPress={() => router.push('/people')} style={styles.add}>
           <GlassFace lit />
           <Icon name="plus" color={colors.accent} size={16} strokeWidth={2.4} />
           <Txt variant="small" tone="accent" style={{ fontWeight: '800' }}>Add</Txt>
@@ -162,7 +162,7 @@ export function FriendsStrip(props: { friends: Friend[]; myTables?: string[] }) 
       </Row>
 
       {all.length === 0 ? (
-        <Pressable testID="friends-empty" accessibilityRole="button" onPress={() => router.replace('/social')} style={styles.emptyCard}>
+        <Pressable testID="friends-empty" accessibilityRole="button" onPress={() => router.push('/people')} style={styles.emptyCard}>
           <Bear size={52} />
           <View style={{ flex: 1 }}>
             <Txt style={{ fontWeight: '700' }}>Add your friends</Txt>

@@ -38,7 +38,7 @@ export interface CrewOptions {
   groupChatEveryMs?: number;
   /**
    * Roughly how often one of the friendly robots posts to its story, in milliseconds (play mode only): a hand it
-   * just played, a line, a poll, where it is sitting. The first few go up quickly so the app does not open empty.
+   * just played, an invitation to its table, a line, where it is sitting. The first few go up quickly so the app does not open empty.
    * Left out: never.
    */
   storyEveryMs?: number;
@@ -86,12 +86,7 @@ const STORY_LINES = [
   'Table is running hot tonight.', 'Who wants a heads-up match?', 'Three hours in and still even.', 'Omaha night. Bring chips.',
   'Folded for an hour and then this.', 'New avatar, same bad calls.', 'Looking for a 6-max game.', 'Good game everyone.',
 ];
-const STORY_POLLS: { text: string; options: [string, string] }[] = [
-  { text: 'Jacks before the flop, facing a re-raise?', options: ['Call', 'Fold'] },
-  { text: 'Run it twice?', options: ['Always', 'Never'] },
-  { text: 'Better game?', options: ["Hold'em", 'Omaha'] },
-  { text: 'Show the bluff?', options: ['Show', 'Muck'] },
-];
+const INVITE_CAPTIONS = ['Two seats open. Come sit.', 'Need one more for a good game.', 'Pull up a chair.', 'Easy game tonight, promise.', 'Who is in?', ''];
 const STORY_SKIES = ['aurora', 'ice', 'dusk', 'gold', 'deep'];
 
 /**
@@ -337,7 +332,7 @@ export class Crew {
 
   /**
    * Now and then a friendly robot posts to its story, the way a person would: mostly a hand it just played, sometimes
-   * a line, a poll, a recap of its day or "I'm at this table". Only the robots that are people's friends post,
+   * an invitation to its table, a line, a recap of its day or "I'm at this table". Only the robots that are people's friends post,
    * because a story is only shown to friends.
    */
   private async postAStory(): Promise<void> {
@@ -346,7 +341,7 @@ export class Crew {
     // The first few follow each other closely; after that, at the pace asked for.
     this.nextStory = Date.now() + (this.storiesPosted < 6 ? 4_000 : every * (0.5 + this.rng()));
     const pick = <T>(list: readonly T[]): T => list[Math.floor(this.rng() * list.length)]!;
-    // Lines and polls are used up before any comes round again, so two robots do not post the same thing.
+    // Lines are used up before any comes round again, so two robots do not post the same thing.
     const next = <T>(list: readonly T[]): T => {
       let left = this.unused.get(list) as T[] | undefined;
       if (!left || left.length === 0) { left = [...list]; this.unused.set(list, left); }
@@ -360,10 +355,10 @@ export class Crew {
     try {
       if (!this.rulesAccepted.has(client.id)) { await client.api('POST', '/me/social-rules', {}); this.rulesAccepted.add(client.id); }
       const roll = this.rng();
-      // The second and third posts of a run are a line and a poll, so every kind is there to look at early on.
-      const kind = !agent ? (roll < 0.7 ? 'text' : 'poll')
-        : this.storiesPosted === 1 ? 'text' : this.storiesPosted === 2 ? 'poll' : this.storiesPosted === 4 ? 'live'
-          : roll < 0.6 ? 'hand' : roll < 0.75 ? 'text' : roll < 0.83 ? 'poll' : roll < 0.93 ? 'live' : 'recap';
+      // The second and third posts of a run are an invitation and a line, so every kind is there to look at early on.
+      const kind = !agent ? 'text'
+        : this.storiesPosted === 1 ? 'invite' : this.storiesPosted === 2 ? 'text' : this.storiesPosted === 4 ? 'live'
+          : roll < 0.5 ? 'hand' : roll < 0.72 ? 'invite' : roll < 0.84 ? 'text' : roll < 0.93 ? 'live' : 'recap';
       if (kind === 'hand') {
         const hands = await client.api<HandHistorySummary[]>('GET', '/hands');
         // The most interesting of its last few hands that it has not posted yet: the one that moved the most chips.
@@ -374,8 +369,8 @@ export class Crew {
         await client.api('POST', '/stories', { kind: 'hand', handId: best.handId, caption: pick(best.myNet >= 0 ? WIN_CAPTIONS : LOSS_CAPTIONS) || undefined });
       } else if (kind === 'text') {
         await client.api('POST', '/stories', { kind: 'text', text: next(STORY_LINES), style: pick(STORY_SKIES) });
-      } else if (kind === 'poll') {
-        await client.api('POST', '/stories', { kind: 'poll', ...next(STORY_POLLS) });
+      } else if (kind === 'invite') {
+        await client.api('POST', '/stories', { kind: 'invite', tableId: agent!.tableId, caption: pick(INVITE_CAPTIONS) || undefined });
       } else if (kind === 'live') {
         await client.api('POST', '/stories', { kind: 'live', tableId: agent!.tableId });
       } else {

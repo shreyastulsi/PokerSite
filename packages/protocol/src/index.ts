@@ -724,6 +724,11 @@ export type PostStoryRequest = {
   | { kind: 'live'; tableId: Id }
 );
 
+/** One post in the feed, with who posted it. */
+export interface StoryPost { user: PublicUser; item: StoryItem }
+/** GET /stories/feed never returns more than this many posts. */
+export const STORY_FEED_MAX = 40;
+
 /** One poster in the tray. */
 export interface StoryTrayEntry {
   user: PublicUser;
