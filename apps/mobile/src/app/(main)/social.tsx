@@ -7,6 +7,7 @@ import { Bear } from '@/components/Bear';
 import { FriendSquare, openFriend } from '@/components/FriendsStrip';
 import { Icon, type IconName } from '@/components/Icons';
 import { FeedPost } from '@/components/social/FeedPost';
+import { FeedVariant, feedLook } from '@/components/social/FeedVariants';
 import { StoriesRow } from '@/components/StoriesRow';
 import { Bust, Button, GlassFace, IceFace, Row, Txt, glow } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -69,6 +70,7 @@ export default function Social() {
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { view.current.y = e.nativeEvent.contentOffset.y; choose(); };
 
   if (!me) return null;
+  const look = feedLook();
   const postWidth = Math.max(0, width - space.lg * 2);
   const corner = (testID: string, icon: IconName, label: string, count: number, to: '/chats' | '/people') => (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={count > 0 ? `${label}, ${count} waiting` : label} onPress={() => router.push(to)} style={styles.round}>
@@ -96,7 +98,7 @@ export default function Social() {
       <ScrollView testID="social-feed" style={{ flex: 1 }} contentContainerStyle={styles.body} onScroll={onScroll} scrollEventThrottle={64}>
         <StoriesRow />
 
-        {atTables.length > 0 ? (
+        {atTables.length > 0 && !look ? (
           <View style={{ marginTop: space.lg }}>
             <Row between style={{ marginBottom: space.sm }}>
               <Txt variant="h3">Playing now</Txt>
@@ -125,7 +127,8 @@ export default function Social() {
             <Txt variant="h3">Feed</Txt>
             <Button small kind="secondary" testID="feed-invite" icon="go" label="Invite friends" onPress={() => router.push('/post?kind=invite')} />
           </Row>
-          {posts.length > 0 && postWidth > 0 ? posts.map((post) => (
+          {look && feed.data ? <FeedVariant look={look} posts={posts} friends={current} width={width} pad={space.lg} /> : null}
+          {!look && posts.length > 0 && postWidth > 0 ? posts.map((post) => (
             <View key={post.item.id} onLayout={(e) => { places.current.set(post.item.id, { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }); if (post.item.kind === 'hand') choose(); }}>
               <FeedPost post={post} width={postWidth} play={playing === post.item.id} />
             </View>
