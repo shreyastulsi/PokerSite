@@ -1,4 +1,6 @@
 import { Blizzard, SnowCap } from '@/components/Blizzard';
+import { IceCave } from '@/components/IceCave';
+import { caveLook } from '@/iceLooks';
 import { useId, type ReactNode } from 'react';
 import {
   ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -31,7 +33,7 @@ export function Screen(props: {
     );
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      {props.backdrop}
+      {props.backdrop ?? <IceCave />}
       {(props.title || props.back) && (
         <View style={styles.header}>
           {props.back ? (
@@ -306,7 +308,7 @@ const styles = StyleSheet.create({
   buttonInside: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   buttonLabel: { fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
   face: { borderWidth: 1, overflow: 'hidden' },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.border },
+  card: { backgroundColor: caveLook() ? 'rgba(255,255,255,0.86)' : colors.surface, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.border },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, color: colors.text, paddingHorizontal: space.md, minHeight: 48, fontSize: 16 },
   chip: { paddingHorizontal: 16, minHeight: 36, justifyContent: 'center', borderRadius: radius.pill },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

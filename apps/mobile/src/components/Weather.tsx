@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Blizzard } from '@/components/Blizzard';
+import { IceCave } from '@/components/IceCave';
 import { blizzardLook, iceLook } from '@/iceLooks';
 import { alpha } from '@/lib/colorMix';
 import { curtain, flakes, scatter, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
@@ -273,8 +274,9 @@ export function WeatherThrough() {
           </>
         ) : null}
       </Svg>
+      {dark ? null : <IceCave />}
       {moving && dark ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
-      {moving && !dark && blizzardLook() ? <Blizzard /> : moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : ice === 'c' ? 70 : ice === 'b' ? 52 : ice === 'a' ? 44 : 30} layered /> : null}
+      {moving && !dark && blizzardLook() ? <Blizzard /> : moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : ice === 'c' ? 70 : ice === 'b' ? 52 : ice === 'a' ? 44 : ice === 'd' || ice === 'e' || ice === 'f' ? 46 : 30} layered /> : null}
     </View>
   );
 }

@@ -13,6 +13,7 @@ import { Sheet } from '@/components/Sheet';
 import { TableBrowser } from '@/components/TableBrowser';
 import { ACTION_ROW_HEIGHT, ActionRow, RaisePanel, useRaise } from '@/components/table/Controls';
 import { Blizzard, SnowCap } from '@/components/Blizzard';
+import { IceCave } from '@/components/IceCave';
 import { DockMock, dockLook } from '@/components/table/DockVariants';
 import { Felt, type SeatBubble } from '@/components/table/Felt';
 import { LayoutToggle, TableHalves, TableTabs, type HalfHandlers, type TabTable } from '@/components/table/MultiTable';
@@ -376,6 +377,7 @@ export default function TableScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
+        <IceCave />
         <Blizzard />
         {showAll ? (
           <TableHalves tabs={tabs.filter((t) => myIds.includes(t.id))} shown={shown} views={allTables} now={now} kept={kept} busy={busy} inBigBlinds={inBigBlinds}

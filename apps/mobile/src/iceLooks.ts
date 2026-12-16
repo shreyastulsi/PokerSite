@@ -13,7 +13,15 @@ import { arcticHorizon as L, type Palette } from './palettes';
  *   s  storm: a steel-blue storm sky so white snow shows; white cards with snow settled on them
  *   g  gusts: pale ice between gusts; every few seconds the wind fills the screen with snow and eases off
  */
-export type IceLook = 'a' | 'b' | 'c' | 'w' | 's' | 'g';
+/**
+ * And an ice cave (ice = d, e or f): crystals of blue ice round the edge of the screen, frosted white
+ * panels and deep navy buttons.   d  corners only   e  walls down both sides   f  the whole cave
+ */
+export type IceLook = 'a' | 'b' | 'c' | 'w' | 's' | 'g' | 'd' | 'e' | 'f';
+export function caveLook(): 'd' | 'e' | 'f' | null {
+  const look = iceLook();
+  return look === 'd' || look === 'e' || look === 'f' ? look : null;
+}
 export function blizzardLook(): 'w' | 's' | 'g' | null {
   const look = iceLook();
   return look === 'w' || look === 's' || look === 'g' ? look : null;
@@ -21,7 +29,7 @@ export function blizzardLook(): 'w' | 's' | 'g' | null {
 export function iceLook(): IceLook | null {
   try {
     const saved = (globalThis as { localStorage?: { getItem(key: string): string | null } }).localStorage?.getItem('ice');
-    if (saved === 'a' || saved === 'b' || saved === 'c' || saved === 'w' || saved === 's' || saved === 'g') return saved;
+    if (saved === 'a' || saved === 'b' || saved === 'c' || saved === 'w' || saved === 's' || saved === 'g' || saved === 'd' || saved === 'e' || saved === 'f') return saved;
   } catch { /* no storage */ }
   return null;
 }
@@ -68,4 +76,18 @@ const gusts: Palette = {
   sky: { ...bright.sky, top: '#6FAECF', mid: '#B5D6E7' },
 };
 
-export const ICE_PALETTES: Record<IceLook, Palette> = { a: bright, b: bright, c: whiteout, w: fog, s: storm, g: gusts };
+const cave: Palette = {
+  ...L,
+  bg: '#EDF7FC', surface: '#FFFFFF', dock: '#E1F1FA', surfaceRaised: '#E3F1F9', surfaceSunken: '#D3E8F4', border: '#A9D4EA',
+  text: '#071A3D', textDim: '#2F4A6B', textFaint: '#4C6785',
+  accent: '#0B3FA8', accentPressed: '#082F80', info: '#0B3FA8', walletPill: '#D5ECF8',
+  button: {
+    top: '#2A5FD6', bottom: '#0A2C8E', sheen: 'rgba(255,255,255,0.4)', glow: 'rgba(11,63,168,0.36)',
+    glass: 'rgba(255,255,255,0.86)', glassBorder: 'rgba(11,63,168,0.36)', glassPressed: 'rgba(11,63,168,0.12)',
+  },
+  sky: { ...L.sky, top: '#6FC3EE', mid: '#CDEBF8', ribbonB: '#8FD6F5', ribbonC: '#1670C8', ridgeEdge: '#9BD0EA' },
+  table: { ...L.table, felt: '#0F4FA8', feltCore: '#2470D0', feltEdge: '#082F78', rail: '#0C459A', frost: '#CDEBFA', plateBorder: '#1A56B0' },
+  card: { ...L.card, back: '#E6F4FC', backEdge: '#0C459A' },
+};
+
+export const ICE_PALETTES: Record<IceLook, Palette> = { a: bright, b: bright, c: whiteout, w: fog, s: storm, g: gusts, d: cave, e: cave, f: cave };
