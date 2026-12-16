@@ -16,8 +16,8 @@ interface Shape { w: number; h: number; x: number; y: number; tw: number; th: nu
 /**
  * The table. Two designs, one per theme, both our own:
  *
- * Light, a table cut from ice: a rail of pale frosted ice blocks, a surface of deep glacier ice engraved with snow
- * crystals and hairline cracks, and shards of ice growing from behind the rail.
+ * Light, a table cut from ice: a rail of pale frosted ice blocks, a surface of deep glacier ice that is clear in the
+ * middle, with a few small snow crystals and hairline cracks near the rim, and shards of ice growing from behind the rail.
  *
  * Dark, a star chart: midnight felt engraved like a sky map (a ring of tick marks, scattered stars,
  * the Big Dipper of the Great Bear and the North Star) under a wash of aurora, in a rail of dark
@@ -97,10 +97,13 @@ const SHARDS = [
   { lean: 0.5, length: 21, width: 10, shift: 12 },
 ] as const;
 
-/** Where the small crystals lie on the ice: [across, down, size, turn], as shares of the surface. */
+/**
+ * Where the small crystals lie on the ice: [across, down, size, turn], as shares of the surface. They keep to
+ * the rim: the middle of the table, where the board and the pot are, has nothing engraved in it.
+ */
 const SMALL_CRYSTALS: readonly (readonly [number, number, number, number])[] = [
-  [0.27, 0.16, 15, 0.3], [0.76, 0.2, 11, 0.1], [0.2, 0.36, 9, 0.5], [0.83, 0.4, 13, 0.25],
-  [0.18, 0.66, 12, 0.15], [0.8, 0.68, 16, 0.4], [0.33, 0.86, 10, 0.2], [0.66, 0.88, 13, 0.05],
+  [0.24, 0.1, 11, 0.3], [0.78, 0.12, 9, 0.1], [0.1, 0.33, 8, 0.5], [0.9, 0.42, 10, 0.25],
+  [0.1, 0.68, 9, 0.15], [0.9, 0.7, 11, 0.4], [0.28, 0.92, 9, 0.2], [0.72, 0.93, 10, 0.05],
 ];
 
 function IceTable(props: { shape: Shape; moving: boolean; seats: readonly { x: number; y: number }[] }) {
@@ -116,7 +119,6 @@ function IceTable(props: { shape: Shape; moving: boolean; seats: readonly { x: n
   const clusters = useMemo(() => openRim(rim, props.seats, 4), [rim, seatKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const twinkle = useBreath(props.moving, 0.25, 1700);
   const glints = [[0.3, 0.27], [0.72, 0.33], [0.24, 0.78], [0.7, 0.8], [0.52, 0.12]] as const;
-  const big = Math.min(felt.w, felt.h) * 0.4;
   return (
     <>
     <Svg width={w} height={h} style={layer} pointerEvents="none">
@@ -161,11 +163,9 @@ function IceTable(props: { shape: Shape; moving: boolean; seats: readonly { x: n
         {/* Frost creeping in from the edge. */}
         <Rect x={felt.x + 5} y={felt.y + 5} width={felt.w - 10} height={felt.h - 10} rx={r - RAIL - 5} fill="none" stroke="#FFFFFF" strokeWidth={12} opacity={0.28} />
         <Rect x={felt.x + 2} y={felt.y + 2} width={felt.w - 4} height={felt.h - 4} rx={r - RAIL - 2} fill="none" stroke="#FFFFFF" strokeWidth={4} opacity={0.5} />
-        {/* The great crystal cut into the middle of the ice, and smaller ones round it. */}
-        <Path d={crystalPath(cx, cy, big, Math.PI / 6)} stroke="#FFFFFF" strokeWidth={5} strokeLinecap="round" fill="none" opacity={0.22} />
-        <Path d={crystalPath(cx, cy, big, Math.PI / 6)} stroke="#FFFFFF" strokeWidth={1.8} strokeLinecap="round" fill="none" opacity={0.75} />
+        {/* Small crystals near the rim. The middle is left clear for the board and the pot. */}
         {SMALL_CRYSTALS.map(([ax, ay, size, turn], i) => (
-          <Path key={i} d={crystalPath(felt.x + ax * felt.w, felt.y + ay * felt.h, size, turn)} stroke="#FFFFFF" strokeWidth={1.3} strokeLinecap="round" fill="none" opacity={0.62} />
+          <Path key={i} d={crystalPath(felt.x + ax * felt.w, felt.y + ay * felt.h, size, turn)} stroke="#FFFFFF" strokeWidth={1.2} strokeLinecap="round" fill="none" opacity={0.45} />
         ))}
         {/* Hairline cracks running in from the rim. */}
         <Path
