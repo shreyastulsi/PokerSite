@@ -13,7 +13,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [UI](UI.md) | 6 | 6 | 0 | 0 | 0 |
 | [PLAY](PLAY.md) | 6 | 11 | 2 | 0 | 0 |
 | [OPS](OPS.md) | 6 | 2 | 2 | 0 | 0 |
-| [BRAND](BRAND.md) | 0 | 0 | 0 | 10 | 0 |
+| [BRAND](BRAND.md) | 6 | 2 | 2 | 0 | 0 |
 | [PROCESS](PROCESS.md) | 0 | 0 | 0 | 10 | 0 |
 
 ## Open findings
@@ -62,6 +62,8 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | PLAY-17 | Medium | Turn vibration requested but physical delivery unverified. No turn sound found |
 | OPS-02 | Medium | Server README line 33 describes protected turn rights. The action clock can sit a disconnected player out before the grace period ends |
 | OPS-07 | High | Development logging does not meet the no-sensitive-data requirement |
+| BRAND-01 | Medium | Exact name overlap in a public listing and example iOS identifier. Affiliation, priority and clearance unknown. Needs attorney |
+| BRAND-10 | High | No complete asset and font licence inventory located. Presence in source does not establish distribution or infringement. Needs attorney |
 
 ## BASE
 
@@ -236,16 +238,16 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| BRAND-01 | Not run |  |  |  |
-| BRAND-02 | Not run |  |  |  |
-| BRAND-03 | Not run |  |  |  |
-| BRAND-04 | Not run |  |  |  |
-| BRAND-05 | Not run |  |  |  |
-| BRAND-06 | Not run |  |  |  |
-| BRAND-07 | Not run |  |  |  |
-| BRAND-08 | Not run |  |  |  |
-| BRAND-09 | Not run |  |  |  |
-| BRAND-10 | Not run |  |  |  |
+| BRAND-01 | Fail | [run](runs/2026-12-16-brand.md) | apps/mobile/app.json:3–11, S = apps/server/src/config.ts:80 and commit 7ca0ee1. [Third-party directory](https://all-pokerclubs.com/clubs/polar-poker/) lists the same words for a poker club | Exact name overlap in a public listing and example iOS identifier. Affiliation, priority and clearance unknown. Needs attorney |
+| BRAND-02 | Pass | [run](runs/2026-12-16-brand.md) | M/components/Logo.tsx:9–18 equals logo.svg. Inspected iOS, splash, favicon and Android foreground, background and silhouette via app.json:7–41. Same bear, cards and sky across applicable layers. Commit 768cc49 |  |
+| BRAND-03 | Pass | [run](runs/2026-12-16-brand.md) | M/components/Bear.tsx:5–8 equals bear.svg. M/components/table/Art.tsx:29,68,109 draws the rim and shards. Commits 3e7dd30, ee087cb, 173a7e8 and 9345915 show development. Source provenance only |  |
+| BRAND-04 | Blocked | [run](runs/2026-12-16-brand.md) | M/app/welcome.tsx:29, M/components/table/Controls.tsx:205–214, M/components/ShareHandSheet.tsx:27 onward. Commits e0f9f0e and f0c9e91. Group, full-pot, bet and sharing copy compared with public samples | No distinctive copied passage identified in sample. Independent authorship of all wording cannot be established from commit history |
+| BRAND-05 | Pass | [run](runs/2026-12-16-brand.md) | [Table comparison](shots/turn.jpg) and first row above. Different surround, card treatment and controls |  |
+| BRAND-06 | Pass | [run](runs/2026-12-16-brand.md) | [Board comparison](shots/omaha.jpg) and second row above. Different seat and felt presentation |  |
+| BRAND-07 | Pass | [run](runs/2026-12-16-brand.md) | [Story comparison](shots/story-view.jpg) and third row above. Different content and bottom actions |  |
+| BRAND-08 | Blocked | [run](runs/2026-12-16-brand.md) | [Avatar comparison](shots/avatar.jpg) and fourth row above. Different illustration styles | No corresponding editor screen in the public samples reviewed |
+| BRAND-09 | Pass | [run](runs/2026-12-16-brand.md) | [Feed comparison](shots/feed.jpg) and fifth row above. Tray similarity, distinct body and actions |  |
+| BRAND-10 | Fail | [run](runs/2026-12-16-brand.md) | git ls-files returned no tracked font binaries or licence or notice index. git grep -n -e fontFamily -e useFonts -- apps/mobile found no custom face selection. expo-font dependency present. Expo and React images, tab icons and tutorial art in tree since scaffold era | No complete asset and font licence inventory located. Presence in source does not establish distribution or infringement. Needs attorney |
 
 ## PROCESS
 
