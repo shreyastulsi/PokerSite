@@ -8,7 +8,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [MONEY](MONEY.md) | 12 | 4 | 4 | 0 | 0 |
 | [CARDS](CARDS.md) | 11 | 3 | 0 | 0 | 0 |
 | [RULES](RULES.md) | 12 | 4 | 0 | 0 | 0 |
-| [ACCOUNTS](ACCOUNTS.md) | 0 | 0 | 0 | 10 | 0 |
+| [ACCOUNTS](ACCOUNTS.md) | 4 | 5 | 1 | 0 | 0 |
 | [SOCIAL](SOCIAL.md) | 0 | 0 | 0 | 13 | 0 |
 | [UI](UI.md) | 0 | 0 | 0 | 12 | 0 |
 | [PLAY](PLAY.md) | 0 | 0 | 0 | 19 | 0 |
@@ -34,6 +34,11 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | RULES-05 | High | Scheduled bomb hands work. Server supplies no opt-out list to the engine |
 | RULES-13 | Medium | Three-table cap holds. Seven stake levels include $5/$10 despite README.md:113 listing six. Server allows 2 through 9 seats |
 | RULES-14 | High | 40–200 BB with default 100 is guidance. Server accepted 20 and 500 BB |
+| ACCOUNTS-03 | High | Session lifetime control falls short of the audit criterion. |
+| ACCOUNTS-04 | High | Connection lifecycle controls differ across account states. |
+| ACCOUNTS-06 | High | Development and administrative surfaces do not meet all environment restrictions. |
+| ACCOUNTS-07 | High | Identity validation differs across checkpoints. Needs attorney. |
+| ACCOUNTS-09 | Medium | Network trust controls only partly meet the audit criteria. |
 
 ## BASE
 
@@ -119,16 +124,16 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| ACCOUNTS-01 | Not run |  |  |  |
-| ACCOUNTS-02 | Not run |  |  |  |
-| ACCOUNTS-03 | Not run |  |  |  |
-| ACCOUNTS-04 | Not run |  |  |  |
-| ACCOUNTS-05 | Not run |  |  |  |
-| ACCOUNTS-06 | Not run |  |  |  |
-| ACCOUNTS-07 | Not run |  |  |  |
-| ACCOUNTS-08 | Not run |  |  |  |
-| ACCOUNTS-09 | Not run |  |  |  |
-| ACCOUNTS-10 | Not run |  |  |  |
+| ACCOUNTS-01 | Pass | [run](runs/2026-12-16-accounts.md) | A/sign-in-limit.test.ts:15–48 asserts both sixth refusals and dev allowance. S/app/accounts.ts:28,57–72,84–91,120 guards expiry and consumed state on sequential verification |  |
+| ACCOUNTS-02 | Pass | [run](runs/2026-12-16-accounts.md) | S/app/accounts.ts:30–36,65–72,106–109,164 stores peppered digest and suffix, projects suffix only. S/adapters.ts:26–30 uses suffix |  |
+| ACCOUNTS-03 | Fail | [run](runs/2026-12-16-accounts.md) |  | Session lifetime control falls short of the audit criterion. |
+| ACCOUNTS-04 | Fail | [run](runs/2026-12-16-accounts.md) |  | Connection lifecycle controls differ across account states. |
+| ACCOUNTS-05 | Pass | [run](runs/2026-12-16-accounts.md) | Local configuration matrix above, S/config.ts:74–79 and S/app/accounts.ts:72,109 gate code return and first-user development behavior |  |
+| ACCOUNTS-06 | Fail | [run](runs/2026-12-16-accounts.md) |  | Development and administrative surfaces do not meet all environment restrictions. |
+| ACCOUNTS-07 | Fail | [run](runs/2026-12-16-accounts.md) |  | Identity validation differs across checkpoints. Needs attorney. |
+| ACCOUNTS-08 | Pass | [run](runs/2026-12-16-accounts.md) | S/adapters.ts:48–64, S/app/accounts.ts:38–42,148–156,229–236, S/config.ts:98,111 and A/table.test.ts:302–316 cover stand-in, 12h expiry and removal. Needs attorney |  |
+| ACCOUNTS-09 | Fail | [run](runs/2026-12-16-accounts.md) |  | Network trust controls only partly meet the audit criteria. |
+| ACCOUNTS-10 | Blocked | [run](runs/2026-12-16-accounts.md) | S/adapters.ts:26–64 and S/app.ts:54–56 provide stand-ins | SMS delivery, identity proof and border precision with anti-spoofing each require vendor evidence. Needs attorney |
 
 ## SOCIAL
 
