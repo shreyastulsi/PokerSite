@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { formatCents, type Me, type TableSummary } from '@poker/protocol';
 import { Avatar, Button, Row, Txt } from '@/components/ui';
@@ -11,7 +11,7 @@ import { useRunOut } from '@/lib/runOut';
 import { useStore } from '@/lib/store';
 import { colors, themeName } from '@/theme';
 import { Icon } from '@/components/Icons';
-import { Furniture } from './Resort';
+import { IllustratedTable } from '@/components/IllustratedTable';
 import { PlayingCard } from '@/components/PlayingCard';
 import { LiveFelt } from './LiveFelt';
 
@@ -85,16 +85,12 @@ export function LakeGame(props: Props) {
         testID={'lake-game-' + table.id} onPress={() => router.push(`/table/${table.id}`)}
         style={({pressed}) => ({ alignItems: 'center', opacity: pressed ? .78 : 1 })}>
         <View pointerEvents="none" style={{ width, height: width * 120/220, justifyContent: 'center', alignItems: 'center', paddingBottom: 4 }}>
-          <Furniture count={c.seats} width={width} />
-          <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.75} maxFontSizeMultiplier={1.1}
-            style={[styles.engraving, { width: width * .59, fontSize: Math.min(20, width * (c.name.length > 15 ? .063 : .072)) }]}>
-            {c.name}
-          </Text>
+          <IllustratedTable id={table.id} seats={c.seats} occupied={table.seated} bigBlind={c.bigBlind} width={width * .81} />
         </View>
         <View style={[styles.tag, { width: Math.min(width, 208), paddingRight: 39 }]}>
-          <Txt numberOfLines={1} style={styles.name}>{stakeLabel(c)}  ·  {availability}</Txt>
-          <Txt numberOfLines={1} style={styles.price}>{price} buy-in</Txt>
-          <Txt style={styles.meta}>{c.game === 'NLH' ? "Hold’em" : 'Omaha'}  ·  {seatsLabel(c.seats)}</Txt>
+          <Txt numberOfLines={1} style={styles.name}>{c.name}</Txt>
+          <Txt numberOfLines={1} style={styles.price}>{stakeLabel(c)} · {availability}</Txt>
+          <Txt style={styles.meta}>{c.game} · {price} buy-in</Txt>
         </View>
       </Pressable>
       <Pressable testID={'lake-preview-' + table.id} accessibilityRole="button" accessibilityLabel={'Live preview of ' + c.name}
@@ -166,8 +162,6 @@ function Preview({ table, width, worldHeight, friends, me, animate, onClose, act
 const night = themeName === 'dark';
 const styles = StyleSheet.create({
   eye: { position: 'absolute', bottom: 5, width: 39, height: 46, alignItems: 'center', justifyContent: 'center' },
-  engraving: { textAlign: 'center', fontWeight: '700', color: '#FFF7DA', letterSpacing: -.32,
-    textShadowColor: '#031E21', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
   tag: {
     paddingHorizontal: 8, paddingVertical: 5, alignSelf: 'center', borderRadius: 7, marginTop: -1,
     backgroundColor: night ? 'rgba(4,36,42,.92)' : 'rgba(249,255,254,.94)',

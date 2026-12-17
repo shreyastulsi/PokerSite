@@ -1,11 +1,10 @@
-import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { IllustratedTable, lakeBackdrop } from '@/components/IllustratedTable';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Easing,
   Image,
   PanResponder,
-  PixelRatio,
   Platform,
   Pressable,
   StyleSheet,
@@ -19,7 +18,6 @@ import { Snow } from '@/components/Weather';
 import { stakeLabel } from '@/lib/lobby';
 import { themeName } from '@/theme';
 import { compose } from './projection';
-import { renderer } from './renderer';
 
 interface Props {
   showPrice: boolean;
@@ -35,96 +33,12 @@ interface Props {
   chosen?: string;
   mine: string[];
   select: (t: TableSummary) => void;
-  fallback: () => void;
   children?: ReactNode;
 }
 const night = themeName === 'dark';
 const native = Platform.OS !== 'web';
 
 const limit = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-type SeatLayout = { id: string; seats: number; occupied: number; angle: number };
-
-// React can refresh the directory or receive a hand update many times without
-// changing who is seated. Do not regenerate the mesh for those updates.
-function surface() {
-  let gl: ReturnType<typeof renderer> | undefined;
-  let next: SeatLayout | undefined;
-  let last = '';
-  let fail: (() => void) | undefined;
-  function draw() {
-    if (!next || !gl) return;
-    const { id, seats, occupied, angle } = next;
-    const stamp = [id, seats, occupied, angle].join('/');
-    if (stamp === last) return;
-    try {
-      gl.draw(id, seats, occupied, angle);
-      last = stamp;
-    } catch {
-      fail?.();
-    }
-  }
-  return {
-    update(p: SeatLayout, fallback: () => void) {
-      next = p;
-      fail = fallback;
-      draw();
-    },
-    init(ctx: ExpoWebGLRenderingContext) {
-      try {
-        gl = renderer(ctx, night);
-        last = '';
-        draw();
-      } catch {
-        fail?.();
-      }
-    },
-    release() {
-      gl?.dispose();
-      gl = undefined;
-      last = '';
-    },
-  };
-}
-
-// Expo can throw during canvas creation before onContextCreate is reached
-// (for example, when WebGL is disabled in the browser).
-class CanvasBoundary extends Component<{ fallback: () => void; children: ReactNode }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.fallback();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
-function TableModel(props: SeatLayout & { width: number; fallback: () => void }) {
-  // Render up to phone Retina resolution, but bound the multisample
-  // color/depth buffers when the window is tablet-sized.
-  const ratio = Math.min(1, 3 / PixelRatio.get(), 1240 / (props.width * PixelRatio.get()));
-  const [layer] = useState(surface);
-  useLayoutEffect(() => {
-    layer.update(props, props.fallback);
-  });
-  useEffect(() => layer.release, [layer]);
-  return (
-    <CanvasBoundary fallback={props.fallback}>
-      <GLView
-        pointerEvents="none"
-        style={{
-          width: props.width * ratio,
-          height: props.width * 0.72 * ratio,
-          transform: [{ scale: 1 / ratio }],
-        }}
-        msaaSamples={4}
-        onContextCreate={layer.init}
-      />
-    </CanvasBoundary>
-  );
-}
 
 function movement(animate: boolean) {
   const travel = new Animated.Value(animate ? -0.85 : 0);
@@ -218,14 +132,12 @@ function Destination({
           transform: [{ translateX: moveX }, { translateY: moveY }, { scale: drawn }],
         }}
       >
-        <TableModel
-          key={width}
+        <IllustratedTable
           id={table.id}
           seats={c.seats}
           occupied={table.seated}
-          angle={anchor.angle}
+          bigBlind={c.bigBlind}
           width={width}
-          fallback={view.fallback}
         />
       </Animated.View>
       <Animated.View
@@ -342,11 +254,7 @@ export function LakeWorld(props: Props) {
       >
         <Image
           resizeMode="stretch"
-          source={
-            night
-              ? require('../../../../assets/images/cove-night.webp')
-              : require('../../../../assets/images/cove-day.webp')
-          }
+          source={lakeBackdrop}
           style={{ position: 'absolute', width: '100%', height: '121%', top: '-5%' }}
         />
       </Animated.View>

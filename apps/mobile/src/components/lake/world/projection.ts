@@ -28,6 +28,5 @@ export function compose(width: number, height: number, capacity: number) {
     y: y * height,
     depth,
     size: near * depth,
-    angle: (x - 0.5) * 0.46,
   }));
 }

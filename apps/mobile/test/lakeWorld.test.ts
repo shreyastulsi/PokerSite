@@ -1,35 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { roomModel, stride } from '../src/components/lake/world/models';
+import { finishFor, seating } from '../src/lib/tableIllustration';
 import { compose } from '../src/components/lake/world/projection';
 
 describe('lake table layers', () => {
-  it.each([2, 6, 9])('fills each of %i chairs once with valid indexed geometry', (seats) => {
-    let previous = 0;
+  it.each([2, 6, 9])('keeps %i chairs stable as players arrive', (seats) => {
+    const full = seating('stable', seats, seats);
+    expect(full.length).toBe(seats);
+    expect(new Set(full.map((c) => c.row + c.x)).size).toBe(seats);
     for (let n = 0; n <= seats; n++) {
-      const room = roomModel(seats, n, 'stable');
-      // Four soft contacts and one broad shadow per chair, plus six
-      // pools under the plinth and lamps. No guest duplicates them.
-      expect(room.groundIndices).toBe((seats * 5 + 6) * 6);
-      const groundVertices = (room.groundIndices / 6) * 4;
-      expect(room.indices.subarray(0, room.groundIndices).every((i) => i < groundVertices)).toBe(true);
-      expect(room.indices.subarray(room.groundIndices).every((i) => i >= groundVertices)).toBe(true);
-      expect(room.solidEnd).toBeGreaterThan(room.groundIndices);
-      expect(room.indices.length - room.solidEnd).toBe(n * 7 * 6);
-      const count = room.vertices.length / stride;
-      expect(Number.isInteger(count)).toBe(true);
-      expect(count).toBeGreaterThan(previous);
-      expect(count).toBeLessThan(65536);
-      expect(room.vertices.every(Number.isFinite)).toBe(true);
-      expect(room.indices.length % 3).toBe(0);
-      expect(room.indices.every((i) => i < count)).toBe(true);
-      previous = count;
+      const chairs = seating('stable', seats, n);
+      expect(chairs.filter((c) => c.filled)).toEqual(full.slice(0, n));
+      expect(chairs.filter((c) => c.art === c.row)).toHaveLength(seats - n);
+      expect(chairs.map((c) => c.x)).toEqual(full.map((c) => c.x));
     }
-    expect(roomModel(seats, seats + 1, 'stable').vertices.length / stride).toEqual(previous);
   });
-  it('keeps poses identical across refreshes and preview changes', () => {
-    const before = roomModel(6, 4, 'cove');
-    const after = roomModel(6, 4, 'cove');
-    expect(before.vertices.every((v, i) => v === after.vertices[i])).toBe(true);
+  it('reserves the fan inlay for the highest stakes', () => {
+    expect([10, 50, 100, 200, 500, 1000].map(finishFor)).toEqual([
+      'walnut',
+      'walnut',
+      'sapphire',
+      'sapphire',
+      'sapphire',
+      'summit',
+    ]);
   });
   it.each([
     [320, 420],

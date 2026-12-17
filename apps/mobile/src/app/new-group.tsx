@@ -1,3 +1,4 @@
+import { ResortCover } from '@/components/IllustratedTable';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import type { GroupDetail, GroupPrivacy } from '@poker/protocol';
@@ -18,6 +19,7 @@ export default function NewGroup() {
   });
   return (
     <Screen title="New group" back>
+      <ResortCover scene="clubs" />
       {action.error ? <Banner tone="negative" text={action.error} /> : null}
       <Input testID="group-name" label="Name" value={name} onChangeText={setName} maxLength={40} />
       <Input label="Description" value={description} onChangeText={setDescription} maxLength={200} multiline />

@@ -1,3 +1,5 @@
+import { View } from 'react-native';
+import { ResortCover } from '@/components/IllustratedTable';
 import { useState } from 'react';
 import type { AuthStartResponse, AuthVerifyResponse } from '@poker/protocol';
 import { USERNAME_PATTERN } from '@poker/protocol';
@@ -47,6 +49,7 @@ export default function SignIn() {
           <Input testID="phone" label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad"
             placeholder="(555) 010-1234" autoFocus textContentType="telephoneNumber" />
           <Button testID="send-code" label="Send code" onPress={start} busy={action.busy} disabled={phone.replace(/\D/g, '').length < 10} />
+          <View style={{marginTop:space.lg}}><ResortCover scene="entry" /></View>
         </>
       ) : (
         <>

@@ -1,3 +1,4 @@
+import { IllustratedTable } from '@/components/IllustratedTable';
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -92,11 +93,14 @@ export default function NewTable() {
           ))}
         </ChipRow>
       </Field>
-      <Field label="Seats">
-        <ChipRow>
-          {config.seatOptions.map((n) => <Chip key={n} testID={`seats-${n}`} label={String(n)} selected={seats === n} onPress={() => setSeats(n)} />)}
-        </ChipRow>
-      </Field>
+      <Row between wrap>
+        <Field label="Seats">
+          <ChipRow>
+            {config.seatOptions.map((n) => <Chip key={n} testID={`seats-${n}`} label={String(n)} selected={seats === n} onPress={() => setSeats(n)} />)}
+          </ChipRow>
+        </Field>
+        <IllustratedTable id="new" width={104} seats={seats} occupied={0} bigBlind={blinds.bigBlind} />
+      </Row>
       <Field label="Time to act">
         <ChipRow>
           {config.actionSecondsOptions.map((n) => <Chip key={n} label={`${n}s`} selected={actionSeconds === n} onPress={() => setActionSeconds(n)} />)}

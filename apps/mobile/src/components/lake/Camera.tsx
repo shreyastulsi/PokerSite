@@ -3,7 +3,8 @@ import { AccessibilityInfo, Animated, PanResponder, Platform, Pressable, StyleSh
 import { Image } from 'expo-image';
 import { useStore } from '@/lib/store';
 import { Txt } from '@/components/ui';
-import { colors, themeName } from '@/theme';
+import { lakeBackdrop } from '@/components/IllustratedTable';
+import { colors } from '@/theme';
 
 export function useTravel() {
   const motion = useStore((s) => s.motion);
@@ -54,7 +55,7 @@ export function Terrain({ detail, x = .5, y = .5, animate }: { detail: number; x
         { translateX: camera.left }, { translateY: camera.top }, { scale: camera.scale },
       ] }]}>
         <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-          <Image source={require('../../../assets/images/lake.webp')} contentFit="fill" style={{ position: 'absolute', width: '200%', height: '100%', left: themeName === 'dark' ? '-100%' : 0 }} />
+          <Image source={lakeBackdrop} contentFit="fill" style={StyleSheet.absoluteFill} />
         </View>
       </Animated.View>
     </View>

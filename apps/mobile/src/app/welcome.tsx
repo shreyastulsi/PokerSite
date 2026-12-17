@@ -1,3 +1,4 @@
+import { ResortCover } from '@/components/IllustratedTable';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -21,10 +22,12 @@ export default function Welcome() {
 
   return (
     <Screen backdrop={<Sky height={300} />}>
-      <View style={{ marginTop: space.xxl, marginBottom: space.xl }}>
-        {/* The logo is the bear now, so the mascot no longer stands beside it. */}
-        <LogoMark size={88} />
-        <Txt variant="h1" style={{ marginTop: space.md }}>{APP_NAME}</Txt>
+      <View style={{ marginTop: space.md, marginBottom: space.xl }}>
+        <ResortCover scene="welcome" />
+        <View style={{flexDirection:'row', alignItems:'center', gap:12}}>
+          <LogoMark size={44} />
+          <Txt variant="h1">{APP_NAME}</Txt>
+        </View>
         <Txt tone="dim" style={{ marginTop: space.sm }}>
           Poker with your own groups. Every pot is paid out in full: nothing is taken from the table.
         </Txt>
