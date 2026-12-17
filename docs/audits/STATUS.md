@@ -11,7 +11,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [ACCOUNTS](ACCOUNTS.md) | 4 | 5 | 1 | 0 | 0 |
 | [SOCIAL](SOCIAL.md) | 9 | 4 | 0 | 0 | 0 |
 | [UI](UI.md) | 6 | 6 | 0 | 0 | 0 |
-| [PLAY](PLAY.md) | 0 | 0 | 0 | 19 | 0 |
+| [PLAY](PLAY.md) | 6 | 11 | 2 | 0 | 0 |
 | [OPS](OPS.md) | 0 | 0 | 0 | 10 | 0 |
 | [BRAND](BRAND.md) | 0 | 0 | 0 | 10 | 0 |
 | [PROCESS](PROCESS.md) | 0 | 0 | 0 | 10 | 0 |
@@ -49,6 +49,17 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | UI-07 | High | Add-table flow became unresponsive on one attempt. Automatic replacement makes menu targeting uncertain despite the 600 ms action guard |
 | UI-08 | Medium | Leave is first. The displayed amount changed by 0.05 across the hand boundary |
 | UI-09 | Medium | High-stakes buy-in ranges, table title and showdown description truncate. Board generally remains clear |
+| PLAY-03 | Medium | An illegal input stays visible beside a higher enabled amount. No evidence that a different amount than the button was sent |
+| PLAY-05 | Medium | Solo player must infer remaining time and reserve from a ring |
+| PLAY-06 | Medium | Stack and decisions can be in blinds while compact felt amounts stay in dollars |
+| PLAY-07 | High | A single mistaken tap can fold facing a price. Entire-stack choice has confirmation |
+| PLAY-08 | Medium | Kept Fold survives a price increase. Price-specific Call has a guard |
+| PLAY-09 | Medium | Latest badges leave gaps in the action sequence before a hand finishes |
+| PLAY-10 | Medium | Winnings visible but identity can be lost and winning hand text cut short |
+| PLAY-11 | Medium | Deal me in at zero leads to an error. Rebuy is under Add chips in the menu |
+| PLAY-12 | Medium | Straddle is a standing switch. The 10 s vote has clipped instructions and no visible countdown in solo play |
+| PLAY-13 | Medium | Chat covers the controls during play |
+| PLAY-17 | Medium | Turn vibration requested but physical delivery unverified. No turn sound found |
 
 ## BASE
 
@@ -184,25 +195,25 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| PLAY-01 | Not run |  |  |  |
-| PLAY-02 | Not run |  |  |  |
-| PLAY-03 | Not run |  |  |  |
-| PLAY-04 | Not run |  |  |  |
-| PLAY-05 | Not run |  |  |  |
-| PLAY-06 | Not run |  |  |  |
-| PLAY-07 | Not run |  |  |  |
-| PLAY-08 | Not run |  |  |  |
-| PLAY-09 | Not run |  |  |  |
-| PLAY-10 | Not run |  |  |  |
-| PLAY-11 | Not run |  |  |  |
-| PLAY-12 | Not run |  |  |  |
-| PLAY-13 | Not run |  |  |  |
-| PLAY-14 | Not run |  |  |  |
-| PLAY-15 | Not run |  |  |  |
-| PLAY-16 | Not run |  |  |  |
-| PLAY-17 | Not run |  |  |  |
-| PLAY-18 | Not run |  |  |  |
-| PLAY-19 | Not run |  |  |  |
+| PLAY-01 | Pass | [run](runs/2026-12-16-play.md) | Timed seat sessions and completed hand cross-check above. [Two games at once](shots/light-both.jpg) |  |
+| PLAY-02 | Pass | [run](runs/2026-12-16-play.md) | Pass · [One-tap choices](shots/start-live2.jpg). Amount printed on Call. Stopwatch above |  |
+| PLAY-03 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Typed amount](shots/start-typed.jpg), M/components/table/Controls.tsx:198–214,230–249 | An illegal input stays visible beside a higher enabled amount. No evidence that a different amount than the button was sent |
+| PLAY-04 | Blocked | [run](runs/2026-12-16-play.md) | Weak · [Light](shots/light-both.jpg), [dark](shots/dual-live4.jpg), [solo](shots/start-live2.jpg). Outer ranks clear, inner Omaha suits crowded | Physical distance and visual acuity require a device and reader |
+| PLAY-05 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Ring at low time](shots/clock.jpg) vs [seconds in split](shots/dual-live4.jpg), S/tables/manager.ts:358–371 | Solo player must infer remaining time and reserve from a ring |
+| PLAY-06 | Fail | [run](runs/2026-12-16-play.md) | Weak · [BB mode](shots/three-turns.jpg) and [switch](shots/straddle.jpg) | Stack and decisions can be in blinds while compact felt amounts stay in dollars |
+| PLAY-07 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Fold](shots/start-live2.jpg), [confirm](shots/start-allin.jpg), [no free fold](shots/reaction.jpg) | A single mistaken tap can fold facing a price. Entire-stack choice has confirmation |
+| PLAY-08 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Ahead](shots/dual-ahead.jpg), T/pre-action.test.ts:140 and M/lib/preAction.ts | Kept Fold survives a price increase. Price-specific Call has a guard |
+| PLAY-09 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Current street](shots/clock.jpg), [history](shots/history.jpg) | Latest badges leave gaps in the action sequence before a hand finishes |
+| PLAY-10 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Awards](shots/dual-award.jpg), [departure](shots/winner.jpg), [showdown](shots/showdown.jpg) | Winnings visible but identity can be lost and winning hand text cut short |
+| PLAY-11 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Sit out](shots/out-solo.jpg), [top-up](shots/topped.jpg), [bust](shots/bust.jpg), [error](shots/rebuy.jpg), [refilled](shots/refilled.jpg). Add 1 moved 5.29 to 6.29. Add 4 restored the zero seat | Deal me in at zero leads to an error. Rebuy is under Add chips in the menu |
+| PLAY-12 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Straddle setting](shots/straddle.jpg), [posted](shots/straddled.jpg), [vote](shots/ask-rit.jpg), S/config.ts:103, M/app/table/[id].tsx:484–486 | Straddle is a standing switch. The 10 s vote has clipped instructions and no visible countdown in solo play |
+| PLAY-13 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Reactions](shots/reaction.jpg) leave Check and Bet visible. [Chat](shots/table-chat.jpg) replaces the lower part of the screen | Chat covers the controls during play |
+| PLAY-14 | Pass | [run](runs/2026-12-16-play.md) | Pass · [Table menu](shots/straddle.jpg) → [Hand history](shots/history.jpg) → [replay](shots/replayer.jpg), M/app/hands/index.tsx:25–26 |  |
+| PLAY-15 | Blocked | [run](runs/2026-12-16-play.md) | Weak · [Sizing](shots/last-slide.jpg), [both games](shots/light-both.jpg). Menu at y≈75, lower actions near 774, upper actions near 420 | Physical one-thumb comfort requires a real grip |
+| PLAY-16 | Pass | [run](runs/2026-12-16-play.md) | Pass in measured windows · [Two clocks](shots/dual-live4.jpg) and [light layout](shots/light-both.jpg). See timeout count above. Manual exploration outside those windows did time out |  |
+| PLAY-17 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Visual cue](shots/clock.jpg), M/app/table/[id].tsx:150–153. git grep -in -e Haptics -e Audio -e vibrat -- apps/mobile/src showed haptics only | Turn vibration requested but physical delivery unverified. No turn sound found |
+| PLAY-18 | Pass | [run](runs/2026-12-16-play.md) | Pass for one interruption · [Before](shots/pre-drop.jpg) and [after](shots/post-drop.jpg). Client termination and reopen via simctl, back to seat in 9.39 s. Same Omaha hand, 9.35 stack, 0.10 call, 17 to 10 seconds on sampled screens. No reset observed. No packet-loss simulation |  |
+| PLAY-19 | Pass | [run](runs/2026-12-16-play.md) | [Public comparison](../play-comparison.md). Five products, 14 rows and ten ranked recommendations. Missing evidence marked explicitly |  |
 
 ## OPS
 
