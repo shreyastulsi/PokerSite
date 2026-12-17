@@ -84,3 +84,53 @@ export function seatIssue(me: Me, minimum: number) {
   if (me.balance < minimum) return { text: formatCents(minimum - me.balance) + ' more needed to sit', route: '/wallet' as const };
   return null;
 }
+
+// Arrange a fresh view for the number of matching games. Keep the positions
+// of survivors across live updates within that view, including newly full seats.
+export function sceneSlots(ids: string[], previous: Places): Places {
+  const next: Places = {};
+  const used = new Set<number>();
+  for (const id of ids) {
+    if (previous[id] !== undefined) {
+      used.add(previous[id]);
+      next[id] = previous[id];
+    }
+  }
+  for (const id of ids) {
+    if (next[id] !== undefined) continue;
+    let i = 0;
+    while (used.has(i)) ++i;
+    used.add(i);
+    next[id] = i;
+  }
+  return next;
+}
+
+// x is the table centre. y is a fraction of the available vertical travel
+// after reserving the full height of the table and its nameplate.
+const layouts = [
+  [[.5, .39]],
+  [[.35, .12], [.65, .72]],
+  [[.305, .02], [.695, .384], [.305, .75]],
+  [[.26, .055], [.74, .255], [.26, .595], [.74, .81]],
+];
+export function lakeSpots(slots: Places, width: number, height: number, fontScale: number, capacity: number) {
+  const count = Math.max(1, capacity);
+  const layout = layouts[count - 1];
+  const plaque = 12 + 47 * Math.max(1, fontScale);
+  const scale = [.79,.625,.565,.477][count - 1];
+  const w = Math.min(width * scale, count < 3 ? 305 : 244);
+  const box = w*120/220 + plaque;
+  const initial = Math.max(height, (box + 7) * [1.1, 2.68, 3.76, 2.88][count - 1]);
+  let stage = initial;
+  const spots = Object.entries(slots).map(([id, index]) => {
+    // An extra game opened while looking at this page. Extend the cove
+    // below the last row until the next visit instead of moving live seats.
+    const [x, y] = layout[index] ?? [index % 2 ? .68 : .32, 0];
+    const top = index < count ? y * (initial - box) : initial - (initial-box)*.15 + (index-count)*(box+10);
+    stage = Math.max(stage, top + box + 6);
+    const center = Math.max(w/2+4, Math.min(width-w/2-4, x*width));
+    return { id, x: center, y: top + w*60/220, top, w };
+  });
+  return { spots, stage };
+}

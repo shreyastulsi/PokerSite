@@ -1,41 +1,30 @@
 import { memo, useEffect, useState } from 'react';
 import { Animated, Platform, StyleSheet, View } from 'react-native';
-import { Image } from 'expo-image';
-import { formatCents, type PublicUser } from '@poker/protocol';
+import { chairs, Furniture } from './Resort';
+import { formatCents } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
-import { ChipIcon, TableArt } from '@/components/table/Art';
+import { ChipIcon } from '@/components/table/Art';
 import { Arrive } from '@/components/table/Motion';
 import { Avatar, Txt } from '@/components/ui';
 import type { PublicTable } from '@/lib/lake';
-import { colors } from '@/theme';
 
-const tables = require('../../../assets/images/lake-tables.webp');
+
 const Face = memo(Avatar);
-const points: Record<number, number[][]> = {
-  2: [[.16, .5], [.84, .5]],
-  6: [[.35, .1], [.65, .1], [.84, .48], [.65, .88], [.35, .88], [.16, .48]],
-  9: [[.28,.12],[.5,.08],[.72,.12],[.9,.42],[.83,.77],[.61,.91],[.39,.91],[.17,.77],[.1,.42]],
-};
 
-// One piece of table art per footprint. Seats and board always come from the socket.
-function Surface({ count, width, height }: { count: number; width: number; height: number }) {
-  if (count === 2) {
-    // The full-size SVG has fixed-width rails. Draw at playing size so its
-    // concentric rings keep positive radii even on a small phone.
-    const scale = Math.min(1, height / 180);
-    return (
-      <View style={{ width, height, justifyContent: 'center', alignItems: 'center' }}>
-        <View style={{ width: width / scale, height: height / scale, transform: [{ scale }] }}>
-          <TableArt width={width / scale} height={height / scale} />
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View style={{ width, height, overflow: 'hidden' }}>
-      <Image source={tables} contentFit="fill" style={{ width, height: height * 3.68, top: height * (count === 9 ? -2.445 : -.25) }} />
-    </View>
-  );
+function Glow({ size, animate, flash = false }: { size: number; animate: boolean; flash?: boolean }) {
+  const [alpha] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const fade = (toValue: number, duration: number) => Animated.timing(alpha, {
+      toValue, duration, useNativeDriver: Platform.OS !== 'web', isInteraction: false,
+    });
+    if (!animate) { alpha.setValue(flash ? 0 : 1); return; }
+    const light = flash ? fade(0, 810) : Animated.loop(Animated.sequence([fade(.42, 840), fade(1, 840)]));
+    light.start();
+    return () => light.stop();
+  }, [alpha, animate, flash]);
+  return <Animated.View style={{ position: 'absolute', width: size, height: flash ? size*.43 : size, borderRadius: size,
+    backgroundColor: flash ? '#CEFDF1' : '#FFDB91', opacity: alpha,
+    boxShadow: flash ? '0px 7px 24px #ACFFF2' : '0px 0px 12px 3px #FFBD59' }} />;
 }
 
 function Bet({ x, y, size, animate }: { x: number; y: number; size: number; animate: boolean }) {
@@ -46,7 +35,7 @@ function Bet({ x, y, size, animate }: { x: number; y: number; size: number; anim
     move.start();
     return () => move.stop();
   }, [animate, progress]);
-  const slide = (d: number) => progress.interpolate({ inputRange: [0, 1], outputRange: [0, d * .36] });
+  const slide = (d: number) => progress.interpolate({ inputRange: [0, 1], outputRange: [0, d * .29] });
   return (
     <Animated.View style={{ position: 'absolute', margin: -size / 2, transform: [{ translateX: slide(x) }, { translateY: slide(y) }] }}>
       <ChipIcon size={size} />
@@ -54,47 +43,54 @@ function Bet({ x, y, size, animate }: { x: number; y: number; size: number; anim
   );
 }
 
-function Occupant({ user, size, friend }: { user: PublicUser | null; size: number; friend: boolean }) {
-  if (user && friend) return <Face user={user} size={size} />;
-  return <Txt center variant="tiny" style={{ fontSize: Math.min(14, size * .58) }}>{user ? user.displayName[0]?.toUpperCase() : '+'}</Txt>;
-}
-
-export function LiveFelt({ data, width, large, friends, animate, count, omaha }: {
-  data: PublicTable | null; width: number; large?: boolean; friends: Set<string>; animate: boolean; count: number; omaha: boolean;
+export function LiveFelt({ data, width, friends, animate, count, omaha }: {
+  data: PublicTable | null; width: number; friends: Set<string>; animate: boolean; count: number; omaha: boolean;
 }) {
-  const height = Math.round(width * (large ? .6 : .54));
+  const height = width * 120 / 220;
   const hand = data?.hand;
-  const cardSize = Math.floor(width * (large ? .078 : .069));
-  const size = Math.round(width * (large ? .095 : .116));
+  const cardSize = Math.floor(width * ((hand?.boards.length ?? 0) > 1 ? .067 : .093));
+  const size = Math.round(width * .104);
   return (
     <View pointerEvents="none" style={{ width, height, alignSelf: 'center' }}>
-      <View style={styles.shadow} />
-      <Surface count={count} width={width} height={height} />
+      {animate && hand && hand.boards[0]?.length > 0 && <View style={styles.board}>
+        <Glow flash size={width*.82} animate key={hand.id + hand.boards[0].length} />
+      </View>}
+      <Furniture count={count} width={width} />
       {data?.seats.map((seat) => {
-        const [x, y] = points[count]?.[seat.seat] ?? [.5 + .38 * Math.sin(2*Math.PI*seat.seat/count), .5 - .4 * Math.cos(2*Math.PI*seat.seat/count)];
+        const xy = chairs[count]?.[seat.seat];
+        if (!xy || !seat.user) return null;
+        const x = xy[0]/220, y = xy[1]/120;
         const player = hand?.seats.find((s) => s.seat === seat.seat);
         const turn = hand?.acting === seat.seat;
         const friend = !!seat.user && friends.has(seat.user.id);
         const win = hand?.winners?.some((w) => w.seat === seat.seat);
-        const ring = turn || win ? colors.table.chip : friend ? colors.accent : colors.card.face;
-        const d = friend || turn ? size + 4 : size;
+        const ring = turn || win ? '#FFDA88' : friend ? '#6FFFE6' : '#B7CFCE';
         return (
           <View key={seat.seat} style={{ position: 'absolute', left: x * width, top: y * height }}>
-            <View style={[styles.chair, { width: d, height: d, top: -d/2, left: -d/2, borderColor: ring, borderWidth: turn || win ? 3 : 1.5,
-              opacity: player?.folded ? .7 : 1 }, turn && { boxShadow: '0 0 10px ' + colors.table.chip }]}>
-              <Occupant user={seat.user} size={d - 3} friend={large || friend} />
+            <View style={[styles.chair, { width: size, height: size, top: -size/2, left: -size/2,
+              opacity: player?.folded ? .67 : 1 }]}>
+              {(turn || win) && <Glow size={size+3} animate={animate} />}
+              <View style={{ borderRadius: size, borderWidth: friend ? 1.6 : 1, borderColor: ring,
+                boxShadow: friend ? '0px 0px 6px #4EEDD8' : '0px 2px 4px #081616' }}>
+                <Face user={seat.user} size={size - 2} />
+              </View>
             </View>
             {player?.inHand && !player.folded && !hand?.winners ? (
-              <View style={{ position: 'absolute', flexDirection: 'row', left: d * .18, top: d * .1 }}>
-                {(omaha ? [0,1,2,3] : [0,1]).map((i) => <View key={i} style={[styles.back, { marginLeft: omaha ? -2 : -1, transform: [{ rotate: (i - (omaha ? 1.5 : .5)) * 12 + 'deg' }] }]} />)}
+              <View style={{ position: 'absolute', flexDirection: 'row', left: size * .14, top: size * .17 }}>
+                {(omaha ? [0,1,2,3] : [0,1]).map((i) => <View key={i} style={[styles.back, { width: size*.21, height: size*.29,
+                  marginLeft: -size*(omaha ? .123 : .07), transform: [{ rotate: (i - (omaha ? 1.5 : .5)) * 14 + 'deg' }] }]} />)}
               </View>
             ) : null}
             {player?.bet && !hand?.winners ? <Bet key={hand?.id + '-' + hand?.street + '-' + player.bet} animate={animate}
-              x={(.5 - x) * width} y={(.5 - y) * height} size={large ? 13 : 8} /> : null}
+              x={(.5 - x) * width} y={(.5 - y) * height} size={11} /> : null}
           </View>
         );
       })}
-      {hand ? <View style={styles.board}>
+      {data && !hand && <View style={styles.board}>
+        <Txt style={styles.status}>WAITING</Txt>
+      </View>}
+      {hand ? <View style={[styles.board, { bottom: height*.03 }]}>
+        {!hand.boards[0]?.length && <Txt style={styles.status}>PREFLOP</Txt>}
         {hand.boards.map((board, idx) => (
           <View key={idx} style={{ flexDirection: 'row', gap: 1 }}>
             {board.map((card) => animate
@@ -102,9 +98,9 @@ export function LiveFelt({ data, width, large, friends, animate, count, omaha }:
               : <PlayingCard key={card} card={card} width={cardSize} />)}
           </View>
         ))}
-        {large || hand.boards.length === 1 ? <View style={styles.pot}>
-          <Txt variant={large ? 'small' : 'tiny'} center style={{ color: colors.table.pot, fontSize: large ? 14 : 10, fontWeight: '800' }}>
-            {large ? 'Pot ' : ''}{formatCents(hand.pot)}
+        {hand.boards.length === 1 ? <View style={styles.pot}>
+          <Txt variant="small" center style={{ color: '#FFE3A6', fontSize: 15, lineHeight: 17, fontWeight: '800' }}>
+            Pot {formatCents(hand.pot)}
           </Txt>
         </View> : null}
       </View> : null}
@@ -113,9 +109,9 @@ export function LiveFelt({ data, width, large, friends, animate, count, omaha }:
 }
 
 const styles = StyleSheet.create({
-  shadow: { position: 'absolute', top: '28%', bottom: '9%', left: '15%', right: '15%', borderRadius: 100, backgroundColor: colors.overlay, boxShadow: '0 9px 15px ' + colors.overlay },
-  chair: { position: 'absolute', backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderRadius: 100, overflow: 'hidden' },
-  back: { width: 6, height: 9, borderRadius: 1, backgroundColor: colors.card.back, borderWidth: 1, borderColor: colors.card.backEdge },
-  board: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  pot: { backgroundColor: colors.table.potPill, paddingHorizontal: 5, borderRadius: 7 },
+  chair: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  back: { borderRadius: 1.2, backgroundColor: '#1F565E', borderWidth: .7, borderColor: '#E6E3CF' },
+  board: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  status: { color: '#B4DAD1', fontSize: 10, fontWeight: '700', letterSpacing: 1.4 },
+  pot: { paddingHorizontal: 4 },
 });

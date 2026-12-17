@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Me, TableSummary, TableView } from '@poker/protocol';
-import { destinations, placeTables, seatIssue, spectator, startingHome } from '../src/lib/lake';
+import { destinations, lakeSpots, sceneSlots, placeTables, seatIssue, spectator, startingHome } from '../src/lib/lake';
 
 const stakes = [5, 10, 25, 50, 100, 200, 500].map((smallBlind) => ({
   smallBlind, bigBlind: smallBlind === 200 ? 500 : 2 * smallBlind,
@@ -75,5 +75,41 @@ describe('watching from Home', () => {
     expect(seatIssue(me, 1200)).toBeNull();
     expect(seatIssue({ ...me, eligibility: { ...me.eligibility, canPlay: false } }, 2000)?.route).toBe('/location');
     expect(seatIssue({ ...me, restrictions: { ...me.restrictions, suspended: true } }, 2000)?.route).toBeNull();
+  });
+});
+
+describe('quiet lake layout', () => {
+  it('uses all three anchors for a filtered group and never shifts a neighbour mid-visit', () => {
+    const initial = sceneSlots(['b', 'c', 'd'], {});
+    const before = lakeSpots(initial, 390, 630, 1, 3);
+    expect(before.spots[0].x).toBeLessThan(195);
+    expect(before.spots[1].x).toBeGreaterThan(195);
+    const closing = sceneSlots(['d', 'b'], initial);
+    const opening = sceneSlots(['b', 'new', 'd', 'another'], closing);
+    for (const slots of [closing, opening]) {
+      const { spots } = lakeSpots(slots, 390, 630, 1, 3);
+      for (const id of ['b', 'd']) {
+        expect(spots.find(s => s.id === id)).toEqual(before.spots.find(s => s.id === id));
+      }
+    }
+    expect(opening.new).toBe(initial.c);
+  });
+
+  it('keeps the tap targets apart on compact, standard and large-text screens', () => {
+    for (const [width, height, scale] of [[320, 397, 1], [390, 680, 1], [430, 730, 1.4], [560, 410, 1.6]]) {
+      for (const count of [1, 2, 3, 4]) {
+        const slots = sceneSlots(['a','b','c','d'].slice(0, count), {});
+        const { stage, spots } = lakeSpots(slots, width, height, scale, count);
+        for (const [i, a] of spots.entries()) {
+          const bottom = a.top + a.w*120/220 + 12 + 47*scale;
+          expect(a.x - a.w/2).toBeGreaterThanOrEqual(0);
+          expect(a.x + a.w/2).toBeLessThanOrEqual(width);
+          expect(bottom).toBeLessThanOrEqual(stage);
+          for (const b of spots.slice(i+1)) {
+            expect(Math.abs(a.x-b.x) >= (a.w+b.w)/2 || bottom <= b.top).toBe(true);
+          }
+        }
+      }
+    }
   });
 });

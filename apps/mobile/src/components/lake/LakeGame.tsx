@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { formatCents, type Me, type TableSummary } from '@poker/protocol';
 import { Avatar, Button, Row, Txt } from '@/components/ui';
@@ -9,7 +9,9 @@ import { useLiveTable } from '@/lib/liveTable';
 import { seatsLabel, stakeLabel } from '@/lib/lobby';
 import { useRunOut } from '@/lib/runOut';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme';
+import { colors, themeName } from '@/theme';
+import { Icon } from '@/components/Icons';
+import { Furniture } from './Resort';
 import { LiveFelt } from './LiveFelt';
 
 export const glass = {
@@ -64,12 +66,45 @@ function ActionLog({ data }: { data: PublicTable }) {
 
 interface Props {
   table: TableSummary; width: number; friends: Set<string>; me: Me; animate: boolean;
-  showPrice: boolean; focused: boolean; onSelect: () => void; onClose: () => void; active: boolean; mine: boolean;
+  focused: boolean; onSelect: () => void; onClose: () => void; active: boolean; mine: boolean;
 }
 
-// Keep the same subscription and run-out clock while a miniature grows to fill
-// the screen. No seat, join or betting command is issued while watching.
-export function LakeGame({ table, width, friends, me, animate, showPrice, focused, onSelect, onClose, active, mine }: Props) {
+// The lake uses the directory summary alone. Live data is fetched only
+// after a deliberate press on the eye, never for a visible destination.
+export function LakeGame(props: Props) {
+  if (props.focused) return <Preview {...props} />;
+  const { table, width, mine, onSelect } = props;
+  const c = table.config;
+  const seats = c.seats - table.seated;
+  const price = formatCents(c.minBuyIn) + '–' + formatCents(c.maxBuyIn);
+  const availability = mine ? 'Your seat' : seats ? seats + ' open' : 'Full';
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${c.name}, ${c.game}, ${stakeLabel(c)}, buy-in ${price}, ${availability}`}
+        testID={'lake-game-' + table.id} onPress={() => router.push(`/table/${table.id}`)}
+        style={({pressed}) => ({ alignItems: 'center', opacity: pressed ? .78 : 1 })}>
+        <View pointerEvents="none" style={{ width, height: width * 120/220, justifyContent: 'center', alignItems: 'center', paddingBottom: 4 }}>
+          <Furniture count={c.seats} width={width} />
+          <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={.75} maxFontSizeMultiplier={1.1}
+            style={[styles.engraving, { width: width * .59, fontSize: Math.min(20, width * (c.name.length > 15 ? .063 : .072)) }]}>
+            {c.name}
+          </Text>
+        </View>
+        <View style={[styles.tag, { width: Math.min(width, 208), paddingRight: 39 }]}>
+          <Txt numberOfLines={1} style={styles.name}>{stakeLabel(c)}  ·  {availability}</Txt>
+          <Txt numberOfLines={1} style={styles.price}>{price} buy-in</Txt>
+          <Txt style={styles.meta}>{c.game === 'NLH' ? "Hold’em" : 'Omaha'}  ·  {seatsLabel(c.seats)}</Txt>
+        </View>
+      </Pressable>
+      <Pressable testID={'lake-preview-' + table.id} accessibilityRole="button" accessibilityLabel={'Live preview of ' + c.name}
+        hitSlop={4} onPress={onSelect} style={({pressed}) => [styles.eye, { right: Math.max(0,(width-208)/2), opacity: pressed ? .5 : 1 }]}>
+        <Icon name="eye" size={19} color={night ? '#ADF4E5' : '#10515A'} />
+      </Pressable>
+    </View>
+  );
+}
+
+function Preview({ table, width, friends, me, animate, onClose, active, mine }: Props) {
   const connected = useStore((s) => s.connected);
   const timing = useStore((s) => s.config?.runOut);
   const raw = useLiveTable(table.id, active);
@@ -88,23 +123,9 @@ export function LakeGame({ table, width, friends, me, animate, showPrice, focuse
   const seats = open ? open + ' open' : 'Full';
   const status = !connected ? 'Reconnecting…' : closed ? 'Closed' : !data ? (slow ? 'Preview unavailable' : 'Connecting…') : null;
   const name = c.name;
-  const felt = <LiveFelt data={data} width={width} count={c.seats} omaha={c.game === 'PLO4'} large={focused} friends={friends} animate={animate} />;
-  if (!focused) {
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Preview ${name}, ${c.game} ${stakeLabel(c)}, ${seats}`}
-        testID={'lake-game-' + table.id} onPress={onSelect} style={({pressed}) => ({ alignItems: 'center', opacity: pressed ? .75 : 1 })}>
-        {felt}
-        <View style={[glass, styles.tag, { maxWidth: width }]}>
-          <Txt center numberOfLines={1} variant="small" style={{ fontWeight: '800' }}>{name}</Txt>
-          <Txt center variant="tiny" tone="dim">{status ?? (mine ? 'Your seat' : c.game + ' · ' + seats)}</Txt>
-          {showPrice ? <Txt center variant="tiny" tone="accent">{stakeLabel(c)} · {formatCents(c.minBuyIn)}–{formatCents(c.maxBuyIn)}</Txt>
-            : <Txt center variant="tiny" tone="accent">{data?.hand ? data.hand.street.toUpperCase() : 'Waiting'}</Txt>}
-        </View>
-      </Pressable>
-    );
-  }
+  const felt = <LiveFelt data={data} width={width} count={c.seats} omaha={c.game === 'PLO4'} friends={friends} animate={animate} />;
   const issue = !mine && open ? seatIssue(me, c.minBuyIn) : null;
-  const go = () => router.push(`/table/${table.id}`);
+  const go = () => { onClose(); router.push(`/table/${table.id}`); };
   const destination = issue?.route;
   const label = mine ? 'Back to seat' : !open || issue ? 'Watch' : 'Join table';
   const actor = data?.seats.find((s) => s.seat === data.hand?.acting)?.user;
@@ -135,7 +156,19 @@ export function LakeGame({ table, width, friends, me, animate, showPrice, focuse
   );
 }
 
+const night = themeName === 'dark';
 const styles = StyleSheet.create({
-  tag: { paddingVertical: 5, paddingHorizontal: 10, alignSelf: 'center', marginTop: 5, borderRadius: 12 },
+  eye: { position: 'absolute', bottom: 5, width: 39, height: 46, alignItems: 'center', justifyContent: 'center' },
+  engraving: { textAlign: 'center', fontWeight: '700', color: '#FFF7DA', letterSpacing: -.32,
+    textShadowColor: '#031E21', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
+  tag: {
+    paddingHorizontal: 8, paddingVertical: 5, alignSelf: 'center', borderRadius: 7, marginTop: -1,
+    backgroundColor: night ? 'rgba(4,36,42,.92)' : 'rgba(249,255,254,.94)',
+    borderTopWidth: 1.2, borderTopColor: night ? '#C5A670' : '#FFFFFF',
+    boxShadow: '0 2px 1px #173137, 0 5px 9px rgba(1,20,30,.32)',
+  },
+  name: { color: night ? '#FFFBED' : '#062F39', fontSize: 13, lineHeight: 17, fontWeight: '800', letterSpacing: -.28 },
+  price: { color: night ? '#A2F3E6' : '#035858', fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  meta: { color: night ? '#C4D5DA' : '#3E565A', fontSize: 11, lineHeight: 14, fontWeight: '500' },
   dock: { flex: 1, alignItems: 'center', paddingHorizontal: 7, paddingVertical: 8, minHeight: 48 },
 });

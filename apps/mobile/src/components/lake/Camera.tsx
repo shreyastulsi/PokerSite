@@ -16,14 +16,25 @@ export function useTravel() {
   return !reduce && motion !== 'off';
 }
 
+function framing(detail: number, x: number, y: number, width: number, height: number) {
+  const zoom = [1, 1.52, 2.22][detail];
+  const offset = (target: number) => Math.min((zoom - 1) / 2, Math.max((1 - zoom) / 2, (.5 - target) * zoom));
+  const tx = width * offset(x) * (y > .6 ? 0 : .64);
+  const ty = height * (detail === 1 && y > .6 ? .065 : offset(y) * .61);
+  return { zoom, tx, ty };
+}
+
+// The tip of the painted dock is 70.5% of the way down both backgrounds.
+// Project it through the same camera as the terrain before drawing the paths.
+export function projectDock(x: number, y: number, width: number, height: number) {
+  const { zoom, tx, ty } = framing(1, x, y, width, height);
+  return { dx: tx, fromBottom: height * (.5 - .205 * zoom) - ty };
+}
+
 // The two paintings share coordinates. Camera and pins use the same theme-independent world.
 export function Terrain({ detail, x = .5, y = .5, animate }: { detail: number; x?: number; y?: number; animate: boolean }) {
   const [size, resize] = useState({ width: 0, height: 0 });
-  const zoom = [1, 2, 2.66][detail];
-  // Keep the art covering the whole window, including when targeting the shoreline.
-  const offset = (target: number) => Math.min((zoom - 1) / 2, Math.max((1 - zoom) / 2, (.5 - target) * zoom));
-  const tx = size.width * offset(x) * (y > .6 ? .23 : .74);
-  const ty = size.height * offset(y) * (y > .6 ? .26 : .65);
+  const { zoom, tx, ty } = framing(detail, x, y, size.width, size.height);
   const [camera] = useState(() => ({
     scale: new Animated.Value(zoom), left: new Animated.Value(tx), top: new Animated.Value(ty),
   }));
@@ -57,12 +68,12 @@ function distance(event: GestureResponderEvent) {
 
 // Snap to meaningful distances. Pinch and swipe are shortcuts for the same
 // actions as the accessible controls. Leave vertical scrolling to the roster.
-export function Travel({ children, step, closer, farther }: {
-  children: ReactNode; step: (by: number) => void; closer: () => void; farther: () => void;
+export function Travel({ children, step, farther }: {
+  children: ReactNode; step: (by: number) => void; farther: () => void;
 }) {
   const [gestures] = useState(() => {
     let start = 0, delta = 0;
-    let actions = { closer, farther, step };
+    let actions = { farther, step };
     const responder = PanResponder.create({
       onMoveShouldSetPanResponderCapture: (e,g) => distance(e) > 0 || (Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy)*1.5),
       onPanResponderGrant: (event) => { start = distance(event); delta = 0; },
@@ -72,8 +83,7 @@ export function Travel({ children, step, closer, farther }: {
       },
       onPanResponderRelease: (_,g) => {
         if (start) {
-          if (delta > 22) actions.closer();
-          else if (delta < -22) actions.farther();
+          if (delta < -22) actions.farther();
         } else if (Math.abs(g.dx) > 42) actions.step(g.dx < 0 ? 1 : -1);
       },
       onPanResponderTerminationRequest: () => false,
@@ -81,7 +91,7 @@ export function Travel({ children, step, closer, farther }: {
     return { ...responder, update: (next: typeof actions) => { actions = next; } };
   });
   // A lobby refresh may land while two fingers are still on the glass.
-  useLayoutEffect(() => gestures.update({ closer, farther, step }), [closer, farther, step, gestures]);
+  useLayoutEffect(() => gestures.update({ farther, step }), [farther, step, gestures]);
   return (
     <View style={{ flex: 1 }} {...gestures.panHandlers}>
       {children}

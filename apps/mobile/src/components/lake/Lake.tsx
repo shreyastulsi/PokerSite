@@ -2,21 +2,23 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { formatCents, type Friend, type GroupSummary, type Me, type TableSummary } from '@poker/protocol';
+import { type Friend, type GroupSummary, type Me, type TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
 import { Sheet } from '@/components/Sheet';
 import { FilterChoices, type LobbyControls } from '@/components/TableBrowser';
 import { Button, Row, Txt } from '@/components/ui';
+import { alpha } from '@/lib/colorMix';
 import { api } from '@/lib/api';
 import { useLoad, usePoll } from '@/lib/hooks';
 import { activeFilterCount, filterTables, friendsByTable } from '@/lib/lobby';
-import { destinations, destinationOf, placeTables, startingHome, type Places, type Destination } from '@/lib/lake';
+import { destinations, destinationOf, placeTables, startingHome, sceneSlots, lakeSpots, type Places, type Destination } from '@/lib/lake';
 import { getItem, setItem } from '@/lib/storage';
 import { useStore } from '@/lib/store';
 import { colors, themeName } from '@/theme';
 import { Snow } from '@/components/Weather';
 import { useWeather } from '@/lib/weather';
-import { MapViewport, Terrain, Travel, useTravel } from './Camera';
+import { projectDock, MapViewport, Terrain, Travel, useTravel } from './Camera';
+import { Paths } from './Resort';
 import { glass, LakeGame, SeatLink } from './LakeGame';
 
 const PAGE = 4;
@@ -105,10 +107,9 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
   const invite = invited ? tables?.find((t) => t.id === invited) : undefined;
   // Finishing a hand or losing the last open seat can change the filter
   // results. Keep the table being watched until the viewer navigates away.
-  const watching = picked ? tables?.find((t) => t.id === picked) : undefined;
-  const visible = invite ? [invite] : watching && !filtered.includes(watching) ? [...filtered, watching] : filtered;
+  const chosen = picked && (!invited || picked === invited) ? tables?.find((t) => t.id === picked) : undefined;
+  const visible = invite ? [invite] : chosen && !filtered.includes(chosen) ? [...filtered, chosen] : filtered;
   const homes = destinations(visible, main ?? '', config?.stakes ?? [], places);
-  const chosen = invite ?? watching;
   const home = startingHome(homes, chosen ? destinationOf(chosen, main ?? '') : preferred);
   // Lock the first destination once data arrives. Seat changes must not pan the camera.
   if (preferred === '' && home && main && !invited) setPreferred(home.id);
@@ -138,33 +139,38 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
     }
   };
   const back = () => {
+    if (chosen && invite) { select(null); return; }
     if (chosen && home && !invited) { setPreferred(home.id); setPage(here); }
     if (chosen || invited) clear(); else setWide(!map);
   };
   const level = map ? 0 : chosen ? 2 : 1;
   const loading = !tables || !groups.data || preferred === undefined;
   const failed = error || groups.error;
-  const small = size.height < 365 || fontScale > 1.22;
-  const cellHeight = Math.max(size.height / 2, 182 * Math.max(1, fontScale));
   const width = Math.min(size.width || screenWidth, 560);
-  // Frame a quiet page when entering it. Never recenter a remaining game
-  // because one of its neighbours just closed.
-  const scene = JSON.stringify([home?.id, here, map, filters]);
-  const [framing, setFraming] = useState({ scene, single: nearby.length === 1 });
-  const entering = framing.scene !== scene;
-  const lone = nearby.length === 1 && (entering || framing.single);
-  if (entering || lone !== framing.single) setFraming({ scene, single: lone });
-  const title = chosen ? 'Watching' : home?.title;
+  const [search, setSearch] = useState(false);
+  const compact = width < 382 || fontScale > 1.12;
+  const [worldHeight, setWorldHeight] = useState(screenHeight);
+  const scene = JSON.stringify([home?.id, here, filters]);
+  const [framing, setFraming] = useState<{ scene: string; slots: Places; capacity: number }>({ scene, slots: {}, capacity: 0 });
+  const slots = sceneSlots(nearby.map(t => t.id), framing.scene === scene ? framing.slots : {});
+  const capacity = scene === framing.scene && framing.capacity && nearby.length ? framing.capacity : nearby.length;
+  if (scene !== framing.scene || JSON.stringify(slots) !== JSON.stringify(framing.slots)) setFraming({ scene, slots, capacity });
+  const { spots, stage } = lakeSpots(slots, width, size.height, fontScale, capacity);
   const total = chosen ? visible.length : pages.length;
-  const buy = home?.tables[0]?.config;
-  const varies = home?.tables.some(({config: c}) => c.minBuyIn !== buy?.minBuyIn || c.maxBuyIn !== buy?.maxBuyIn);
   const anchor = home?.club ? [.71,.39] : anchors[home?.rank ?? 0] ?? anchors[0];
-  const sub = invited ? 'Invitation' : chosen ? home.title : !home?.club && buy
-    ? varies ? 'Buy-ins vary' : 'Buy-in ' + formatCents(buy.minBuyIn) + '–' + formatCents(buy.maxBuyIn)
-    : home?.tables.length + (home?.tables.length === 1 ? ' game' : ' games');
+  const pageLabel = pages.length > 1 ? ' · ' + (pages.indexOf(here) + 1) + '/' + pages.length : '';
+  const dock = projectDock(anchor[0]+.15, anchor[1]+.055, screenWidth, worldHeight);
+  const title = chosen ? 'Watching' : invited ? 'Invitation' : (home?.title ?? '') + pageLabel;
+  const expanded = !chosen && (search || !!filters.query || map || !home);
+  const canStep = total > 1;
+  const move = (by: number) => <Pressable testID={by > 0 ? 'lake-next' : 'lake-previous'}
+    accessibilityLabel={by > 0 ? 'Next' : 'Previous'} accessibilityRole="button" disabled={!canStep}
+    onPress={() => step(by)} style={[styles.control, { opacity: canStep ? 1 : .3 }]}>
+    <Icon name={by > 0 ? 'go' : 'back'} color={colors.text} size={16} />
+  </Pressable>;
   const goList = () => { clear(); list(); };
   return (
-    <View style={{ flex: 1, overflow: 'hidden' }}>
+    <View style={{ flex: 1, overflow: 'hidden' }} onLayout={e => setWorldHeight(e.nativeEvent.layout.height)}>
       <Terrain detail={level} x={anchor[0] + .15} y={anchor[1] + .055} animate={animate} />
       {map && home && !failed && !loading && <View style={StyleSheet.absoluteFill}>
         <LakeMap homes={homes} mine={mineIds} pick={pick} clubs={() => setPanel('places')} />
@@ -174,21 +180,48 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
       </View>}
       <SafeAreaView pointerEvents="box-none" edges={['top', 'left', 'right']} style={styles.safe}>
         <View pointerEvents="box-none" style={styles.inner}>
-          {header}
-          <Row style={styles.searchRow} gap={6}>
-            <Row gap={5} style={[glass, styles.search]}>
-              <Icon name="search" size={16} color={colors.textDim} />
-              <TextInput style={styles.input} testID="lake-search" accessibilityLabel="Search tables or groups" placeholder="Tables or groups"
-                clearButtonMode="while-editing" placeholderTextColor={colors.textDim} value={filters.query} autoCapitalize="none" autoCorrect={false}
-                onChangeText={(query) => { clear(); setWide(false); controls.change({query}); }} />
-              <Pressable accessibilityRole="button" testID="lake-filter" onPress={() => setPanel('filters')} style={styles.control}>
-                <Icon name="filter" size={15} color={colors.accent} /><Txt variant="small" tone="accent" style={styles.bold}>{count ? 'Filters ' + count : 'Filters'}</Txt>
+          <View style={styles.masthead}>
+            <View pointerEvents="none" style={styles.crown} />
+            {header}
+            <Row style={styles.tools} gap={0}>
+              {!map && <Pressable testID="lake-back" accessibilityLabel={chosen ? 'Back to games' : 'Map'} accessibilityRole="button" onPress={() => { setSearch(false); back(); }} style={styles.control}>
+                {chosen || invited ? <Icon name="back" color={colors.text} size={17} />
+                  : <Txt variant="small" style={styles.bold}>Map</Txt>}
+              </Pressable>}
+              {expanded ? (
+                <Row style={{ flex: 1, paddingLeft: 5 }} gap={3}>
+                  <Icon name="search" size={16} color={colors.textDim} />
+                  <TextInput style={styles.input} testID="lake-search" accessibilityLabel="Search tables or groups"
+                    placeholder="Tables or groups" autoFocus={search} placeholderTextColor={colors.textDim} value={filters.query}
+                    autoCapitalize="none" autoCorrect={false} onChangeText={(query) => { clear(); setWide(false); controls.change({query}); }} />
+                  {(search || !!filters.query) && <Pressable style={styles.control} testID="lake-clear" accessibilityRole="button"
+                    accessibilityLabel="Close search" onPress={() => { setSearch(false); controls.change({ query: '' }); }}>
+                    <Txt style={{ fontSize: 21 }}>×</Txt>
+                  </Pressable>}
+                </Row>
+              ) : (
+                <>
+                  <View style={styles.divider} />
+                  {canStep && move(-1)}
+                  <Pressable testID="lake-destinations" style={styles.place} accessibilityRole="button" onPress={() => setPanel('places')}>
+                    <Txt style={[styles.bold, { fontSize: compact || canStep ? 12 : 15 }]} numberOfLines={1}>{title}</Txt>
+                    <View style={{ transform: [{rotate:'90deg'}] }}><Icon name="go" size={13} color={colors.text} /></View>
+                  </Pressable>
+                  {canStep && move(1)}
+                  <View style={{ flexGrow: 1 }} />
+                  <Pressable accessibilityRole="button" testID="lake-find" accessibilityLabel="Search tables or groups"
+                    onPress={() => { clear(); setSearch(true); }} style={styles.control}><Icon name="search" size={18} color={colors.text} /></Pressable>
+                </>
+              )}
+              <Pressable accessibilityRole="button" accessibilityLabel={'Filters, ' + count + ' active'} testID="lake-filter"
+                onPress={() => setPanel('filters')} style={styles.control}>
+                <Icon name="filter" size={18} color={colors.text} />{count > 0 && <View style={styles.badge}><Txt style={{ fontSize: 10, color: colors.onAccent, fontWeight: '800' }}>{count}</Txt></View>}
+              </Pressable>
+              <Pressable accessibilityRole="button" testID="lake-list" accessibilityLabel={'List, ' + listCount + ' games'} style={styles.control} onPress={goList}>
+                <Icon name="menu" size={17} color={colors.text} />{!compact && <Txt variant="small" style={styles.bold}>List</Txt>}
               </Pressable>
             </Row>
-            <Pressable accessibilityRole="button" testID="lake-list" style={[glass, styles.control]} onPress={goList}>
-              <Icon name="menu" size={15} color={colors.text} /><Txt variant="small" style={styles.bold}>List {listCount}</Txt>
-            </Pressable>
-          </Row>
+          </View>
           {failed || loading || !home || (invited && !invite) ? (
             <View style={[glass, styles.empty]}>
               <Txt center>{failed || (loading ? 'Finding games…' : invited ? 'This game is closed or you need club access.' :
@@ -198,35 +231,20 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
             </View>
           ) : (
             <>
-              {!map && <Row style={[glass, styles.strip]} gap={2}>
-                <Pressable testID="lake-back" accessibilityRole="button" onPress={back} style={styles.control}>
-                  <Icon name="back" color={colors.accent} size={15} /><Txt variant="small" tone="accent">{chosen ? 'Back' : 'Map'}</Txt>
-                </Pressable>
-                <Pressable testID="lake-destinations" style={{ flex: 1 }} accessibilityRole="button" onPress={() => setPanel('places')}>
-                  <Txt variant="small" style={styles.bold} numberOfLines={1} center>{title} ⌄</Txt>
-                  <Txt variant="tiny" tone="dim" numberOfLines={1} center>{sub}{!chosen && pages.length > 1 ? ' · ' + (pages.indexOf(here)+1) + '/' + pages.length : ''}</Txt>
-                </Pressable>
-                {[-1,1].map((by) => <Pressable testID={by > 0 ? 'lake-next' : 'lake-previous'} key={by}
-                  accessibilityLabel={by > 0 ? 'Next' : 'Previous'} accessibilityRole="button" disabled={total < 2 && homes.length < 2}
-                  onPress={() => step(by)} style={[styles.control, { opacity: total < 2 && homes.length < 2 ? .3 : 1 }]}>
-                  <Icon name={by > 0 ? 'go' : 'back'} color={colors.accent} size={19} />
-                </Pressable>)}
-              </Row>}
               {map ? <View pointerEvents="none" style={styles.stage} /> : (
-                <Travel step={step} closer={() => { if (!chosen && nearby[0]) focus(nearby[0]); }} farther={back}>
+                <Travel step={step} farther={back}>
                   <View style={styles.stage} onLayout={(e) => resize(e.nativeEvent.layout)}>
-                    <ScrollView scrollEnabled={!!chosen || small} contentContainerStyle={chosen ? undefined : { height: cellHeight * 2 }}
+                    <ScrollView scrollEnabled={!!chosen || stage > size.height} contentContainerStyle={chosen ? undefined : { height: stage }}
                       keyboardShouldPersistTaps="handled">
+                      {!chosen && <Paths width={width} height={stage} spots={spots}
+                        dockX={width/2 + dock.dx} dockY={size.height + 16 - dock.fromBottom + (mine.length ? 52 : 0)} />}
                       {(chosen ? [chosen] : nearby).map((t) => {
-                        const slot = places[t.id] % PAGE;
-                        const offset = slot % 2;
-                        const top = Math.floor(slot / 2) * cellHeight;
-                        const w = lone ? Math.min(width * .79, cellHeight * 1.2, 310) : Math.min(width * .48, (cellHeight - 70) / .54, 235);
-                        return <View key={t.id} style={chosen ? styles.stage : lone ? { position: 'absolute', top: cellHeight - w * .27 - 40, width: '100%' } : {
-                          position: 'absolute', left: width * (offset ? .51 : .01), top: top + (offset ? .77 : .2) * Math.max(0, cellHeight - w * .54 - 65), width: width * .48,
+                        const spot = spots.find(s => s.id === t.id)!;
+                        return <View key={t.id} style={chosen ? styles.stage : {
+                          position: 'absolute', left: spot.x - spot.w/2, top: spot.top, width: spot.w,
                         }}>
                           <LakeGame table={t} active={live} friends={friendIds} me={me} animate={animate} mine={mineIds.includes(t.id)}
-                            showPrice={home.club || !!varies} width={chosen ? Math.min(width - 24, 392) : w} focused={!!chosen} onSelect={() => focus(t)} onClose={back} />
+                            width={chosen ? Math.min(width - 24, 392) : spot.w} focused={!!chosen} onSelect={() => focus(t)} onClose={back} />
                         </View>;
                       })}
                     </ScrollView>
@@ -262,11 +280,18 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
 const styles = StyleSheet.create({
   safe: { flex: 1, paddingBottom: 16 },
   inner: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  searchRow: { paddingHorizontal: 12, marginVertical: 8 },
-  search: { paddingLeft: 10, flex: 1 },
+  crown: { position: 'absolute', left: 0, right: 0, bottom: '100%', height: 120,
+    backgroundColor: alpha(themeName === 'light' ? '#F1FBFF' : '#052736', .92) },
+  masthead: { backgroundColor: alpha(themeName === 'light' ? '#F1FBFF' : '#052736', .92),
+    borderBottomLeftRadius: 23, borderBottomRightRadius: 23, marginBottom: 8,
+    boxShadow: '0 4px 15px rgba(0,26,37,.14)' },
+  tools: { marginHorizontal: 15, marginTop: 4, marginBottom: 2, borderTopColor: alpha(colors.text, .13), borderTopWidth: 1, paddingTop: 3 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minHeight: 42, paddingHorizontal: 4 },
+  divider: { backgroundColor: alpha(colors.text, .24), width: 1, height: 17, marginHorizontal: 7 },
   input: { flex: 1, minWidth: 0, fontSize: 14, color: colors.text, padding: 0, height: 42 },
-  control: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 42, minWidth: 38, paddingHorizontal: 8 },
-  strip: { marginHorizontal: 12, paddingVertical: 2, marginBottom: 6 },
+  badge: { position: 'absolute', right: 0, top: 4, minWidth: 15, height: 15, paddingHorizontal: 2, borderRadius: 9,
+    backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  control: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 44, minWidth: 38, paddingHorizontal: 6 },
   marker: { position: 'absolute', paddingHorizontal: 8, paddingVertical: 8, width: '30%', alignItems: 'center' },
   pin: { position: 'absolute', width: 10, height: 10, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.card.face, borderRadius: 5, bottom: -5 },
   bold: { fontWeight: '800' },
