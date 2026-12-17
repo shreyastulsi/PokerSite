@@ -9,7 +9,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [CARDS](CARDS.md) | 11 | 3 | 0 | 0 | 0 |
 | [RULES](RULES.md) | 12 | 4 | 0 | 0 | 0 |
 | [ACCOUNTS](ACCOUNTS.md) | 4 | 5 | 1 | 0 | 0 |
-| [SOCIAL](SOCIAL.md) | 0 | 0 | 0 | 13 | 0 |
+| [SOCIAL](SOCIAL.md) | 9 | 4 | 0 | 0 | 0 |
 | [UI](UI.md) | 0 | 0 | 0 | 12 | 0 |
 | [PLAY](PLAY.md) | 0 | 0 | 0 | 19 | 0 |
 | [OPS](OPS.md) | 0 | 0 | 0 | 10 | 0 |
@@ -39,6 +39,10 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | ACCOUNTS-06 | High | Development and administrative surfaces do not meet all environment restrictions. |
 | ACCOUNTS-07 | High | Identity validation differs across checkpoints. Needs attorney. |
 | ACCOUNTS-09 | Medium | Network trust controls only partly meet the audit criteria. |
+| SOCIAL-03 | Medium | Membership, replies, mentions, stickers and unread state exist. Ordinary chat lacks the story wording filter. Shared filtering is an audit criterion |
+| SOCIAL-04 | Medium | Composer and practice players use two kinds. Service still accepts six |
+| SOCIAL-07 | Medium | Rate controls exist. The older hand-sharing flow can publish a first story without community-rule acceptance |
+| SOCIAL-11 | Medium | Live table story creation and rendering remain in the product |
 
 ## BASE
 
@@ -139,19 +143,19 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| SOCIAL-01 | Not run |  |  |  |
-| SOCIAL-02 | Not run |  |  |  |
-| SOCIAL-03 | Not run |  |  |  |
-| SOCIAL-04 | Not run |  |  |  |
-| SOCIAL-05 | Not run |  |  |  |
-| SOCIAL-06 | Not run |  |  |  |
-| SOCIAL-07 | Not run |  |  |  |
-| SOCIAL-08 | Not run |  |  |  |
-| SOCIAL-09 | Not run |  |  |  |
-| SOCIAL-10 | Not run |  |  |  |
-| SOCIAL-11 | Not run |  |  |  |
-| SOCIAL-12 | Not run |  |  |  |
-| SOCIAL-13 | Not run |  |  |  |
+| SOCIAL-01 | Pass | [run](runs/2026-12-16-social.md) | A/api.test.ts:121–134, social.test.ts:46–90 and social-safety.test.ts:36–62 prove normal consent, close-list privacy and private-game filtering. Setup exception assessed separately |  |
+| SOCIAL-02 | Pass | [run](runs/2026-12-16-social.md) | S/accounts.ts:111–113 and A/api.test.ts:83–109,181 cover enrollment, roles, invites and closure |  |
+| SOCIAL-03 | Fail | [run](runs/2026-12-16-social.md) | A/api.test.ts:110–134, social-safety.test.ts:102, M/components/ChatPanel.tsx:25–26,68–112, S/social.ts:88–97 and gateway.ts:105–108 | Membership, replies, mentions, stickers and unread state exist. Ordinary chat lacks the story wording filter. Shared filtering is an audit criterion |
+| SOCIAL-04 | Fail | [run](runs/2026-12-16-social.md) | M/app/post.tsx:133–139 and apps/bots/src/crew.ts:347–355 vs S/stories.ts:23 and A/story-kinds.test.ts:65–192 | Composer and practice players use two kinds. Service still accepts six |
+| SOCIAL-05 | Pass | [run](runs/2026-12-16-social.md) | S/stories.ts:44–60,113–120, A/story-audience.test.ts:206–369 tests re-evaluation after removals, suspension and blocks including socket notifications |  |
+| SOCIAL-06 | Pass | [run](runs/2026-12-16-social.md) | P:632–636,730, S/stories.ts:465,488,556,660 and A/story-kinds.test.ts:95,243,314,412 plus story-audience.test.ts:384 cover caps, poster activity and pinned exception |  |
+| SOCIAL-07 | Fail | [run](runs/2026-12-16-social.md) | A/story-kinds.test.ts:51,330,476,513, S/stories.ts:91–94,362–363,390–394,410,557,587,603 and S/safety.ts:106–113 | Rate controls exist. The older hand-sharing flow can publish a first story without community-rule acceptance |
+| SOCIAL-08 | Pass | [run](runs/2026-12-16-social.md) | A/social-safety.test.ts:125,185,223–295,308–350 checks mutual block, deduplication, hiding, moderation and audit |  |
+| SOCIAL-09 | Pass | [run](runs/2026-12-16-social.md) | Mute drill above, S/stories.ts:299,390, S/safety.ts:109–113 and A/social-safety.test.ts:273–289. Private chat remains available |  |
+| SOCIAL-10 | Pass | [run](runs/2026-12-16-social.md) | apps/mobile/test/feed-wall.test.ts:47–80, M/app/(main)/social.tsx:47,115 and M/components/social/GameTile.tsx:20. First-screen estimate before visibility callback |  |
+| SOCIAL-11 | Fail | [run](runs/2026-12-16-social.md) | P:622,682,724, S/stories.ts:345–349, A/story-kinds.test.ts:192 and M/components/story/StoryCard.tsx:107 | Live table story creation and rendering remain in the product |
+| SOCIAL-12 | Pass | [run](runs/2026-12-16-social.md) | P:591, S/stories.ts:382–396, S/social.ts:53–66, A/stories.test.ts:41–81, A/story-kinds.test.ts:279 and M/components/ShareHandSheet.tsx:57 |  |
+| SOCIAL-13 | Pass | [run](runs/2026-12-16-social.md) | S/profiles.ts:36–45, A/social-safety.test.ts:63–101 and A/api.test.ts:52–69 cover mutual groups, allowed pins, no monetary fields and look validation |  |
 
 ## UI
 
