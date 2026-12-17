@@ -12,7 +12,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [SOCIAL](SOCIAL.md) | 9 | 4 | 0 | 0 | 0 |
 | [UI](UI.md) | 6 | 6 | 0 | 0 | 0 |
 | [PLAY](PLAY.md) | 6 | 11 | 2 | 0 | 0 |
-| [OPS](OPS.md) | 0 | 0 | 0 | 10 | 0 |
+| [OPS](OPS.md) | 6 | 2 | 2 | 0 | 0 |
 | [BRAND](BRAND.md) | 0 | 0 | 0 | 10 | 0 |
 | [PROCESS](PROCESS.md) | 0 | 0 | 0 | 10 | 0 |
 
@@ -60,6 +60,8 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | PLAY-12 | Medium | Straddle is a standing switch. The 10 s vote has clipped instructions and no visible countdown in solo play |
 | PLAY-13 | Medium | Chat covers the controls during play |
 | PLAY-17 | Medium | Turn vibration requested but physical delivery unverified. No turn sound found |
+| OPS-02 | Medium | Server README line 33 describes protected turn rights. The action clock can sit a disconnected player out before the grace period ends |
+| OPS-07 | High | Development logging does not meet the no-sensitive-data requirement |
 
 ## BASE
 
@@ -219,16 +221,16 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| OPS-01 | Not run |  |  |  |
-| OPS-02 | Not run |  |  |  |
-| OPS-03 | Not run |  |  |  |
-| OPS-04 | Not run |  |  |  |
-| OPS-05 | Not run |  |  |  |
-| OPS-06 | Not run |  |  |  |
-| OPS-07 | Not run |  |  |  |
-| OPS-08 | Not run |  |  |  |
-| OPS-09 | Not run |  |  |  |
-| OPS-10 | Not run |  |  |  |
+| OPS-01 | Pass | [run](runs/2026-12-16-ops.md) | [MONEY restart](2026-12-16-money.md). Fresh processes and durable local DB, disconnect with 198000 cash and 2000 escrow cents. Abrupt exit and graceful shutdown each followed by two reopens. Both checks in both cases showed 200000 cash, zero escrow, zero open seats, balanced |  |
+| OPS-02 | Fail | [run](runs/2026-12-16-ops.md) | S/config.ts:99–101, S/tables/manager.ts:350–380,815–837. Idle seat observed seated → sittingOut → empty around 60 s and 600 s. Busted 0 stack held then removed around 60 s. Active case reported grace 60000 sat out after 1049 ms with 1 s action clock | Server README line 33 describes protected turn rights. The action clock can sit a disconnected player out before the grace period ends |
+| OPS-03 | Pass | [run](runs/2026-12-16-ops.md) | 2,407 completed. B/soak.ts:99 also requires ≥100 per table. Range 100–303 |  |
+| OPS-04 | Pass | [run](runs/2026-12-16-ops.md) | Problems none. B/crew.ts:472,494,613–620 catches refused offered moves and stalled ready tables. No unexplained stops observed |  |
+| OPS-05 | Pass | [run](runs/2026-12-16-ops.md) | S/config.ts:102–108, packages/protocol/src/index.ts:838 defaults 4000, 1000 and 1100 ms. A/app/run-out.test.ts:48–70 checks shorter fixture intervals. B/pace.ts:17–24 and test/pace.test.ts:65–80 test six ranges with 5000 draws each. [PLAY intervals](2026-12-16-play.md) |  |
+| OPS-06 | Pass | [run](runs/2026-12-16-ops.md) | A/db/migrate.test.ts:47,135 and A/app/social-migration.test.ts:14 onward. Nine applied on empty and zero on each restart, old stories and links covered. Embedded database only |  |
+| OPS-07 | Fail | [run](runs/2026-12-16-ops.md) | S/app.ts:48–54,98,112 and startup and messaging sinks. No normal-path private card dump observed. Exceptions reviewed statically | Development logging does not meet the no-sensitive-data requirement |
+| OPS-08 | Pass | [run](runs/2026-12-16-ops.md) | Player.send with below-minimum buy-in and an ordinary command typo → two invalid responses, ping succeeded after each, zero server errors. S/gateway.ts:129–141 drops malformed envelopes without acknowledgement |  |
+| OPS-09 | Blocked | [run](runs/2026-12-16-ops.md) | S/db/pg.ts and local startup coverage only | No backup or independent restore environment supplied |
+| OPS-10 | Blocked | [run](runs/2026-12-16-ops.md) | S/main.ts and local watchdog coverage only | No deployment or production monitoring drill available in scope |
 
 ## BRAND
 
