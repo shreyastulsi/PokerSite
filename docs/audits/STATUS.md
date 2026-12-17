@@ -10,7 +10,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [RULES](RULES.md) | 12 | 4 | 0 | 0 | 0 |
 | [ACCOUNTS](ACCOUNTS.md) | 4 | 5 | 1 | 0 | 0 |
 | [SOCIAL](SOCIAL.md) | 9 | 4 | 0 | 0 | 0 |
-| [UI](UI.md) | 0 | 0 | 0 | 12 | 0 |
+| [UI](UI.md) | 6 | 6 | 0 | 0 | 0 |
 | [PLAY](PLAY.md) | 0 | 0 | 0 | 19 | 0 |
 | [OPS](OPS.md) | 0 | 0 | 0 | 10 | 0 |
 | [BRAND](BRAND.md) | 0 | 0 | 0 | 10 | 0 |
@@ -43,6 +43,12 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | SOCIAL-04 | Medium | Composer and practice players use two kinds. Service still accepts six |
 | SOCIAL-07 | Medium | Rate controls exist. The older hand-sharing flow can publish a first story without community-rule acceptance |
 | SOCIAL-11 | Medium | Live table story creation and rendering remain in the product |
+| UI-01 | Medium | Screens use literal shadow colors and components include hardcoded white |
+| UI-02 | Medium | Club rank text is green in both themes. This is a four-color deck convention |
+| UI-05 | High | Queued Fold persists through a changed price. Check and Call cancel |
+| UI-07 | High | Add-table flow became unresponsive on one attempt. Automatic replacement makes menu targeting uncertain despite the 600 ms action guard |
+| UI-08 | Medium | Leave is first. The displayed amount changed by 0.05 across the hand boundary |
+| UI-09 | Medium | High-stakes buy-in ranges, table title and showdown description truncate. Board generally remains clear |
 
 ## BASE
 
@@ -161,18 +167,18 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| UI-01 | Not run |  |  |  |
-| UI-02 | Not run |  |  |  |
-| UI-03 | Not run |  |  |  |
-| UI-04 | Not run |  |  |  |
-| UI-05 | Not run |  |  |  |
-| UI-06 | Not run |  |  |  |
-| UI-07 | Not run |  |  |  |
-| UI-08 | Not run |  |  |  |
-| UI-09 | Not run |  |  |  |
-| UI-10 | Not run |  |  |  |
-| UI-11 | Not run |  |  |  |
-| UI-12 | Not run |  |  |  |
+| UI-01 | Fail | [run](runs/2026-12-16-ui.md) | git grep -nE '#[0-9a-fA-F]{3,8}' -- apps/mobile/src/app gave zero. M/app/table/[id].tsx:670,676 and M/components/PlayingCard.tsx:60,101,134 | Screens use literal shadow colors and components include hardcoded white |
+| UI-02 | Fail | [run](runs/2026-12-16-ui.md) | turn.jpg and omaha.jpg, M/palettes.ts:118,185 and PlayingCard.tsx:144,153. T/theme.test.ts:20–51 checks contrast | Club rank text is green in both themes. This is a four-color deck convention |
+| UI-03 | Pass | [run](runs/2026-12-16-ui.md) | git grep -inE '\\b(bot | bots robot robots)\\b' -- apps/mobile/src returned no matches. friends.jpg, tables.jpg, watch.jpg show ordinary names |
+| UI-04 | Pass | [run](runs/2026-12-16-ui.md) | M/components/table/Controls.tsx:129–167 uses grey inert Raise off-turn. T/pre-action.test.ts:106–122 prevents automatic bets |  |
+| UI-05 | Fail | [run](runs/2026-12-16-ui.md) | M/lib/preAction.ts:70–87 and T/pre-action.test.ts:129–149 | Queued Fold persists through a changed price. Check and Call cancel |
+| UI-06 | Pass | [run](runs/2026-12-16-ui.md) | T/bet-sizing.test.ts:8–30, Controls.tsx:79–89,199–231, M/app/table/[id].tsx:253. turn.jpg → raise.jpg gives 0.30 total after 0.20 pot |  |
+| UI-07 | Fail | [run](runs/2026-12-16-ui.md) | three-turns.jpg, menu-swap.jpg, M/components/table/MultiTable.tsx:115–122,167–175,237,261 and M/app/table/[id].tsx:200–239 | Add-table flow became unresponsive on one attempt. Automatic replacement makes menu targeting uncertain despite the 600 ms action guard |
+| UI-08 | Fail | [run](runs/2026-12-16-ui.md) | M/app/table/[id].tsx:539–540 and leave.jpg vs wallet-return.jpg | Leave is first. The displayed amount changed by 0.05 across the hand boundary |
+| UI-09 | Fail | [run](runs/2026-12-16-ui.md) | tables.jpg, turn.jpg, showdown.jpg and split.jpg at 390 points | High-stakes buy-in ranges, table title and showdown description truncate. Board generally remains clear |
+| UI-10 | Pass | [run](runs/2026-12-16-ui.md) | welcome.jpg, dark.jpg, motion-off.jpg, split.jpg, double-result.jpg, M/app/table/[id].tsx:63 and M/lib/weather.ts:26. OS default checked in source, manual Off exercised |  |
+| UI-11 | Pass | [run](runs/2026-12-16-ui.md) | Walkthrough above. 1000 − 10 + 9.65 = 999.65 after two results totaling −0.35 |  |
+| UI-12 | Pass | [run](runs/2026-12-16-ui.md) | watch.jpg, history.jpg, rules.jpg, story.jpg, block.jpg, blocked.jpg. Friend count fell from 16 to 15 |  |
 
 ## PLAY
 
