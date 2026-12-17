@@ -25,7 +25,7 @@ export function renderer(gl: GL, dark: boolean) {
     indices = gl.createBuffer()!;
   const at = (name: string) => gl.getUniformLocation(program, name);
   gl.useProgram(program);
-  gl.uniform2f(at('origin'), 0, 0);
+  const pass = at('pass');
   gl.uniform1f(at('night'), dark ? 1 : 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
@@ -51,7 +51,41 @@ export function renderer(gl: GL, dark: boolean) {
       gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
+      const drawRoom = () =>
+        gl.drawElements(
+          gl.TRIANGLES,
+          mesh.solidEnd - mesh.groundIndices,
+          gl.UNSIGNED_SHORT,
+          mesh.groundIndices * Uint16Array.BYTES_PER_ELEMENT,
+        );
+      // Store a premultiplied reflection, then blend shadows over it. Only
+      // the final opaque room pass should occlude the furniture.
+      gl.uniform1f(pass, 0);
+      drawRoom();
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1f(pass, 1);
+      gl.drawElements(gl.TRIANGLES, mesh.groundIndices, gl.UNSIGNED_SHORT, 0);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.uniform1f(pass, 2);
+      drawRoom();
+      // Blend the small contact shadows only where the felt is visible.
+      if (mesh.indices.length > mesh.solidEnd) {
+        gl.enable(gl.BLEND);
+        gl.depthMask(false);
+        gl.uniform1f(pass, 1);
+        gl.drawElements(
+          gl.TRIANGLES,
+          mesh.indices.length - mesh.solidEnd,
+          gl.UNSIGNED_SHORT,
+          mesh.solidEnd * Uint16Array.BYTES_PER_ELEMENT,
+        );
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      }
       gl.endFrameEXP();
     },
     dispose() {

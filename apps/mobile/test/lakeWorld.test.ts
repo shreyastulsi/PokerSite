@@ -7,6 +7,14 @@ describe('lake table layers', () => {
     let previous = 0;
     for (let n = 0; n <= seats; n++) {
       const room = roomModel(seats, n, 'stable');
+      // Four soft contacts and one broad shadow per chair, plus six
+      // pools under the plinth and lamps. No guest duplicates them.
+      expect(room.groundIndices).toBe((seats * 5 + 6) * 6);
+      const groundVertices = (room.groundIndices / 6) * 4;
+      expect(room.indices.subarray(0, room.groundIndices).every((i) => i < groundVertices)).toBe(true);
+      expect(room.indices.subarray(room.groundIndices).every((i) => i >= groundVertices)).toBe(true);
+      expect(room.solidEnd).toBeGreaterThan(room.groundIndices);
+      expect(room.indices.length - room.solidEnd).toBe(n * 7 * 6);
       const count = room.vertices.length / stride;
       expect(Number.isInteger(count)).toBe(true);
       expect(count).toBeGreaterThan(previous);

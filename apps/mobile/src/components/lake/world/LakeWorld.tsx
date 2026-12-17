@@ -39,7 +39,7 @@ interface Props {
 }
 const night = themeName === 'dark';
 const native = Platform.OS !== 'web';
-const ratio = Math.min(1, 1.7 / PixelRatio.get());
+
 const limit = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 type SeatLayout = { id: string; seats: number; occupied: number; angle: number };
 
@@ -101,6 +101,9 @@ class CanvasBoundary extends Component<{ fallback: () => void; children: ReactNo
 }
 
 function TableModel(props: SeatLayout & { width: number; fallback: () => void }) {
+  // Render up to phone Retina resolution, but bound the multisample
+  // color/depth buffers when the window is tablet-sized.
+  const ratio = Math.min(1, 3 / PixelRatio.get(), 1240 / (props.width * PixelRatio.get()));
   const [layer] = useState(surface);
   useLayoutEffect(() => {
     layer.update(props, props.fallback);
@@ -115,7 +118,7 @@ function TableModel(props: SeatLayout & { width: number; fallback: () => void })
           height: props.width * 0.72 * ratio,
           transform: [{ scale: 1 / ratio }],
         }}
-        msaaSamples={0}
+        msaaSamples={4}
         onContextCreate={layer.init}
       />
     </CanvasBoundary>
@@ -213,7 +216,6 @@ function Destination({
           transform: [{ translateX: moveX }, { translateY: moveY }, { scale: drawn }],
         }}
       >
-        <View style={styles.shadow} />
         <TableModel
           key={width}
           id={table.id}
@@ -307,13 +309,12 @@ export function LakeWorld(props: Props) {
         style={[
           StyleSheet.absoluteFill,
           {
-            overflow: 'hidden',
             transform: [
-              { translateY: Animated.multiply(travel, height * 0.038) },
+              { translateY: Animated.multiply(travel, height * 0.018) },
               {
                 scale: Animated.add(
-                  1.16,
-                  Animated.add(Animated.multiply(travel, 0.065), Animated.multiply(approach, 0.24)),
+                  1.055,
+                  Animated.add(Animated.multiply(travel, 0.042), Animated.multiply(approach, 0.24)),
                 ),
               },
             ],
@@ -322,14 +323,12 @@ export function LakeWorld(props: Props) {
       >
         <Image
           resizeMode="stretch"
-          source={require('../../../../assets/images/lake.webp')}
-          style={{
-            position: 'absolute',
-            width: '245%',
-            height: '132%',
-            top: '-4%',
-            left: night ? '-134%' : '-11%',
-          }}
+          source={
+            night
+              ? require('../../../../assets/images/cove-night.webp')
+              : require('../../../../assets/images/cove-day.webp')
+          }
+          style={{ position: 'absolute', width: '100%', height: '121%', top: '-5%' }}
         />
       </Animated.View>
       {tables.map((table) => (
@@ -366,15 +365,6 @@ export function LakeWorld(props: Props) {
   );
 }
 const styles = StyleSheet.create({
-  shadow: {
-    position: 'absolute',
-    width: '90%',
-    height: '39%',
-    top: '48%',
-    borderRadius: 200,
-    backgroundColor: 'rgba(1,36,43,.48)',
-    boxShadow: '0 10px 22px rgba(0,22,31,.5), 0 0 24px rgba(113,243,222,.48)',
-  },
   nameplate: {
     minHeight: 44,
     flexDirection: 'row',
