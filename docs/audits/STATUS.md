@@ -7,7 +7,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [BASE](BASE.md) | 7 | 3 | 0 | 0 | 0 |
 | [MONEY](MONEY.md) | 12 | 4 | 4 | 0 | 0 |
 | [CARDS](CARDS.md) | 11 | 3 | 0 | 0 | 0 |
-| [RULES](RULES.md) | 0 | 0 | 0 | 16 | 0 |
+| [RULES](RULES.md) | 12 | 4 | 0 | 0 | 0 |
 | [ACCOUNTS](ACCOUNTS.md) | 0 | 0 | 0 | 10 | 0 |
 | [SOCIAL](SOCIAL.md) | 0 | 0 | 0 | 13 | 0 |
 | [UI](UI.md) | 0 | 0 | 0 | 12 | 0 |
@@ -30,6 +30,10 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | CARDS-04 | Blocker | The outbound projection differs from the specified engine contract. |
 | CARDS-09 | High | The documented deck commitment and custody requirements are not fully met. |
 | CARDS-13 | High | Variant and visibility coverage falls short of the documented guarantees. |
+| RULES-02 | Medium | New players enter next hand without extra post. Root README says wait for BB. Returning players cannot choose post now on server |
+| RULES-05 | High | Scheduled bomb hands work. Server supplies no opt-out list to the engine |
+| RULES-13 | Medium | Three-table cap holds. Seven stake levels include $5/$10 despite README.md:113 listing six. Server allows 2 through 9 seats |
+| RULES-14 | High | 40–200 BB with default 100 is guidance. Server accepted 20 and 500 BB |
 
 ## BASE
 
@@ -94,22 +98,22 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| RULES-01 | Not run |  |  |  |
-| RULES-02 | Not run |  |  |  |
-| RULES-03 | Not run |  |  |  |
-| RULES-04 | Not run |  |  |  |
-| RULES-05 | Not run |  |  |  |
-| RULES-06 | Not run |  |  |  |
-| RULES-07 | Not run |  |  |  |
-| RULES-08 | Not run |  |  |  |
-| RULES-09 | Not run |  |  |  |
-| RULES-10 | Not run |  |  |  |
-| RULES-11 | Not run |  |  |  |
-| RULES-12 | Not run |  |  |  |
-| RULES-13 | Not run |  |  |  |
-| RULES-14 | Not run |  |  |  |
-| RULES-15 | Not run |  |  |  |
-| RULES-16 | Not run |  |  |  |
+| RULES-01 | Pass | [run](runs/2026-12-16-rules.md) | E/table.test.ts:14–125,284,397–452 covers 400 sessions. E/blinds.test.ts:29,129,143 |  |
+| RULES-02 | Fail | [run](runs/2026-12-16-rules.md) | README.md:61, E/table.test.ts:140–191,207–278, manager:535–557,647 and A:253–290 | New players enter next hand without extra post. Root README says wait for BB. Returning players cannot choose post now on server |
+| RULES-03 | Pass | [run](runs/2026-12-16-rules.md) | E/blinds.test.ts:156–254, packages/engine/src/start.ts:71–106. Per-seat ante first, BB ante after blind and dead SB last |  |
+| RULES-04 | Pass | [run](runs/2026-12-16-rules.md) | E/straddle.test.ts:15–92 and manager:572,938–942. Full UTG only, 2 BB default, persistent switch |  |
+| RULES-05 | Fail | [run](runs/2026-12-16-rules.md) | E/table.test.ts:309, E/bombpot.test.ts:10–175, A:238, manager:120–121,541–548 | Scheduled bomb hands work. Server supplies no opt-out list to the engine |
+| RULES-06 | Pass | [run](runs/2026-12-16-rules.md) | E/betting.test.ts:21–56,92–148,185. Bet 30 to 100 sets 170 minimum. Cumulative shorts reopen |  |
+| RULES-07 | Pass | [run](runs/2026-12-16-rules.md) | E/blinds.test.ts:73–120, E/betting.test.ts:193–209, E/pots.test.ts:172 and packages/engine/src/betting.ts:21–22 |  |
+| RULES-08 | Pass | [run](runs/2026-12-16-rules.md) | E/potlimit.test.ts:13–67 covers 7,24,80, antes and stack. packages/engine/src/betting.ts:57–75 uses current bet plus pot plus call with floor |  |
+| RULES-09 | Pass | [run](runs/2026-12-16-rules.md) | E/pots.test.ts:6–72,86–183, E/rit.test.ts:156. First board gets extra cent, tied winners clockwise left of button |  |
+| RULES-10 | Pass | [run](runs/2026-12-16-rules.md) | E/showdown.test.ts:20–165 covers checks, aggressor, ties, side pots, automatic muck and voluntary show |  |
+| RULES-11 | Pass | [run](runs/2026-12-16-rules.md) | E/rit.test.ts:19–122,179–218 and manager:342,383–390,572. One veto or expiry settles once |  |
+| RULES-12 | Pass | [run](runs/2026-12-16-rules.md) | E/timeouts.test.ts:6–38, A:114, S/config.ts:95–96, manager:349–375,436–438,647,754 establish action clock and bank |  |
+| RULES-13 | Fail | [run](runs/2026-12-16-rules.md) | S/config.ts:87–94, manager:633,863–868, A:317 and local seating drill | Three-table cap holds. Seven stake levels include $5/$10 despite README.md:113 listing six. Server allows 2 through 9 seats |
+| RULES-14 | Fail | [run](runs/2026-12-16-rules.md) | S/config.ts:94, manager:631,869–871, E/blinds.test.ts:264–285 and packages/engine/src/config.ts:14–52 | 40–200 BB with default 100 is guidance. Server accepted 20 and 500 BB |
+| RULES-15 | Pass | [run](runs/2026-12-16-rules.md) | E/evaluate.test.ts:104–146,159–206,213–298. 2598960 hands, 7462 strengths, reference comparisons, labels and exact Omaha selection |  |
+| RULES-16 | Pass | [run](runs/2026-12-16-rules.md) | E/blinds.test.ts:264–296, E/betting.test.ts:155–171, E/timeouts.test.ts:46, E/fuzz.test.ts:153–190,219–250,278–326,409 and E/oracle.ts:30 verify inputs and payouts |  |
 
 ## ACCOUNTS
 
