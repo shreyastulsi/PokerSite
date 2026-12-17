@@ -124,6 +124,52 @@ class Model {
     }
   }
 
+  // Sweep a tapered strand along a quadratic curve. Carry one side vector
+  // down the curve to avoid twisting at the crown or part.
+  lock(a: V, b: V, c: V, width: number, color: number, tip = 0.13) {
+    const start = this.vertices.length / stride;
+    const sides = 8,
+      segments = 7;
+    const delta: V = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const reference: V = Math.abs(unit(delta)[2]) > 0.84 ? up : forward;
+    const world = (p: V, i: number) => this.right[i] * p[0] + this.front[i] * p[2] + up[i] * p[1];
+    const base = [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
+    for (let j = 0; j <= segments; j++) {
+      const t = j / segments,
+        u = 1 - t;
+      const center = [0, 1, 2].map((i) => u * u * a[i] + 2 * u * t * b[i] + t * t * c[i]);
+      const tangent = unit([0, 1, 2].map((i) => u * (b[i] - a[i]) + t * (c[i] - b[i])) as V);
+      const side = unit(cross(tangent, reference)),
+        binormal = cross(tangent, side);
+      const radius = width * (j === 0 ? 0 : Math.pow(Math.sin(t * Math.PI), 0.65) * (1 - 0.4 * t) + tip * t);
+      for (let k = 0; k < sides; k++) {
+        const phase = (tau * k) / sides;
+        const n = [0, 1, 2].map((i) => side[i] * Math.cos(phase) + binormal[i] * Math.sin(phase)) as V;
+        const p = center.map((v, i) => v + n[i] * radius) as V;
+        p[0] += Math.max(0, p[1] - 1.02) * this.tilt;
+        p[2] += Math.max(0, p[1] - 0.68) * this.lean;
+        const v = this.vertices;
+        v.push(
+          this.origin[0] + world(p, 0),
+          p[1],
+          this.origin[2] + world(p, 2),
+          world(n, 0),
+          n[1],
+          world(n, 2),
+          base[0],
+          base[1],
+          base[2],
+          0.13,
+        );
+        if (j) {
+          const l = start + j * sides + k,
+            r = start + j * sides + ((k + 1) % sides);
+          this.indices.push(l - sides, l, r, r, r - sides, l - sides);
+        }
+      }
+    }
+  }
+
   ball(p: V, x: number, y: number, z: number, color: number, n = 10, axis = up) {
     this.shape(
       p,
@@ -182,9 +228,196 @@ class Model {
 const brass = 0xe8b16d,
   leather = 0x44262a,
   walnut = 0x854632;
-const fabrics = [0xbc4838, 0x1b526a, 0xd59032, 0x668095, 0x4f8573, 0x7e456a, 0x294078, 0xe2ccad, 0x2d777a];
-const skin = [0xcf8556, 0xffc597, 0x975235, 0xe2a273, 0xf5b67d, 0x804632];
-const hair = [0x271827, 0x633321, 0xe2ac62, 0x2b2021, 0x412328, 0xae4d29];
+// Each look is a complete outfit. Guests alternate in seating order, so
+// even a heads-up table gets two distinct silhouettes. No account data.
+const guests = [
+  { style: 'waves', skin: 0xffc59f, hair: 0x682c1c, shine: 0xb86035, jacket: 0x167e76, trim: 0xb3e3cf },
+  { style: 'quiff', skin: 0xca8558, hair: 0x29191e, shine: 0x5b3830, jacket: 0x253c64, trim: 0xd7e7ef },
+  { style: 'coil', skin: 0x97543b, hair: 0x281723, shine: 0x553335, jacket: 0xe2ae61, trim: 0xffecce },
+  { style: 'beard', skin: 0xf0ab79, hair: 0x64331f, shine: 0x984729, jacket: 0x285556, trim: 0xf4dcab },
+  { style: 'pony', skin: 0xefac82, hair: 0x211923, shine: 0x49303a, jacket: 0xb4254d, trim: 0xf4c1af },
+  { style: 'crop', skin: 0x82452d, hair: 0x201820, shine: 0x423031, jacket: 0xf5e5cb, trim: 0x2b2435 },
+  { style: 'bob', skin: 0xffcba5, hair: 0xce8b40, shine: 0xffda91, jacket: 0x43669b, trim: 0xe8eef9 },
+  { style: 'swept', skin: 0xe9a275, hair: 0x201722, shine: 0x473034, jacket: 0x812d42, trim: 0xffebd0 },
+  { style: 'waves', skin: 0xb56d4a, hair: 0x2e1a20, shine: 0x704435, jacket: 0xe6d8c8, trim: 0x8d4041 },
+  { style: 'beard', skin: 0xae6042, hair: 0x231820, shine: 0x593932, jacket: 0x49516a, trim: 0xe8c67f },
+  { style: 'pony', skin: 0xffbb93, hair: 0x9a4021, shine: 0xe48742, jacket: 0x763a70, trim: 0xffd59f },
+  { style: 'quiff', skin: 0xfac398, hair: 0x91603c, shine: 0xe5b676, jacket: 0x26465a, trim: 0xcca065 },
+] as const;
+type Guest = (typeof guests)[number];
+
+function portrait(m: Model, look: Guest, feminine: boolean) {
+  const { skin, hair, shine, style } = look;
+  const brow = hair === 0xce8b40 ? 0x79482d : hair;
+  const lips = feminine ? 0xac2945 : 0x6d302e;
+  m.gloss = 0.04;
+  // Tapered jaw and chin, cheekbones, forehead.
+  m.shape(
+    [0, 0, 0.097],
+    feminine ? 0.14 : 0.15,
+    0.155,
+    [
+      [1.074, 0],
+      [1.082, 0.46],
+      [1.112, feminine ? 0.72 : 0.84],
+      [1.175, 0.985],
+      [1.207, 1],
+      [1.258, 0.988],
+      [1.309, 0.96],
+      [1.366, 0.78],
+      [1.404, 0.5],
+      [1.421, 0],
+    ],
+    skin,
+    22,
+    up,
+    0.92,
+  );
+  m.limb([0, 1.215, 0.242], [0, 1.176, 0.256], 0.012, skin, 1.2);
+  m.ball([0, 1.173, 0.258], 0.016, 0.012, 0.013, skin);
+  for (const s of [-1, 1]) {
+    const ear = feminine ? 0.14 : 0.15;
+    m.ball([s * ear, 1.188, 0.089], 0.023, 0.041, 0.022, skin, 8);
+    if (feminine) {
+      m.ball([s * (ear + 0.013), 1.161, 0.104], 0.014, 0.015, 0.014, brass, 8);
+      m.ball([s * (ear + 0.014), 1.138, 0.105], 0.012, 0.018, 0.012, 0xffefcd, 8);
+    }
+    // Whites, dark iris, reflected sky, upper lid and arched brow.
+    m.ball([s * 0.059, 1.218, 0.238], 0.032, 0.015, 0.009, 0xffeee0, 10);
+    m.ball([s * 0.054, 1.218, 0.245], 0.015, 0.015, 0.008, 0x171423, 10);
+    m.ball([s * 0.054 - 0.004, 1.221, 0.253], 0.004, 0.004, 0.003, 0xeaffff, 6);
+    m.limb([s * 0.031, 1.225, 0.249], [s * 0.067, 1.23, 0.243], 0.006, brow);
+    m.limb([s * 0.067, 1.23, 0.243], [s * (feminine ? 0.105 : 0.093), 1.232, 0.221], 0.006, brow, 0.5);
+    m.limb([s * 0.027, 1.265, 0.252], [s * 0.073, 1.269, 0.238], feminine ? 0.007 : 0.01, brow, 0.85);
+    m.limb([s * 0.073, 1.269, 0.238], [s * 0.107, 1.255, 0.207], 0.007, brow, 0.4);
+    m.limb([0, 1.135, 0.234], [s * 0.043, 1.145, 0.225], feminine ? 0.009 : 0.006, lips, 0.45);
+  }
+  if (style === 'beard') {
+    m.shape(
+      [0, 0, 0.094],
+      0.149,
+      0.153,
+      [
+        [1.045, 0],
+        [1.058, 0.56],
+        [1.092, 0.845],
+        [1.128, 0.91],
+      ],
+      hair,
+      18,
+      up,
+      0.77,
+    );
+    for (const s of [-1, 1]) {
+      m.limb([s * 0.119, 1.117, 0.147], [s * 0.144, 1.193, 0.1], 0.036, hair, 0.42);
+      m.limb([s * 0.006, 1.154, 0.244], [s * 0.055, 1.143, 0.228], 0.011, hair, 0.75);
+    }
+  }
+
+  // Layer locks around the skull rather than placing a cap over the eyes.
+  m.gloss = 0.14;
+  m.ball([0, 1.268, 0.008], 0.167, 0.173, 0.137, hair, 16);
+  m.ball([0, 1.36, 0.079], 0.162, 0.096, 0.163, hair, 18);
+  for (const s of [-1, 1]) {
+    m.ball([s * 0.131, 1.291, 0.079], 0.036, 0.09, 0.081, hair);
+  }
+  if (style === 'coil' || style === 'crop') {
+    const puff = style === 'coil';
+    for (let k = 0; k < 12; k++) {
+      const a = (tau * k) / 12;
+      m.ball(
+        [Math.cos(a) * 0.135, 1.356 + 0.02 * Math.cos(a * 3), 0.075 + Math.sin(a) * 0.132],
+        0.051,
+        0.071,
+        0.054,
+        hair,
+        8,
+      );
+      if (puff)
+        m.ball(
+          [0.095 * Math.cos(a), 1.467 + 0.045 * Math.sin(a * 3), -0.037 + 0.092 * Math.sin(a)],
+          0.089,
+          0.086,
+          0.082,
+          k % 4 === 0 ? shine : hair,
+          8,
+        );
+    }
+    if (puff) m.ball([0, 1.498, -0.023], 0.138, 0.097, 0.138, hair);
+  } else if (feminine) {
+    const long = style === 'waves',
+      pony = style === 'pony';
+    if (pony) {
+      m.ball([0, 1.395, -0.096], 0.075, 0.074, 0.078, brass);
+      m.limb([0, 1.426, -0.112], [-0.049, 1.298, -0.193], 0.083, hair, 1.12);
+      m.limb([-0.049, 1.298, -0.193], [0.042, 0.912, -0.198], 0.093, hair, 0.46);
+    } else {
+      m.shape(
+        [0, 0, -0.058],
+        0.176,
+        0.125,
+        [
+          [long ? 0.88 : 1.062, 0],
+          [long ? 0.909 : 1.078, 0.89],
+          [1.19, 1],
+          [1.317, 0.9],
+          [1.402, 0.63],
+        ],
+        hair,
+        18,
+      );
+    }
+    for (const side of [-1, 1]) {
+      const root: V = [-0.034, 1.418, 0.112],
+        temple: V = [side * 0.154, 1.259, 0.138];
+      m.lock(root, [side * 0.135, 1.421, 0.22], temple, 0.066, hair);
+      m.lock([-0.021, 1.424, 0.124], [side * 0.125, 1.462, 0.236], temple, 0.012, shine);
+      if (!pony) {
+        const end: V = [side * 0.165, long ? 1.047 : 1.084, 0.101];
+        m.lock([side * 0.072, 1.393, 0.101], [side * 0.229, 1.28, 0.178], end, 0.065, hair);
+        m.lock([side * 0.121, 1.369, 0.102], [side * 0.238, 1.25, 0.224], end, 0.012, shine);
+        if (long) {
+          m.lock(
+            [side * 0.169, 1.209, 0.151],
+            [side * 0.23, 1.074, 0.142],
+            [side * 0.109, 0.931, 0.239],
+            0.055,
+            hair,
+          );
+          m.lock(
+            [side * 0.164, 1.26, 0.063],
+            [side * 0.241, 1.08, 0.021],
+            [side * 0.231, 0.937, 0.109],
+            0.044,
+            hair,
+          );
+        }
+      }
+    }
+  } else {
+    const dir = style === 'swept' ? -1 : 1;
+    for (let k = 0; k < 5; k++) {
+      const z = 0.19 - k * 0.047;
+      const h = 1.33 + k * 0.009;
+      m.lock(
+        [-0.147 * dir, h - 0.052, z - 0.035],
+        [0.041 * dir, 1.574 - k * 0.009, z + 0.058],
+        [0.16 * dir, h - 0.061, z - 0.065],
+        0.077,
+        hair,
+      );
+      if (k < 3)
+        m.lock(
+          [-0.141 * dir, h - 0.04, z],
+          [0.031 * dir, 1.628 - k * 0.012, z + 0.119],
+          [0.154 * dir, h - 0.017, z - 0.023],
+          0.012,
+          shine,
+        );
+    }
+  }
+  m.gloss = 0.05;
+}
 
 function chair(m: Model) {
   m.gloss = 0.32;
@@ -276,14 +509,14 @@ function chair(m: Model) {
 
 // Chairs are populated from the public count. No player identifiers, private
 // cards, or betting actions are used to generate these ambient poses.
-function guest(m: Model, variant: number, seat: number) {
-  const coat = fabrics[(variant + seat * 3) % fabrics.length],
-    face = skin[variant % skin.length];
-  const locks = hair[(variant * 5 + 1) % hair.length];
-  const hat = variant % 5;
-  const pants = 0x233140;
-  m.lean = (variant % 4) * 0.058;
-  m.tilt = Math.sin(variant) * 0.1;
+function guest(m: Model, variant: number) {
+  const look = guests[variant];
+  const { skin: face, jacket: coat, trim } = look;
+  const feminine = variant % 2 === 0;
+  const shoulder = feminine ? 0.208 : 0.251;
+  const pants = 0x202738;
+  m.lean = 0.015 + (variant % 4) * 0.046;
+  m.tilt = Math.sin(variant) * 0.09;
   for (const s of [-1, 1]) {
     m.limb([s * 0.108, 0.53, 0], [s * 0.154, 0.505, 0.43], 0.112, pants);
     m.limb([s * 0.154, 0.505, 0.43], [s * 0.153, 0.136, 0.32], 0.083, pants);
@@ -291,98 +524,38 @@ function guest(m: Model, variant: number, seat: number) {
   }
   m.shape(
     [0, 0, 0.035],
-    0.239,
-    0.167,
+    shoulder,
+    0.16,
     [
-      [0.49, 0.75],
-      [0.65, 0.83],
-      [0.84, 0.98],
-      [0.95, 1],
-      [1.032, 0.79],
-      [1.064, 0.48],
+      [0.49, 0.84],
+      [0.681, feminine ? 0.77 : 0.86],
+      [0.87, 0.93],
+      [0.958, 1],
+      [1.003, 0.85],
+      [1.035, 0.52],
     ],
     coat,
-    14,
-  );
-  m.ball([0, 1.015, 0.045], 0.181, 0.099, 0.169, hat === 1 ? 0xe6cda3 : coat);
-  // Folded collars, edge of the knit and ribbed cuffs.
-  m.shape(
-    [0, 0, 0.055],
-    0.166,
-    0.156,
-    [
-      [1.038, 0.89],
-      [1.077, 1],
-      [1.094, 0.93],
-      [1.095, 0.62],
-    ],
-    hat === 1 ? 0xc09359 : 0x27313e,
     16,
   );
-  m.disc(0, 1.016, 0.068, 0.097, 0.16, face);
-  m.ball([0, 1.214, 0.1], 0.155, 0.187, 0.166, face, 14);
-  m.limb([-0.028, 1.133, 0.242], [0.028, 1.133, 0.242], 0.006, 0x7b4635);
-  m.ball([0, 1.186, 0.258], 0.032, 0.031, 0.029, face, 7);
+  m.disc(0, 0.998, 0.068, feminine ? 0.064 : 0.079, 0.153, face);
+  m.shape(
+    [0, 0, 0.063],
+    0.114,
+    0.118,
+    [
+      [1.004, 1],
+      [1.054, 0.89],
+      [1.061, 0.63],
+    ],
+    trim,
+    14,
+  );
   for (const s of [-1, 1]) {
-    m.ball([s * 0.148, 1.2, 0.095], 0.028, 0.042, 0.028, face, 7);
-    m.ball([s * 0.061, 1.224, 0.252], 0.012, 0.016, 0.008, 0x21191b, 6);
-    m.limb([s * 0.04, 1.254, 0.253], [s * 0.085, 1.255, 0.239], 0.009, locks);
+    m.limb([s * 0.105, 1.021, 0.117], [s * 0.012, 0.854, 0.201], 0.03, trim, 0.56);
+    m.limb([s * 0.14, 0.995, 0.141], [s * 0.031, 0.831, 0.199], 0.032, coat, 0.49);
   }
-  const beanie = hat === 0 || hat === 3;
-  m.ball([0, 1.242, 0.035], 0.169, beanie ? 0.122 : 0.189, 0.16, locks, 16);
-  if (beanie) {
-    const wool = hat === 0 ? 0x23506a : 0x903734;
-    const band = hat === 0 ? 0x388392 : 0xdd814b;
-    m.shape(
-      [0, 0, 0.073],
-      0.18,
-      0.207,
-      [
-        [1.274, 0.86],
-        [1.32, 1],
-        [1.38, 0.99],
-        [1.448, 0.87],
-        [1.5, 0.56],
-        [1.525, 0.23],
-        [1.526, 0],
-      ],
-      wool,
-      20,
-    );
-    m.shape(
-      [0, 0, 0.073],
-      0.19,
-      0.217,
-      [
-        [1.28, 0.89],
-        [1.288, 1],
-        [1.339, 1],
-        [1.347, 0.93],
-      ],
-      band,
-      20,
-    );
-    m.shape(
-      [0, 0, 0.073],
-      0.191,
-      0.218,
-      [
-        [1.3, 1],
-        [1.311, 1],
-      ],
-      0xf4d9a0,
-      20,
-    );
-    if (hat === 3) m.ball([0, 1.543, 0.061], 0.054, 0.055, 0.057, 0xffdeb0);
-  } else {
-    m.ball([-0.028, 1.358, 0.132], 0.155, 0.109, 0.14, locks, 16);
-    if (hat === 2) {
-      m.ball([0, 1.212, -0.096], 0.136, 0.21, 0.096, locks, 14);
-      m.ball([0, 1.428, -0.021], 0.112, 0.105, 0.103, locks, 14);
-    } else if (hat === 4) {
-      m.ball([0, 1.116, 0.177], 0.132, 0.096, 0.099, locks, 14);
-    }
-  }
+  m.ball([0, 0.914, 0.202], 0.017, 0.021, 0.014, brass);
+  portrait(m, look, feminine);
   for (const s of [-1, 1]) {
     // One forearm rests across the rail while the other reaches toward
     // the chips. Keep the elbow, cuff and fingers on the same axis.
@@ -394,11 +567,11 @@ function guest(m: Model, variant: number, seat: number) {
       elbow[1] + (wrist[1] - elbow[1]) * k,
       elbow[2] + (wrist[2] - elbow[2]) * k,
     ];
-    m.ball([s * 0.168, 0.94, 0.056], 0.101, 0.093, 0.105, coat);
-    m.limb([s * 0.177, 0.944, 0.069], elbow, 0.099, coat, 0.81);
+    m.ball([s * shoulder * 0.72, 0.94, 0.056], feminine ? 0.083 : 0.101, 0.093, 0.105, coat);
+    m.limb([s * shoulder * 0.74, 0.944, 0.069], elbow, feminine ? 0.085 : 0.099, coat, 0.81);
     m.ball(elbow, 0.081, 0.08, 0.081, coat, 12);
     m.limb(elbow, at(0.87), 0.08, coat, 0.78);
-    m.limb(at(0.81), at(0.99), 0.065, hat === 1 ? 0xead8b9 : 0x283145, 0.91);
+    m.limb(at(0.81), at(0.99), 0.065, trim, 0.91);
     m.limb(at(0.98), at(1.06), 0.055, 0xeedec7);
     m.shade(at(1.19), 0.155, 0.61);
     m.shade(at(0.69), 0.18, 0.44);
@@ -629,7 +802,8 @@ function buildRoom(seats: number, occupied: number, seed: number) {
   layout.forEach(([x, z], i) => {
     m.seat(x, z, Math.atan2(-x / 1.23, -z));
     chair(m);
-    if (order.indexOf(i) < occupied) guest(m, (seed + i * 7) % 53, i);
+    const index = order.indexOf(i);
+    if (index < occupied) guest(m, (seed + index * 5) % guests.length);
   });
   const solidEnd = m.indices.length;
   for (const [x, z, radius, strength] of m.feltShadows) {

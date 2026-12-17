@@ -65,20 +65,22 @@ export default function Home() {
   const brand = (
       <Row between>
         {width < 370 || fontScale > 1.13 || me.balance >= 10000000 ? <LogoMark size={30} /> : <Logo size={lake ? 29 : 31} />}
-        <Row gap={space.sm}>
-        {lake && <Pressable accessibilityRole="button" accessibilityLabel="Friends and more" testID="lake-people" hitSlop={6} onPress={() => setMenu(true)} style={{ padding: 6 }}>
-          <Icon name="social" color={colors.text} size={22} />
+        <Row gap={lake ? 4 : space.sm}>
+        {lake && <Pressable accessibilityRole="button" accessibilityLabel="Friends and more" testID="lake-people" hitSlop={6} onPress={() => setMenu(true)} style={{ padding: 8, borderRadius: 18, backgroundColor: glacier ? '#DFF1F5' : '#163341' }}>
+          <Icon name="social" color={colors.text} size={20} />
         </Pressable>}
         {/* Day and night: one tap swaps the glacier for the northern lights and back. It shows where a tap takes you. */}
         <Pressable testID="theme-toggle" accessibilityRole="button" accessibilityLabel={themeName === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
           hitSlop={6} onPress={() => void chooseTheme(themeName === 'dark' ? 'light' : 'dark')}
-          style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' }, pressed && { transform: [{ scale: 0.94 }] }]}>
+          style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 19, backgroundColor: lake ? (glacier ? '#DFF1F5' : '#163341') : undefined, alignItems: 'center', justifyContent: 'center' }, pressed && { transform: [{ scale: 0.94 }] }]}>
           {!lake && <GlassFace />}
           <Icon name={themeName === 'dark' ? 'sun' : 'moon'} color={colors.text} size={18} strokeWidth={2.2} />
         </Pressable>
         <Pressable testID="balance-pill" accessibilityRole="button" accessibilityLabel={`Balance ${formatCents(me.balance)}`}
           onPress={() => router.replace('/wallet')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingLeft: 10, paddingRight: 12, minHeight: lake ? 33 : 38 }, lake && {backgroundColor: glacier ? '#073B46' : '#124452'}, pressed && { transform: [{ scale: 0.97 }] }]}>
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingLeft: 10, paddingRight: 12, minHeight: lake ? 36 : 38 },
+            lake && { borderRadius: 14, marginLeft: 3, backgroundColor: glacier ? '#073B46' : '#153341',
+              borderWidth: 1, borderColor: glacier ? '#073B46' : '#305462' }, pressed && { transform: [{ scale: 0.97 }] }]}>
           {!lake && <GlassFace />}
           {/* A chip, in the colour money always has. */}
           <View>
@@ -98,7 +100,7 @@ export default function Home() {
       <Lake key={me.user.id} me={me} tables={tables.data} friends={friends.data ?? []} mine={mine.data ?? []}
         error={tables.error} retry={tables.reload} controls={controls} active={inFront && !menu}
         list={() => changeView('list')} invited={invite} clearInvite={() => router.setParams({ invite: '', view: 'lake' })}
-        header={<View style={{ paddingHorizontal: 16, paddingVertical: 3 }}>{brand}</View>} />
+        header={<View style={{ paddingHorizontal: 14, paddingVertical: 5 }}>{brand}</View>} />
       <Sheet visible={menu} title="Friends & more" onClose={() => setMenu(false)}>
         <FriendsStrip friends={friends.data ?? []} myTables={myTables} />
         <Row wrap style={{ marginTop: space.lg }}>

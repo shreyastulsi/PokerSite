@@ -134,3 +134,25 @@ export function lakeSpots(slots: Places, width: number, height: number, fontScal
   });
   return { spots, stage };
 }
+
+// A public cove can have more than one buy-in range even at the same blinds.
+export function destinationInfo(home: Destination) {
+  const { tables } = home;
+  const first = tables[0]?.config;
+  const common = first && tables.every(({ config }) =>
+    config.minBuyIn === first.minBuyIn && config.maxBuyIn === first.maxBuyIn);
+  return {
+    buyIn: common ? formatCents(first.minBuyIn) + '–' + formatCents(first.maxBuyIn) + ' buy-in' : 'Buy-ins vary',
+    games: tables.length + ' table' + (tables.length === 1 ? '' : 's'),
+    open: tables.reduce((n, t) => n + Math.max(0, t.config.seats - t.seated), 0),
+  };
+}
+
+// Private clubs have their own sequence. A swipe past the highest public
+// stake should never jump into an unrelated group or wrap to the lowest.
+export function neighbor(homes: Destination[], home: Destination, by: number) {
+  const index = homes.findIndex((h) => h.id === home.id);
+  if (index < 0) return;
+  const next = homes[index + by];
+  return next?.club === home.club ? next : undefined;
+}

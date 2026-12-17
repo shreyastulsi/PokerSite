@@ -1,5 +1,5 @@
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { Component, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Easing,
@@ -23,6 +23,7 @@ import { renderer } from './renderer';
 
 interface Props {
   showPrice: boolean;
+  stakeRank: number;
   width: number;
   height: number;
   tables: TableSummary[];
@@ -128,6 +129,7 @@ function TableModel(props: SeatLayout & { width: number; fallback: () => void })
 function movement(animate: boolean) {
   const travel = new Animated.Value(animate ? -0.85 : 0);
   const approach = new Animated.Value(0);
+  const pan = new Animated.Value(0);
   const gestures = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
     onPanResponderGrant: () => travel.stopAnimation(),
@@ -143,7 +145,7 @@ function movement(animate: boolean) {
       useNativeDriver: native,
     }).start();
   }
-  return { travel, approach, gestures };
+  return { travel, approach, pan, gestures };
 }
 
 type Anchor = ReturnType<typeof compose>[number];
@@ -274,7 +276,23 @@ function Destination({
 export function LakeWorld(props: Props) {
   const { width, height, tables, slots, chosen, animate } = props;
   const [rig] = useState(() => movement(animate));
-  const { travel, approach } = rig;
+  const { travel, approach, pan } = rig;
+  const previousRank = useRef(props.stakeRank);
+  useLayoutEffect(() => {
+    const direction = Math.sign(props.stakeRank - previousRank.current);
+    previousRank.current = props.stakeRank;
+    pan.setValue(0);
+    if (!animate || !direction || chosen) return;
+    pan.setValue(direction);
+    const slide = Animated.timing(pan, {
+      toValue: 0,
+      duration: 270,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: native,
+    });
+    slide.start();
+    return () => slide.stop();
+  }, [pan, props.stakeRank, animate, chosen]);
   useEffect(() => {
     const entry = Animated.timing(travel, {
       toValue: 0,
@@ -310,6 +328,7 @@ export function LakeWorld(props: Props) {
           StyleSheet.absoluteFill,
           {
             transform: [
+              { translateX: Animated.multiply(pan, width * 0.018) },
               { translateY: Animated.multiply(travel, height * 0.018) },
               {
                 scale: Animated.add(
@@ -331,16 +350,21 @@ export function LakeWorld(props: Props) {
           style={{ position: 'absolute', width: '100%', height: '121%', top: '-5%' }}
         />
       </Animated.View>
-      {tables.map((table) => (
-        <Destination
-          key={table.id}
-          view={props}
-          rig={rig}
-          anchor={positions[slots[table.id]]}
-          table={table}
-          labelWidth={labelWidth}
-        />
-      ))}
+      <Animated.View
+        pointerEvents="box-none"
+        style={[StyleSheet.absoluteFill, { transform: [{ translateX: Animated.multiply(pan, width * 0.13) }] }]}
+      >
+        {tables.map((table) => (
+          <Destination
+            key={table.id}
+            view={props}
+            rig={rig}
+            anchor={positions[slots[table.id]]}
+            table={table}
+            labelWidth={labelWidth}
+          />
+        ))}
+      </Animated.View>
       {props.weather && !night && animate && props.active && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Snow width={width} height={height} count={19} layered />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Me, TableSummary, TableView } from '@poker/protocol';
-import { destinations, lakeSpots, sceneSlots, placeTables, seatIssue, spectator, startingHome } from '../src/lib/lake';
+import { neighbor, destinationInfo, destinations, lakeSpots, sceneSlots, placeTables, seatIssue, spectator, startingHome } from '../src/lib/lake';
 
 const stakes = [5, 10, 25, 50, 100, 200, 500].map((smallBlind) => ({
   smallBlind, bigBlind: smallBlind === 200 ? 500 : 2 * smallBlind,
@@ -10,6 +10,24 @@ function table(id: string, level = 0, groupId = 'main', seated = 3) {
 }
 
 describe('lake geography', () => {
+  it('steps over unavailable blinds without wrapping or entering a club', () => {
+    const games=[table('two',4), table('one',0),table('three',3,'Cabin')];
+    const homes=destinations(games,'main',stakes,placeTables(games,'main',{}));
+    expect(neighbor(homes,homes[0],1)).toBe(homes[1]);
+    expect(neighbor(homes,homes[1],-1)).toBe(homes[0]);
+    expect(neighbor(homes,homes[0],-1)).toBeUndefined();
+    expect(neighbor(homes,homes[1],1)).toBeUndefined();
+    expect(neighbor(homes,homes[2],-1)).toBeUndefined();
+  });
+  it('reports available seats and avoids suggesting a single buy-in for mixed ranges', () => {
+    const games=[table('one',0,'main',6), table('two',0,'main',4)];
+    for(const t of games) Object.assign(t.config,{minBuyIn:400,maxBuyIn:2000});
+    const [home]=destinations(games,'main',stakes,placeTables(games,'main',{}));
+    expect(destinationInfo(home)).toEqual({buyIn:'$4–$20 buy-in',games:'2 tables',open:2});
+    Object.assign(games[1].config,{maxBuyIn:3000});
+    expect(destinationInfo(home).buyIn).toBe('Buy-ins vary');
+  });
+
   it('keeps surviving tables in place when a table closes and another opens', () => {
     const games = ['a','b','c','d'].map((id) => table(id));
     const before = placeTables(games, 'main', {});
