@@ -4,7 +4,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | Area | Pass | Fail | Blocked | Not run | N⁄A |
 |---|---|---|---|---|---|
-| [BASE](BASE.md) | 0 | 0 | 0 | 10 | 0 |
+| [BASE](BASE.md) | 7 | 3 | 0 | 0 | 0 |
 | [MONEY](MONEY.md) | 0 | 0 | 0 | 20 | 0 |
 | [CARDS](CARDS.md) | 0 | 0 | 0 | 14 | 0 |
 | [RULES](RULES.md) | 0 | 0 | 0 | 16 | 0 |
@@ -18,22 +18,26 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 ## Open findings
 
-None recorded.
+| ID | Severity | Finding |
+|---|---|---|
+| BASE-06 | High | Default parallelism timed out. Full suite blocked by money-enabled fixtures |
+| BASE-08 | Medium | 210 errors and 10 warnings after resolver retry |
+| BASE-10 | High | Six moderate dependency findings |
 
 ## BASE
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| BASE-01 | Not run |  |  |  |
-| BASE-02 | Not run |  |  |  |
-| BASE-03 | Not run |  |  |  |
-| BASE-04 | Not run |  |  |  |
-| BASE-05 | Not run |  |  |  |
-| BASE-06 | Not run |  |  |  |
-| BASE-07 | Not run |  |  |  |
-| BASE-08 | Not run |  |  |  |
-| BASE-09 | Not run |  |  |  |
-| BASE-10 | Not run |  |  |  |
+| BASE-01 | Pass | [run](runs/2026-12-16-base.md) | npm install exited 0 on Node 24.24.0, no tracked diff |  |
+| BASE-02 | Pass | [run](runs/2026-12-16-base.md) | npm run typecheck exited 0, five scripts |  |
+| BASE-03 | Pass | [run](runs/2026-12-16-base.md) | npm test engine 206 passed |  |
+| BASE-04 | Pass | [run](runs/2026-12-16-base.md) | npm test bots 36 passed. apps/bots/test/check.test.ts:5–12 asserts ≥60, balance and chips |  |
+| BASE-05 | Pass | [run](runs/2026-12-16-base.md) | npm test mobile 168 passed |  |
+| BASE-06 | Fail | [run](runs/2026-12-16-base.md) | npm test server 103 passed, 1 failed, 38 skipped. Retry 142 passed plus 29 isolated passes | Default parallelism timed out. Full suite blocked by money-enabled fixtures |
+| BASE-07 | Pass | [run](runs/2026-12-16-base.md) | npm test protocol 8 passed |  |
+| BASE-08 | Fail | [run](runs/2026-12-16-base.md) | expo lint --no-cache exited 1 | 210 errors and 10 warnings after resolver retry |
+| BASE-09 | Pass | [run](runs/2026-12-16-base.md) | npm run bots:check exited 0, 760 hands, Problems: none |  |
+| BASE-10 | Fail | [run](runs/2026-12-16-base.md) | npm audit exited 1 | Six moderate dependency findings |
 
 ## MONEY
 
