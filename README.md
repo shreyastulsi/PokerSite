@@ -42,6 +42,20 @@ On Home, swipe up on **Floor** to climb to higher stakes and down for lower stak
 
 For a populated local play-money floor, start the development server and run `npm run bots:floor` in another terminal. This adds 37 Main Room games across seven blind levels, including Hold’em and Omaha. At $1/$2 you can compare $40–$100, $80–$400 and $200–$600 buy-ins. The floor crew uses separate demo accounts and can run alongside `npm run bots`. Set `BOTS_URL` if the server runs on a port other than 8787. Ctrl+C stops this crew.
 
+### Keep the demo running on a Mac
+
+With the local play-money server already running on port 8899, run these from this checkout.
+
+```sh
+npm run bots:local             # start any missing crews
+npm run bots:local -- status   # show which crews are managed here and recent output
+npm run bots:local -- stop     # stop only the jobs started by this command
+```
+
+For another port, prefix each command with e.g. `BOTS_PORT=8787`. The launcher checks the local server and leaves separately started crews alone. It runs the regular crew and the 37 additional games under macOS launchd until logout. Closing Terminal or Codex is fine. The game server must stay running. After logging back in, start the same server and run the start command again. Logs are in `~/Library/Logs/PolarPoker/`.
+
+The launcher uses the default development settings. If your server uses a custom admin token and you want automatic friendships for new users, start the regular crew separately with `BOTS_URL` and `ADMIN_TOKEN` in its environment first. Existing friends remain linked. A bot at its play-money cap uses an affordable legal buy-in or waits for chips while the other games continue.
+
 ## Play against robots
 
 With the server running, fill the app with robots: thirteen tables at six blind levels, three public groups, and a ready-made friends list.

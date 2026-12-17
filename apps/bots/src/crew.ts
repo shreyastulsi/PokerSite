@@ -120,7 +120,8 @@ export class Crew {
   private timer: NodeJS.Timeout | null = null;
   private stopping = false;
   private lost = false;
-  private grantSize = 0;
+  private readonly granting = new Set<Id>();
+  private readonly nextGrant = new Map<Id, number>();
   /** Robots that never sit: signed in so that friends lists show people online and offline. */
   private readonly loungers: BotClient[] = [];
   private readonly groupIds = new Map<string, Id>();
@@ -135,7 +136,6 @@ export class Crew {
   private storiesOff = false;
   private readonly rulesAccepted = new Set<Id>();
   private readonly postedHands = new Set<Id>();
-  private outOfPlayMoney = false;
 
   constructor(private readonly options: CrewOptions) {
     this.rng = options.rng ?? Math.random;
@@ -190,10 +190,11 @@ export class Crew {
         const buyIn = buyInOf(table);
         const wallet = await client.api<WalletView>('GET', '/wallet');
         this.startingMoney += wallet.balance + wallet.inPlay;
-        if (wallet.balance + wallet.inPlay < buyIn * 5) {
+        // Keep the ledger check strict. In play mode fund a seat only when
+        // it needs chips, so one capped wallet cannot abort the entire lobby.
+        if (mode === 'check' && wallet.balance + wallet.inPlay < buyIn * 5) {
           const after = await client.api<WalletView>('POST', '/wallet/grant');
-          this.grantSize = after.balance - wallet.balance;
-          this.granted += this.grantSize;
+          this.granted += after.balance - wallet.balance;
         }
         await client.connect();
         client.onLost = () => this.connectionLost();
@@ -211,11 +212,6 @@ export class Crew {
         for (const name of table.guests ?? []) {
           const home = this.agents.find((agent) => agent.spec.name === name);
           if (!home) throw new Error(`${table.name} has a guest that is not a robot at another table: ${name}`);
-          const wallet = await home.client.api<WalletView>('GET', '/wallet');
-          if (wallet.balance < buyInOf(table) * 5) {
-            const after = await home.client.api<WalletView>('POST', '/wallet/grant');
-            this.granted += after.balance - wallet.balance;
-          }
           this.agents.push({
             spec: home.spec, table, client: home.client, tableId: '', buyIn: buyInOf(table), busy: false, handled: null, ritAnswered: new Set(),
             chattedHand: null, tending: false, awayUntil: 0, straddleAsked: false, leaving: false,
@@ -555,11 +551,12 @@ export class Crew {
         if (Date.now() < agent.awayUntil) return;
         const empty = view.seats.filter((s) => s.status === 'empty');
         if (empty.length === 0) return;
-        if (!(await this.hasMoneyFor(agent)) || this.stopping) return;
+        const buyIn = await this.seatBuyIn(agent, view.config.minBuyIn);
+        if (!buyIn || this.stopping) return;
         const pick = empty[Math.floor(this.rng() * empty.length)]!;
         try {
           agent.leaving = false;
-          await client.send({ type: 'table.sit', tableId, seat: pick.seat, buyIn: agent.buyIn });
+          await client.send({ type: 'table.sit', tableId, seat: pick.seat, buyIn });
           agent.straddleAsked = false;
         } catch (error) {
           if (!(error instanceof Refused) || !HARMLESS_WHEN_SITTING.has(error.code)) throw error;
@@ -570,9 +567,15 @@ export class Crew {
       if (inHand || agent.leaving) return;
 
       if (seat.stack === 0) {
-        // Out of chips: buy back in and sit back down.
-        if (!(await this.hasMoneyFor(agent)) || this.stopping) return;
-        await client.send({ type: 'table.topUp', tableId, amount: agent.buyIn });
+        // Free the seat while this robot waits for its next daily grant.
+        if (Date.now() < agent.awayUntil) return;
+        const buyIn = await this.seatBuyIn(agent, view.config.minBuyIn);
+        if (this.stopping || buyIn === null) return;
+        if (!buyIn) {
+          await client.send({ type: 'table.leave', tableId });
+          return;
+        }
+        await client.send({ type: 'table.topUp', tableId, amount: buyIn });
         await client.send({ type: 'table.sitOut', tableId, sitOut: false });
         this.monitor.stats.rebuys += 1;
         return;
@@ -606,21 +609,32 @@ export class Crew {
     }
   }
 
-  /** True when the robot's wallet covers a buy-in, asking for more play money if it does not. */
-  private async hasMoneyFor(agent: Agent): Promise<boolean> {
-    const wallet = await agent.client.api<WalletView>('GET', '/wallet');
-    if (wallet.balance >= agent.buyIn) return true;
-    try {
-      await agent.client.api<WalletView>('POST', '/wallet/grant');
-      this.granted += this.grantSize;
-      return true;
-    } catch (error) {
-      if (!this.outOfPlayMoney) {
-        this.outOfPlayMoney = true;
-        this.options.log(`${agent.spec.name} has used up today's play money (${(error as Error).message}). It will wait.`);
+  /** A guest and its home seat share the same wallet and grant cooldown. */
+  private async seatBuyIn(agent: Agent, minimum: number): Promise<number | null> {
+    const { client, buyIn } = agent;
+    const wallet = await client.api<WalletView>('GET', '/wallet');
+    if (wallet.balance >= buyIn) return buyIn;
+    let balance = wallet.balance;
+    if (Date.now() >= (this.nextGrant.get(client.id) ?? 0)) {
+      // The other seat can retry next tick with the updated wallet.
+      if (this.granting.has(client.id)) return null;
+      this.granting.add(client.id);
+      try {
+        const after = await client.api<WalletView>('POST', '/wallet/grant');
+        this.granted += after.balance - balance;
+        balance = after.balance;
+      } catch (error) {
+        if (this.options.mode !== 'play' || !(error instanceof Refused) || error.code !== 'limitExceeded') throw error;
+        this.nextGrant.set(client.id, Date.now() + 60 * 60_000);
+        this.options.log(`${agent.spec.name} hit the daily play-money cap. Using remaining chips where possible.`);
+      } finally {
+        this.granting.delete(client.id);
       }
-      return false;
     }
+    if (balance >= minimum) return Math.min(balance, buyIn);
+    // A second seat can still cash out, so recheck the wallet before the grant cooldown ends.
+    agent.awayUntil = Date.now() + 60_000;
+    return 0;
   }
 
   /** In the hands-off check nothing waits on a person, so a table that stops moving is a fault. */
