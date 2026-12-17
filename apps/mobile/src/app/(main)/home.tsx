@@ -8,6 +8,7 @@ import { BearPeek } from '@/components/Bear';
 import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
+import { LakeTop, LakeTrail, LakeWhole, lakeLook } from '@/components/LakeMocks';
 import { Logo } from '@/components/Logo';
 import { WeatherThrough } from '@/components/Weather';
 import { TableBrowser } from '@/components/TableBrowser';
@@ -41,9 +42,11 @@ export default function Home() {
   if (!me) return null;
 
   const glacier = themeName === 'light';
-  return (
-    <Screen backdrop={<>{glacier ? <CrevasseBackdrop /> : null}<WeatherThrough showWash={!glacier} /></>}>
-      <Row between>
+  // MOCKS ONLY: Home as a frozen lake.
+  const lake = lakeLook();
+  const lakeProps = { tables: tables.data ?? [], mine: mine.data ?? [], friends: friends.data ?? [] };
+  const bar = (
+    <Row between>
         <Logo size={34} />
         <Row gap={space.sm}>
         {/* Day and night: one tap swaps the glacier for the northern lights and back. It shows where a tap takes you. */}
@@ -69,6 +72,36 @@ export default function Home() {
         </Pressable>
         </Row>
       </Row>
+  );
+  if (lake === 'c') {
+    return (
+      <Screen scroll={false} padded={false} backdrop={<>{glacier ? <CrevasseBackdrop /> : null}</>}>
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.sm }}>{bar}</View>
+        <LakeWhole {...lakeProps} />
+      </Screen>
+    );
+  }
+  if (lake === 'a' || lake === 'b') {
+    return (
+      <Screen backdrop={<>{glacier ? <CrevasseBackdrop /> : null}<WeatherThrough showWash={!glacier} /></>}>
+        {bar}
+        {lake === 'a' ? (
+          <>
+            <LakeTop {...lakeProps} />
+            <TableBrowser tables={tables.data} error={tables.error} onRetry={() => void tables.reload()} friends={friends.data ?? []} exclude={myTables} />
+          </>
+        ) : (
+          <>
+            <FriendsStrip friends={friends.data ?? []} myTables={myTables} />
+            <LakeTrail {...lakeProps} />
+          </>
+        )}
+      </Screen>
+    );
+  }
+  return (
+    <Screen backdrop={<>{glacier ? <CrevasseBackdrop /> : null}<WeatherThrough showWash={!glacier} /></>}>
+      {bar}
       <Row between style={{ alignItems: 'flex-end', marginTop: space.md }}>
         <View style={{ flex: 1, paddingBottom: space.sm }}>
           <Txt tone="dim">{greeting()},</Txt>
