@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, Me, TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
@@ -10,21 +10,12 @@ import { LakeGame, SeatLink } from '@/components/lake/LakeGame';
 import { useTravel } from '@/components/lake/Camera';
 import { Banner, Button, Row, Txt } from '@/components/ui';
 import { activeFilterCount, filterTables, friendsByTable, type LobbyFilters } from '@/lib/lobby';
-import { availability, buyIn, floorGroups, gameName } from '@/lib/floor';
-import { colors, space } from '@/theme';
+import { availability, buyIn, floorGroups, floorNumbers, formatLabel, gameName } from '@/lib/floor';
+import { colors, space, themeName } from '@/theme';
 
 type Layout = 'floor' | 'list';
-type FriendsAt = ReturnType<typeof friendsByTable>;
 
-function CompactList({
-  groups,
-  open,
-  preview,
-  mine,
-  jump,
-  animate,
-  friendsAt,
-}: FloorActions & { friendsAt: FriendsAt }) {
+function CompactList({ groups, open, preview, mine, jump, animate, friendsAt, numbers }: FloorActions) {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchors = useRef(new Map<string, number>());
   useEffect(() => {
@@ -42,7 +33,7 @@ function CompactList({
       {groups.map(({ key, title, ranges }) => (
         <View key={key} onLayout={(e) => anchors.current.set(key, e.nativeEvent.layout.y)}>
           <Row between wrap style={styles.listHead}>
-            <Txt variant="h3" tone="accent">
+            <Txt variant="h3" tone={themeName === 'dark' ? 'positive' : 'accent'}>
               {title}
             </Txt>
             {ranges.length === 1 && (
@@ -62,12 +53,7 @@ function CompactList({
                 const c = t.config;
                 const openSeats = c.seats - t.seated;
                 const friends = friendsAt.get(t.id) ?? [];
-                const who =
-                  friends.length === 1
-                    ? friends[0].user.displayName
-                    : friends.length
-                      ? friends.length + ' friends'
-                      : '';
+                const who = friends.map((f) => f.user.displayName).join(', ');
                 const status = mine.has(t.id) ? 'My seat' : availability(t);
                 return (
                   <View key={t.id} style={styles.line}>
@@ -76,16 +62,23 @@ function CompactList({
                       testID={'table-card-' + t.id}
                       style={({ pressed }) => [styles.textRow, { opacity: pressed ? 0.6 : 1 }]}
                       onPress={() => open(t)}
-                      accessibilityLabel={`Open ${c.name}, ${t.groupName}, ${gameName(t)}, ${title}, ${status}, buy-in ${buyIn(t)}, ${who}`}
+                      accessibilityLabel={`Open ${numbers.get(t.id)}, ${c.name}, ${t.groupName}, ${gameName(t)}, ${title}, ${status}, buy-in ${buyIn(t)}, ${who}`}
                     >
                       <View style={{ flex: 1, gap: 3 }}>
                         <Txt style={styles.gameName} numberOfLines={2}>
-                          {c.name}
+                          {numbers.get(t.id)} {c.name}
                         </Txt>
                         <Txt variant="small" tone="dim">
-                          {gameName(t)}
-                          {who ? ' · ' + who : ''}
+                          {formatLabel(t)}
                         </Txt>
+                        {!!who && (
+                          <Row gap={4}>
+                            <Icon name="social" size={14} color={colors.accent} />
+                            <Txt variant="small" tone="accent" style={{ flex: 1, fontWeight: '700' }}>
+                              {who}
+                            </Txt>
+                          </Row>
+                        )}
                       </View>
                       <Txt
                         variant="small"
@@ -142,6 +135,7 @@ export function FloorDirectory(props: Props) {
   const [sheet, setSheet] = useState<'filter' | 'jump'>();
   const [search, setSearch] = useState(false);
   const [watch, setWatch] = useState<string>();
+  const pendingJump = useRef<string | undefined>(undefined);
   const [jump, setJump] = useState<{ key: string }>();
   const animate = useTravel();
   const friendsAt = useMemo(() => friendsByTable(props.friends), [props.friends]);
@@ -151,7 +145,17 @@ export function FloorDirectory(props: Props) {
     for (const t of [...props.mine, ...(props.tables ?? [])]) if (t.status === 'open') open.set(t.id, t);
     return [...open.values()];
   }, [props.mine, props.tables]);
-  const groups = useMemo(() => floorGroups(filterTables(all, filters, friendsAt)), [all, filters, friendsAt]);
+  const numbers = useMemo(() => floorNumbers(all), [all]);
+  const matches = useMemo(() => {
+    const ref = /^#(\d+)$/.exec(filters.query.trim());
+    const tables = ref ? all.filter((t) => numbers.get(t.id) === '#' + ref[1].padStart(2, '0')) : all;
+    return filterTables(tables, { ...filters, query: ref ? '' : filters.query, friendsOnly: false }, friendsAt);
+  }, [all, filters, friendsAt, numbers]);
+  const withFriends = useMemo(() => matches.filter((t) => friendsAt.has(t.id)), [matches, friendsAt]);
+  const groups = useMemo(
+    () => floorGroups(filters.friendsOnly ? withFriends : matches),
+    [filters.friendsOnly, withFriends, matches],
+  );
   const count = groups.reduce((n, g) => n + g.games.length, 0);
   const selected = all.find((t) => t.id === (invite || watch));
   const close = () => {
@@ -160,14 +164,18 @@ export function FloorDirectory(props: Props) {
   };
   const actions = {
     groups,
+    friendsAt,
+    numbers,
     mine,
     jump,
     animate,
     open: (t: TableSummary) => router.push(`/table/${t.id}`),
     preview: (t: TableSummary) => setWatch(t.id),
   };
-  const filtering = activeFilterCount(filters) > 0 || filters.game !== null;
-  const compact = width / fontScale < 360;
+  const filtering = activeFilterCount(filters) > Number(filters.friendsOnly) || filters.game !== null;
+  const compact = width / fontScale < (layout === 'list' ? 430 : 370);
+  const showFriendLabel = layout === 'floor' || width / fontScale >= 370;
+  const friendColor = filters.friendsOnly ? colors.onAccent : colors.text;
   return (
     <>
       <Row between gap={3} style={styles.tools}>
@@ -187,7 +195,11 @@ export function FloorDirectory(props: Props) {
                   setJump(undefined);
                   change(mode);
                 }}
-                style={[styles.mode, active && { backgroundColor: colors.accent }]}
+                style={[
+                  styles.mode,
+                  compact && { paddingHorizontal: 8 },
+                  active && { backgroundColor: colors.accent },
+                ]}
               >
                 {!compact && <Icon name={mode === 'floor' ? 'play' : 'menu'} size={16} color={color} />}
                 <Txt variant="small" style={{ fontWeight: '700', color }}>
@@ -199,20 +211,51 @@ export function FloorDirectory(props: Props) {
         </Row>
         <Row gap={0}>
           <Pressable
-            testID="jump-stakes"
+            testID="friends-playing"
             accessibilityRole="button"
-            accessibilityLabel="Jump to stakes"
-            disabled={!count}
-            style={styles.mode}
-            onPress={() => setSheet('jump')}
+            accessibilityLabel={`Friends playing, ${withFriends.length} matching games`}
+            accessibilityState={{ selected: filters.friendsOnly }}
+            style={[
+              styles.mode,
+              { paddingHorizontal: compact ? 6 : 9, minHeight: 40 },
+              filters.friendsOnly && { backgroundColor: colors.accent },
+            ]}
+            onPress={() => controls.change({ friendsOnly: !filters.friendsOnly })}
           >
-            <Txt variant="small" style={styles.free}>
-              Stakes ⌄
-            </Txt>
+            {(!compact || layout === 'floor' || !showFriendLabel) && (
+              <Icon name="social" size={17} color={friendColor} />
+            )}
+            {showFriendLabel && (
+              <Txt variant="small" style={{ fontWeight: '700', color: friendColor }}>
+                Friends
+              </Txt>
+            )}
+            {withFriends.length > 0 && (
+              <Txt
+                variant="small"
+                style={{ fontWeight: '800', color: filters.friendsOnly ? friendColor : colors.accent }}
+              >
+                {withFriends.length}
+              </Txt>
+            )}
           </Pressable>
+          {layout === 'list' && (
+            <Pressable
+              testID="jump-stakes"
+              accessibilityRole="button"
+              accessibilityLabel="Jump to stakes"
+              disabled={!count}
+              style={[styles.mode, compact && { paddingHorizontal: 5 }]}
+              onPress={() => setSheet('jump')}
+            >
+              <Txt variant="small" style={styles.free}>
+                Stakes ⌄
+              </Txt>
+            </Pressable>
+          )}
           <Pressable
             testID="find-tables"
-            accessibilityLabel="Search tables or groups"
+            accessibilityLabel="Search tables, groups or friends"
             accessibilityRole="button"
             style={styles.icon}
             onPress={() => setSearch(!search)}
@@ -235,13 +278,13 @@ export function FloorDirectory(props: Props) {
         <Row style={styles.search}>
           <TextInput
             testID="table-search"
-            accessibilityLabel="Search tables or groups"
+            accessibilityLabel="Search tables, groups or friends"
             autoFocus={search}
             value={filters.query}
             onChangeText={(query) => controls.change({ query })}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="Search tables or groups"
+            placeholder="Tables, groups or friends"
             placeholderTextColor={colors.textFaint}
             style={styles.input}
           />
@@ -265,20 +308,32 @@ export function FloorDirectory(props: Props) {
       {!count ? (
         <View style={styles.empty}>
           <Txt center>
-            {!props.tables ? 'Finding games…' : all.length ? 'No matching tables' : 'No open games yet'}
+            {!props.tables
+              ? 'Finding games…'
+              : filters.friendsOnly
+                ? 'No friends at these tables right now'
+                : all.length
+                  ? 'No matching tables'
+                  : 'No open games yet'}
           </Txt>
           {props.tables && (
             <Button
               small
-              label={all.length ? 'Clear filters' : 'New table'}
-              onPress={() => (all.length ? controls.clear() : router.push('/new-table'))}
+              label={filters.friendsOnly ? 'Turn off Friends filter' : all.length ? 'Clear filters' : 'New table'}
+              onPress={() =>
+                filters.friendsOnly
+                  ? controls.change({ friendsOnly: false })
+                  : all.length
+                    ? controls.clear()
+                    : router.push('/new-table')
+              }
             />
           )}
         </View>
       ) : layout === 'list' ? (
-        <CompactList {...actions} friendsAt={friendsAt} />
+        <CompactList {...actions} />
       ) : (
-        <PokerFloor {...actions} choose={()=>setSheet('jump')} />
+        <PokerFloor {...actions} choose={() => setSheet('jump')} />
       )}
       {props.mine.length > 0 && (
         <Row gap={5} style={styles.dock}>
@@ -300,14 +355,25 @@ export function FloorDirectory(props: Props) {
           />
         </Row>
       </Sheet>
-      <Sheet visible={sheet === 'jump'} title="Jump to stakes" onClose={() => setSheet(undefined)}>
+      <Sheet
+        visible={sheet === 'jump'}
+        title="Jump to stakes"
+        onClose={() => setSheet(undefined)}
+        onDismiss={() => {
+          // Web restores focus to the old stake when the sheet unmounts.
+          // Wait for it to finish before scrolling to the selected one.
+          if (pendingJump.current) setJump({ key: pendingJump.current });
+          pendingJump.current = undefined;
+        }}
+      >
         {groups.map((g) => (
           <Pressable
             key={g.key}
             testID={'jump-' + g.key}
             accessibilityRole="button"
             onPress={() => {
-              setJump({ key: g.key });
+              if (Platform.OS === 'web') pendingJump.current = g.key;
+              else setJump({ key: g.key });
               setSheet(undefined);
             }}
           >

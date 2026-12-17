@@ -159,7 +159,7 @@ export default function Home() {
               <Circle cx={10} cy={10} r={3.8} fill="none" stroke={colors.card.face} strokeWidth={1.2} />
             </Svg>
           </View>
-          <Txt style={{ fontWeight: '800' }}>{formatCents(me.balance)}</Txt>
+          <Txt style={{ fontWeight: '800', color: themeName === 'dark' ? colors.positive : colors.text }}>{formatCents(me.balance)}</Txt>
         </Pressable>
       </Row>
     </Row>

@@ -270,12 +270,36 @@ function rangeGame(name: string, buyInBB: [number, number], first: number, names
   };
 }
 
-FLOOR_TABLES.push(
+export const RANGE_FLOOR_GAMES = [
   rangeGame('Snowcap', [20, 50], 1, ['elyse', 'sven', 'felix']),
   rangeGame('Pine Hollow', [20, 50], 4, ['celia', 'wren']),
   rangeGame('Summit Club', [100, 300], 6, ['isabel', 'lars', 'kenji']),
   rangeGame('Alpine Room', [100, 300], 9, ['maya', 'reid']),
-);
+];
+FLOOR_TABLES.push(...RANGE_FLOOR_GAMES);
+
+// Additional play-money games for browsing a full floor. Keep these numbers
+// separate so an existing demo can add just this batch without reseating anyone.
+const expansion: [number, string, number, string[], Partial<TableConfig>?, [number, number]?][] = [
+  [0, 'Full Ring', 26, ['coral', 'simon', 'silas'], { seats: 9 }],
+  [0, 'Omaha Six', 29, ['jasper', 'clara'], { game: 'PLO4' }],
+  [1, 'Hold’em Nine', 31, ['daria', 'devon'], { seats: 9 }],
+  [2, 'Omaha Nine', 33, ['minh', 'lyra'], { game: 'PLO4', seats: 9 }],
+  [2, 'Straddle Six', 35, ['ari', 'oscar'], { straddle: true }],
+  [3, 'Omaha Short Handed', 37, ['lucy', 'jin'], { game: 'PLO4' }],
+  [4, 'Shallow Nine', 39, ['fiona', 'saul'], { seats: 9 }, [20, 50]],
+  [4, 'Shallow Omaha', 41, ['neil', 'eve'], { game: 'PLO4' }, [20, 50]],
+  [4, 'Standard Straddle', 43, ['dylan', 'pearl'], { straddle: true }],
+  [4, 'Deep Omaha', 45, ['nico', 'lily'], { game: 'PLO4' }, [100, 300]],
+  [4, 'Deep Nine', 47, ['rita', 'mason'], { seats: 9 }, [100, 300]],
+  [5, 'Omaha Full Ring', 97, ['melody', 'xander', 'sonia'], { game: 'PLO4', seats: 9 }],
+];
+export const BUSY_FLOOR_GAMES: TableSpec[] = expansion.map(([stake, name, first, names, settings, buyInBB]) => ({
+  name, stake, buyInBB, purpose: 'busy floor',
+  settings: { game: 'NLH', seats: 6, runItTwice: 'off', ...settings },
+  bots: names.map((player, i) => ({ name: player, style: i === 0 ? 'caller' : 'mixed', phone: first + i })),
+}));
+FLOOR_TABLES.push(...BUSY_FLOOR_GAMES);
 
 /**
  * Robots that never sit down. They are there so a friends list shows every state:

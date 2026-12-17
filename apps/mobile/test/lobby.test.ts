@@ -1,4 +1,4 @@
-import { availability, floorGroups, floorPages, floorDimensions } from '../src/lib/floor';
+import { availability, formatLabel, floorNumbers, floorGroups, floorPages, floorDimensions } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -29,6 +29,18 @@ const all = [empty, duel, omaha, micro];
 const ids = (tables: TableSummary[]): string[] => tables.map((t) => t.id);
 
 describe('lobby filters', () => {
+  it('finds accepted friends by display name or handle at every visible game', () => {
+    const f = friend('ada_07', micro);
+    f.user.displayName = 'Ada Snow';
+    f.tables = [spot(micro), spot(omaha)];
+    const at = friendsByTable([f, friend('requester', empty, true, 'incoming')]);
+    const find = (query: string) => ids(filterTables(all, { ...NO_FILTERS, query }, at));
+    expect(find('  ADA sNow ')).toEqual(['omaha', 'micro']);
+    expect(find('@ada_07')).toEqual(['omaha', 'micro']);
+    expect(find('requester')).toEqual([]);
+    expect(ids(filterTables(all, { ...NO_FILTERS, query: 'Ada', game: 'NLH' }, at))).toEqual(['micro']);
+  });
+
   it('with no filters shows every table: busiest open tables first, full tables last', () => {
     expect(ids(filterTables(all, NO_FILTERS))).toEqual(['omaha', 'micro', 'empty', 'duel']);
   });
@@ -140,11 +152,29 @@ describe('panoramic floor and list', () => {
     expect(floorGroups(games.slice(0,1))[0].ranges[0].label).toBe('$200–$600');
   });
 
+  it('uses per-stake numbers from all open games, independent of the friends filter', () => {
+    const tables = [micro, table('A'), omaha, { ...micro, id: 'closed', status: 'closed' as const }];
+    const numbers = floorNumbers(tables);
+    const filtered = filterTables(tables, { ...NO_FILTERS, friendsOnly: true }, friendsByTable([friend('ada', micro)]));
+    expect(filtered.map(t => numbers.get(t.id))).toEqual(['#02']);
+    expect(numbers.get(omaha.id)).toBe('#01');
+    expect(numbers.has('closed')).toBe(false);
+  });
+
+  it('shows actual rule differences on the floor', () => {
+    expect(formatLabel(micro)).toBe('NL Hold’em');
+    expect(formatLabel(omaha)).toBe('PL Omaha');
+    expect(formatLabel(duel)).toBe('NLH · Heads-up');
+    expect(formatLabel({ ...micro, config: { ...micro.config, straddle: true } })).toBe('NLH · Straddle');
+  });
+
   it('describes availability relative to the actual seat count', () => {
     expect(availability(micro)).toBe('3 of 6 seats open');
     expect(availability(empty)).toBe('All 6 seats open');
     expect(availability(table('Solo', { seated: 1, seats: 2 }))).toBe('1 of 2 seats open');
     expect(availability(duel)).toBe('Table full');
+    expect(availability(micro, true)).toBe('3 of 6 open');
+    expect(availability(duel, true)).toBe('Table full');
   });
 
   it('keeps overflow at the same stake without duplicating or dropping a game', () => {

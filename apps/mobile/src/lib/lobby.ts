@@ -12,7 +12,7 @@ export interface LobbyFilters {
   openOnly: boolean;
   /** Only tables with a friend seated. */
   friendsOnly: boolean;
-  /** Matches the table's or the group's name. */
+  /** Matches a table, group or seated friend's name. */
   query: string;
 }
 export const NO_FILTERS: LobbyFilters = { game: null, stakes: [], seats: null, openOnly: false, friendsOnly: false, query: '' };
@@ -60,7 +60,10 @@ export function filterTables(tables: TableSummary[], f: LobbyFilters, friendsAt:
     .filter((t) => f.seats === null || t.config.seats === f.seats)
     .filter((t) => !f.openOnly || !isFull(t))
     .filter((t) => !f.friendsOnly || friendCount(t) > 0)
-    .filter((t) => query === '' || t.config.name.toLowerCase().includes(query) || t.groupName.toLowerCase().includes(query))
+    .filter((t) =>
+      query === '' || t.config.name.toLowerCase().includes(query) || t.groupName.toLowerCase().includes(query)
+      || friendsAt.get(t.id)?.some(({ user }) =>
+        user.displayName.toLowerCase().includes(query) || ('@' + user.username.toLowerCase()).includes(query)))
     .sort((a, b) =>
       friendCount(b) - friendCount(a)
       || Number(isFull(a)) - Number(isFull(b))

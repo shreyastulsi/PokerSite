@@ -8,9 +8,9 @@ import { colors, radius, space } from '@/theme';
  * is itself a list that scrolls (the table chat), because a list inside a scroll view of the same direction loses
  * its windowing and React Native reports an error.
  */
-export function Sheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode; scroll?: boolean }) {
+export function Sheet(props: { visible: boolean; title: string; onClose: () => void; onDismiss?: () => void; children: ReactNode; scroll?: boolean }) {
   return (
-    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose} onDismiss={props.onDismiss}>
       <Pressable style={styles.backdrop} onPress={props.onClose} accessibilityLabel="Close" />
       <View style={styles.sheet} accessibilityViewIsModal>
         <View style={styles.header}>

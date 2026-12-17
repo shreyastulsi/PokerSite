@@ -28,6 +28,7 @@ describe('the ready-made tables', () => {
   });
 
   it('adds playable games across the floor without reusing a development account', () => {
+    expect(new Set(FLOOR_TABLES.map(t => t.name)).size).toBe(37);
     const original = phones();
     const numbers = new Set([...original.values()].map(botPhone));
     const handles = new Set([...original.keys()].map(botUsername));
@@ -49,9 +50,9 @@ describe('the ready-made tables', () => {
     const config = loadConfig({});
     const games = FLOOR_TABLES.filter(t => config.stakes[t.stake!]?.bigBlind === 200);
     const limits = games.map(t => t.buyInBB ?? [config.buyIn.minBigBlinds, config.buyIn.maxBigBlinds]);
-    expect(limits.filter(([lo, hi]) => lo === 20 && hi === 50)).toHaveLength(2);
-    expect(limits.filter(([lo, hi]) => lo === 40 && hi === 200)).toHaveLength(3);
-    expect(limits.filter(([lo, hi]) => lo === 100 && hi === 300)).toHaveLength(2);
+    expect(limits.filter(([lo, hi]) => lo === 20 && hi === 50)).toHaveLength(4);
+    expect(limits.filter(([lo, hi]) => lo === 40 && hi === 200)).toHaveLength(4);
+    expect(limits.filter(([lo, hi]) => lo === 100 && hi === 300)).toHaveLength(4);
   });
 
   it('leaves the numbers of robots that already exist alone', () => {

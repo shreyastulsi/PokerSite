@@ -11,17 +11,24 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Image } from 'expo-image';
-import type { TableSummary } from '@poker/protocol';
+import type { Friend, TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
-import { Txt } from '@/components/ui';
-import { Crossing, FloorSurface, RidgeMark } from './FloorSurface';
-import { availability, buyIn, gameName, floorPages, floorDimensions, type FloorGroup } from '@/lib/floor';
-import { themeName } from '@/theme';
-import { Snow } from '@/components/Weather';
-import { useWeather } from '@/lib/weather';
+import { Crossing, FloorSurface } from './FloorSurface';
+import {
+  availability,
+  buyIn,
+  formatLabel,
+  gameName,
+  floorPages,
+  floorDimensions,
+  type FloorGroup,
+} from '@/lib/floor';
+import { colors, themeName } from '@/theme';
+import { alpha } from '@/lib/colorMix';
 
 import { furniture } from './floorModels';
 const night = themeName === 'dark';
+const stakeColor = night ? colors.positive : colors.accent;
 function model(t: TableSummary, far: boolean) {
   const models = furniture[night ? 'night' : 'day'][far ? 'far' : 'near'];
   const { bigBlind, game, seats } = t.config;
@@ -41,6 +48,8 @@ function model(t: TableSummary, far: boolean) {
 export type FloorActions = {
   groups: FloorGroup[];
   mine: Set<string>;
+  numbers: Map<string, string>;
+  friendsAt: Map<string, Friend[]>;
   jump?: { key: string };
   animate: boolean;
   open: (t: TableSummary) => void;
@@ -52,7 +61,9 @@ function FloorTable({
   art,
   far,
   compact,
-  tiny,
+  friends,
+  rowHasFriends,
+  number,
   group,
   open,
   preview,
@@ -62,19 +73,22 @@ function FloorTable({
   art: number;
   far: boolean;
   compact: boolean;
-  tiny: boolean;
+  friends?: Friend[];
+  rowHasFriends: boolean;
+  number?: string;
   group: FloorGroup;
   mine: boolean;
 }) {
   const c = t.config;
-  const seats = mine ? 'Your seat' : availability(t);
+  const seats = mine ? 'Your seat' : availability(t, compact);
+  const who = friends?.map((f) => f.user.displayName).join(', ');
   const full = t.seated >= c.seats && !mine;
   return (
     <View style={{ width: '100%' }}>
       <Pressable
         testID={'table-card-' + t.id}
         accessibilityRole="button"
-        accessibilityLabel={`Open ${c.name}, ${t.groupName}, ${group.title}, ${gameName(t)}, ${seats}, buy-in ${buyIn(t)}`}
+        accessibilityLabel={`Open ${number}, ${c.name}, ${t.groupName}, ${group.title}, ${gameName(t)}, ${seats}, buy-in ${buyIn(t)}${who ? ', friends: ' + who : ''}`}
         style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
         onPress={() => open(t)}
       >
@@ -85,34 +99,50 @@ function FloorTable({
             style={{ width: art, height: art * 0.68, opacity: far ? 0.95 : 1 }}
           />
         )}
-        <View style={[styles.tag, compact && { paddingVertical: 4, paddingLeft: 7, paddingRight: 30 }]}>
-          <Txt numberOfLines={compact ? 1 : 2} style={styles.name}>
-            {c.name}
-          </Txt>
-          {!tiny && (
-            <Txt numberOfLines={1} variant="tiny" style={styles.sub}>
-              {gameName(t)}
-            </Txt>
-          )}
+        <View
+          style={[
+            styles.tag,
+            compact && { paddingVertical: 4, paddingLeft: 7 },
+            rowHasFriends && { minHeight: compact ? 58 : 66 },
+            !!who && { borderColor: colors.accent },
+          ]}
+        >
           <Text
             adjustsFontSizeToFit
-            minimumFontScale={0.86}
+            minimumFontScale={0.84}
             maxFontSizeMultiplier={1.15}
             numberOfLines={1}
-            style={[styles.available, compact && { fontSize: 11 }, full && styles.full]}
+            style={[styles.available, compact && { fontSize: 12 }, full && { color: colors.textDim }]}
           >
             {seats}
           </Text>
+          <Text
+            adjustsFontSizeToFit
+            minimumFontScale={0.84}
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            style={[styles.sub, compact && { fontSize: 10.5 }]}
+          >
+            {number} {formatLabel(t)}
+          </Text>
+          {!!who && (
+            <View style={styles.who}>
+              <Icon name="social" color={colors.accent} size={14} />
+              <Text style={styles.friend} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+                {who}
+              </Text>
+            </View>
+          )}
         </View>
       </Pressable>
       <Pressable
         testID={'preview-' + t.id}
         accessibilityRole="button"
-        accessibilityLabel={'Preview ' + c.name}
+        accessibilityLabel={'Preview ' + number + ', ' + c.name}
         onPress={() => preview(t)}
         style={styles.eye}
       >
-        <Icon name="eye" color={night ? '#9CF0E5' : '#096069'} size={18} />
+        <Icon name="eye" color={colors.accent} size={18} />
       </Pressable>
     </View>
   );
@@ -129,21 +159,8 @@ type PanelProps = FloorActions & {
 type ScrollHandle = React.ComponentRef<typeof ScrollView>;
 const webSnap =
   Platform.OS === 'web' ? ({ scrollSnapAlign: 'start', scrollSnapStop: 'always' } as ViewStyle) : undefined;
-const tint = night ? '#D1F7FF' : '#0A4159';
-
-function Step({
-  name,
-  disabled,
-  onPress,
-  vertical,
-  back,
-}: {
-  name: string;
-  disabled: boolean;
-  onPress: () => void;
-  vertical?: boolean;
-  back?: boolean;
-}) {
+function Step({ back, disabled, onPress }: { back?: boolean; disabled: boolean; onPress: () => void }) {
+  const name = back ? 'Lower stakes' : 'Higher stakes';
   return (
     <Pressable
       testID={name}
@@ -151,21 +168,12 @@ function Step({
       accessibilityLabel={name}
       disabled={disabled}
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [
-        styles.step,
-        vertical && styles.vertical,
-        { opacity: disabled ? 0.48 : pressed ? 0.55 : 1 },
-      ]}
+      style={({ pressed }) => [styles.step, { opacity: disabled ? 0.32 : pressed ? 0.55 : 1 }]}
       onPress={onPress}
     >
-      <View style={{ transform: [{ rotate: vertical ? (back ? '90deg' : '-90deg') : back ? '180deg' : '0deg' }] }}>
-        <Icon name="go" color={tint} size={18} />
+      <View style={{ transform: [{ rotate: back ? '90deg' : '-90deg' }] }}>
+        <Icon name="go" color={stakeColor} size={22} />
       </View>
-      {vertical && (
-        <Text style={styles.direction} maxFontSizeMultiplier={1.25}>
-          {back ? 'Lower' : 'Higher'}
-        </Text>
-      )}
     </Pressable>
   );
 }
@@ -188,7 +196,8 @@ function Stake(props: PanelProps) {
       setCurrent(pageIndex);
     }
   }, [width, current, pageIndex]);
-  const turn = (delta: number) => scroll.current?.scrollTo({ x: width * (pageIndex + delta), animated: animate });
+  // Keep the current dot in view, even with many pages at one stake.
+  const firstDot = Math.max(0, Math.min(pageIndex - 2, pages.length - 5));
   const { compact, space, controls } = layout;
   return (
     <View style={[{ width, height }, webSnap]} testID={'stake-' + group.key}>
@@ -219,7 +228,7 @@ function Stake(props: PanelProps) {
             fontScale,
             multiple,
           );
-          const tiny = art < 64;
+
           return (
             <View
               key={p.key}
@@ -250,7 +259,9 @@ function Stake(props: PanelProps) {
                             art={r === 0 && p.games.length > 2 ? farArt : art}
                             far={r === 0 && p.games.length > 2}
                             compact={compact}
-                            tiny={tiny}
+                            friends={props.friendsAt.get(t.id)}
+                            rowHasFriends={games.some((game) => props.friendsAt.has(game.id))}
+                            number={props.numbers.get(t.id)}
                             mine={props.mine.has(t.id)}
                             open={props.open}
                             preview={props.preview}
@@ -274,15 +285,27 @@ function Stake(props: PanelProps) {
       >
         {multiple && (
           <View style={styles.pager}>
-            <Step back name="Previous page" disabled={pageIndex === 0} onPress={() => turn(-1)} />
-            <Text style={styles.pageNumber} maxFontSizeMultiplier={1.2}>
-              Page {pageIndex + 1} of {pages.length}
-            </Text>
-            <Step name="Next page" disabled={pageIndex === pages.length - 1} onPress={() => turn(1)} />
+            {pages.slice(firstDot, firstDot + 5).map((p, i) => {
+              const target = firstDot + i;
+              const selected = target === pageIndex;
+              return (
+                <Pressable
+                  key={p.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Page ${target + 1} of ${pages.length}, ${p.range} buy-in`}
+                  testID={`floor-page-${group.key}-${target + 1}`}
+                  style={styles.dotTarget}
+                  onPress={() => scroll.current?.scrollTo({ x: width * target, animated: animate })}
+                >
+                  <View style={[styles.dot, selected && styles.currentDot]} />
+                </Pressable>
+              );
+            })}
           </View>
         )}
-        <View style={styles.rail}>
-          <Step vertical back name="Lower stakes" disabled={!index} onPress={() => go(index - 1)} />
+        <View style={[styles.rail, { height: compact ? 56 : 64 }]}>
+          <Step back disabled={!index} onPress={() => go(index - 1)} />
           <Pressable
             accessibilityRole="button"
             testID={'plaque-' + group.key}
@@ -290,22 +313,17 @@ function Stake(props: PanelProps) {
             onPress={props.choose}
             style={({ pressed }) => [styles.plaque, { opacity: pressed ? 0.75 : 1 }]}
           >
-            <View style={styles.inlay}>
-              {!compact && <RidgeMark />}
+            <View style={styles.price}>
               <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.13} style={styles.stakes}>
                 {group.title}
               </Text>
-              <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.detail}>
-                {page.range} buy-in
-              </Text>
+              <Text style={styles.chevron}>⌄</Text>
             </View>
+            <Text adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.detail}>
+              {page.range} buy-in
+            </Text>
           </Pressable>
-          <Step
-            vertical
-            name="Higher stakes"
-            disabled={index === groups.length - 1}
-            onPress={() => go(index + 1)}
-          />
+          <Step disabled={index === groups.length - 1} onPress={() => go(index + 1)} />
         </View>
       </View>
     </View>
@@ -314,7 +332,7 @@ function Stake(props: PanelProps) {
 
 export function PokerFloor(props: FloorActions & { choose: () => void }) {
   const { groups, jump, animate } = props;
-  const weather = useWeather();
+
   const [size, setSize] = useState({ width: 0, height: 0 });
   const { width, height } = size;
   const scroll = useRef<ScrollHandle>(null);
@@ -353,7 +371,9 @@ export function PokerFloor(props: FloorActions & { choose: () => void }) {
     lastJump.current = jump;
     active.current = groups[to].key;
     setIndex(to);
-    go(to, !!selected && animate);
+    // Native paging animates directly. Long web scrolls can stop mid-level
+    // when scroll snapping meets a modal closing, so jump directly on web.
+    go(to, !!selected && animate && Platform.OS !== 'web');
   }, [jump, geometry, width, height, groups, animate, go]);
   return (
     <View onLayout={(e) => setSize(e.nativeEvent.layout)} style={styles.frame} testID="poker-floor">
@@ -402,87 +422,62 @@ export function PokerFloor(props: FloorActions & { choose: () => void }) {
             })}
         </Animated.ScrollView>
       )}
-      {weather && animate && !night && height > 0 && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Snow width={width} height={height} layered count={14} />
-        </View>
-      )}
     </View>
   );
 }
 const styles = StyleSheet.create({
-  frame: { flex: 1, overflow: 'hidden', backgroundColor: night ? '#111E46' : '#DAF1FA' },
+  frame: { flex: 1, overflow: 'hidden' },
   tag: {
     width: '100%',
+    minHeight: 48,
+    justifyContent: 'center',
     paddingLeft: 10,
-    paddingRight: 35,
+    paddingRight: 40,
     paddingVertical: 7,
-    borderRadius: 13,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: night ? '#ADDEF039' : '#FFFFFFBA',
-    backgroundColor: night ? '#051A27E3' : '#F4FCFFF0',
+    borderColor: alpha(colors.border, 0.75),
+    backgroundColor: alpha(colors.surface, 0.8),
   },
-  name: { fontSize: 13, fontWeight: '800', color: night ? '#F8FBFF' : '#082E3A' },
-  sub: { marginTop: 1, color: night ? '#B6DDE1' : '#365A68' },
-  available: { marginTop: 3, fontWeight: '800', fontSize: 12, color: night ? '#81F3D7' : '#00604E' },
-  full: { color: night ? '#B6DDE1' : '#365A68' },
+  sub: { marginTop: 2, color: colors.textDim, fontSize: 11.5, fontWeight: '600' },
+  available: { fontWeight: '800', fontSize: 13, color: colors.text },
+  who: { flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 2 },
+  friend: { fontWeight: '700', fontSize: 12, color: colors.accent, flex: 1 },
   eye: {
     position: 'absolute',
     right: 0,
-    bottom: 7,
+    bottom: 2,
     height: 44,
-    width: 34,
+    width: 40,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  vertical: {
-    backgroundColor: night ? '#061F32C9' : '#EBFAFFD9',
-    paddingVertical: 7,
-    borderRadius: 14,
-    minWidth: 61,
-  },
-  pager: {
-    backgroundColor: night ? '#061F32D6' : '#EBFAFFF5',
-    borderRadius: 18,
-    flexDirection: 'row',
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 3,
-  },
-  pageNumber: { fontSize: 12, fontWeight: '700', color: tint, fontVariant: ['tabular-nums'] },
+  pager: { flexDirection: 'row', height: 34, alignItems: 'center', justifyContent: 'center' },
+  dotTarget: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 7, height: 7, borderRadius: 5, backgroundColor: alpha(colors.textDim, 0.5) },
+  currentDot: { width: 21, backgroundColor: stakeColor },
   rail: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    width: '100%',
-    maxWidth: 430,
-    paddingHorizontal: 12,
+    width: '88%',
+    maxWidth: 382,
+    borderWidth: 1,
+    borderColor: night ? alpha(stakeColor, 0.42) : colors.border,
+    borderRadius: 20,
+    backgroundColor: alpha(colors.surface, 0.89),
   },
-  step: { minHeight: 40, minWidth: 54, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  direction: { fontSize: 11, fontWeight: '700', color: tint },
+  step: { alignItems: 'center', justifyContent: 'center', width: 60, height: '100%' },
   plaque: {
-    padding: 3,
-    borderRadius: 17,
-    borderWidth: 1.3,
-    borderColor: '#D8B679',
-    backgroundColor: '#082C3C',
     flex: 1,
-    maxWidth: 216,
-    boxShadow: '0px 4px 10px #00152940',
-  },
-  inlay: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#EBD09B66',
-    borderRadius: 13,
-    paddingHorizontal: 4,
-    paddingVertical: 6,
-    gap: 1,
+    minHeight: 44,
+    borderColor: night ? alpha(stakeColor, 0.42) : colors.border,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
   },
-  stakes: { color: '#FFF6DE', fontWeight: '800', fontSize: 20, fontVariant: ['tabular-nums'] },
-  detail: { color: '#D7F3F4', fontSize: 12, fontWeight: '600' },
+  price: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chevron: { color: stakeColor, fontSize: 15, fontWeight: '700' },
+  stakes: { color: stakeColor, fontWeight: '800', fontSize: 18, fontVariant: ['tabular-nums'] },
+  detail: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
 });

@@ -3,13 +3,13 @@ import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
 import { humanThinkMs, runItTwiceMs } from './pace';
-import { EXTRA_FLOOR_GAMES, FLOOR_TABLES, GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
+import { BUSY_FLOOR_GAMES, EXTRA_FLOOR_GAMES, FLOOR_TABLES, RANGE_FLOOR_GAMES, GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
 
 export interface CrewOptions {
   /** The server, for example http://localhost:8787. */
   url: string;
   floorOnly?: boolean;
-  subset?: 'ranges' | 'extra';
+  subset?: 'ranges' | 'extra' | 'busy';
   /** 'check' also seats the robots that stand in for people, so every table plays with nobody watching. */
   mode: 'play' | 'check';
   /**
@@ -144,7 +144,8 @@ export class Crew {
   private get lineup() {
     if (!this.options.floorOnly) return TABLES;
     if (this.options.subset === 'extra') return EXTRA_FLOOR_GAMES;
-    return this.options.subset === 'ranges' ? FLOOR_TABLES.filter(t => t.buyInBB) : FLOOR_TABLES;
+    if (this.options.subset === 'busy') return BUSY_FLOOR_GAMES;
+    return this.options.subset === 'ranges' ? RANGE_FLOOR_GAMES : FLOOR_TABLES;
   }
   get tableNames(): string[] { return this.lineup.map((t) => t.name); }
   get robotCount(): number { return new Set(this.agents.map((agent) => agent.client)).size; }

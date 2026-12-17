@@ -13,7 +13,7 @@ import { Crew } from './crew';
  *                                    human pace the robots keep by default (see pace.ts)
  *   ADMIN_TOKEN=dev-admin-token      the server's admin token, used to make some robots friends of each person who signs up
  */
-const subset = process.argv.includes('--floor-ranges') ? 'ranges' : process.argv.includes('--floor-extra') ? 'extra' : undefined;
+const subset = (['busy', 'ranges', 'extra'] as const).find(key => process.argv.includes('--floor-' + key));
 const floorOnly = !!subset || process.argv.includes('--floor');
 const url = (process.env.BOTS_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
