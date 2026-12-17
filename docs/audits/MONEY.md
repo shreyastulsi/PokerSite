@@ -1,0 +1,26 @@
+Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
+
+# MONEY
+
+| ID | Claim | Verification | Evidence | Severity | Gate |
+|---|---|---|---|---|---|
+| MONEY-01 | Atomic zero sum per transfer in signed whole safe cents, application and deferred DB enforcement | apps/server/test/wallet/ledger.test.ts + apps/server/src/wallet/ledger.ts postTransfer | Rollback, bounds and sum | Blocker | G1 |
+| MONEY-02 | Only entry trigger changes balances and identities stay fixed | apps/server/test/wallet/ledger.test.ts + 001_ledger_core.sql wallet_account_guard | Direct change and account guard assertions | Blocker | G1 |
+| MONEY-03 | Entries, transfers, audits, settlements and status events append only per §3 | apps/server/test/wallet/ledger.test.ts + migrations 001–003 | Operation matrix including truncate on core three | High | G1 |
+| MONEY-04 | Cash, held, pending and escrow never negative, frozen permits credits only and closed refuses entries | apps/server/test/wallet/ledger.test.ts + apps/server/test/wallet/tables.test.ts | Lock and check constraints, rejected debits | Blocker | G1 |
+| MONEY-05 | Identical requests replay once before guards, changed hashes fail, derived postings unique per §17 | apps/server/test/wallet/tables.test.ts + apps/server/src/wallet/ledger.ts postTransfer | Key lengths, replay and conflict | High | G1 |
+| MONEY-06 | No rake, escrow touches only escrow or cash, estimate only 5% capped at $3 on flops | apps/server/test/wallet/tables.test.ts + apps/server/src/config.ts loadConfig + apps/server/src/app/history.ts | Commit constraint and estimate | Blocker | G1 |
+| MONEY-07 | PLAY and USD separate by entry, account and table, no PLAY withdrawals | apps/server/test/wallet/ledger.test.ts + apps/server/test/wallet/views.test.ts | Currency assertions | Blocker | G1 |
+| MONEY-08 | Unique session funded before chips, guarded between-hand top-ups, exact full Leave and zero bust close, rebuy within 60s | apps/server/test/wallet/tables.test.ts + apps/server/src/tables/manager.ts + apps/server/test/app/table.test.ts | Balances, mismatch, new session | High | G1 |
+| MONEY-09 | One ordered settlement per hand including zero deltas, stable stored ID, failed settlement stops play and retries or alerts | apps/server/src/tables/manager.ts + apps/server/test/wallet/tables.test.ts | Persist, settle, refusal order | High | G1 |
+| MONEY-10 | Disconnect, shutdown and abrupt restart void unfinished hands and restore all committed escrow once | apps/server/src/start.ts startServer + apps/server/src/tables/manager.ts + apps/server/test/app/table.test.ts | Recovery totals | Blocker | G1 |
+| MONEY-11 | Consistent read-only reconciliation detects all §13 discrepancies including incomplete seat reports and admin route compares live stacks | apps/server/test/wallet/reconcile.test.ts + apps/server/src/wallet/reconcile.ts + apps/server/src/http.ts | Mismatch classes and completeness | High | G1 |
+| MONEY-12 | Robot exits conserve grants, payouts, escrow, Ctrl+C returns stacks | npm run bots:check + apps/bots/src/crew.ts | Totals and exit path | High | G1 |
+| MONEY-13 | PLAY default, USD funding and adjustments disabled, eligibility fails closed, mock start restricted, robots and setup refuse money mode | apps/server/src/start.ts + apps/server/test/wallet/play-money.test.ts + apps/bots/src/play.ts + apps/server/src/http.ts | Static switch matrix only | High | G1 |
+| MONEY-14 | Faucet caps rolling grants, server 5 × 100000 cents vs wallet default 1000000, suspension and exclusion honored | apps/server/test/wallet/play-money.test.ts + apps/server/src/start.ts | Cap and reset | High | G2 |
+| MONEY-15 | Limits and breaks enforce wallet §10 and §19 windows, decrease, delayed confirmation, timed acknowledgement, permanent exclusion, boundary stand-up and allowed protective actions (needs attorney) | apps/server/test/wallet/responsible-play.test.ts + apps/server/src/tables/manager.ts | Timers and action matrix | High | G3 |
+| MONEY-16 | USD quotes and every deposit, withdrawal, review, reversal, dispute, refund and fee transition follow §§4,6–8,15,19 (needs attorney) | apps/server/test/wallet/deposits.test.ts + apps/server/test/wallet/withdrawals.test.ts + apps/server/src/wallet/cashier.ts | Guard order, sums and status matrix, static only | High | G3 |
+| MONEY-17 | Adapter calls outside transactions, attempt records, failover, lookup, late and duplicate event handling, no token in output per §§2,9,14,18 | apps/server/src/wallet/cashier.ts + apps/server/src/wallet/adapters.ts | Recovery and token boundaries | High | G3 |
+| MONEY-18 | Holds, suspension, freeze, two-admin adjustments and atomic attributed audit per §11, safe paged views and typed errors per §§6,14 | apps/server/test/wallet/admin.test.ts + apps/server/test/wallet/views.test.ts + apps/server/src/wallet/errors.ts | Actors, reasons, balances and cursors | High | G2 |
+| MONEY-19 | Real Postgres and embedded schema, validation, UTC injected time and ordered locking match §§2,15–18,21 | apps/server/test/wallet/concurrency.test.ts + apps/server/src/db/pg.ts | Isolation and concurrent result | High | G3 |
+| MONEY-20 | All wallet §20 prerequisites present (needs attorney) | apps/server/src/wallet/README.md §20 versus apps/server/src/wallet/service.ts | List each missing dependency separately | High | G3 |
