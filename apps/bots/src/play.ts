@@ -13,6 +13,7 @@ import { Crew } from './crew';
  *                                    human pace the robots keep by default (see pace.ts)
  *   ADMIN_TOKEN=dev-admin-token      the server's admin token, used to make some robots friends of each person who signs up
  */
+const floorOnly = process.argv.includes('--floor');
 const url = (process.env.BOTS_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 let thinkMs: [number, number] | null;
@@ -39,7 +40,7 @@ async function session(): Promise<void> {
   const current = new Crew({
     // At a fixed pace the robots take three times as long with nobody seated, so an idle server is not kept busy.
     // The human pace is the same everywhere: a table looked at from the lobby should move like one with people at it.
-    url, mode: 'play', pace: thinkMs ? 'fixed' : 'human',
+    url, floorOnly, mode: 'play', pace: thinkMs ? 'fixed' : 'human',
     thinkMs: thinkMs ?? [250, 700], idleThinkMs: thinkMs ? [thinkMs[0] * 3, thinkMs[1] * 3] : [750, 2100], tickMs: 1000, actionSeconds: 20,
     // Nobody lets a clock run out here: to a person at the table it looks like the game has frozen.
     // The hands-off check still does it, to exercise the timeout rules.
@@ -51,8 +52,11 @@ async function session(): Promise<void> {
   console.log('Seating the robots:');
   await current.start();
   console.log('');
-  console.log('The robots are playing. Open the app: they are at tables in the main room and in three groups you can join,');
-  console.log('and some of them are already your friends.');
+  if (floorOnly) console.log('Additional floor games are running in the main room.');
+  else {
+    console.log('The robots are playing. Open the app: they are at tables in the main room and in three groups you can join,');
+    console.log('and some of them are already your friends.');
+  }
   console.log(thinkMs
     ? `They take ${thinkMs[0] / 1000} to ${thinkMs[1] / 1000} seconds over a move, and three times that while no person is seated.`
     : 'They play at a human pace: a second or two to fold, a few seconds to check or call, longer over a big bet. BOTS_THINK_MS=250-700 makes them quick.');

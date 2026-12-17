@@ -17,6 +17,7 @@
     "mobile": "npm run start -w @poker/mobile",
     "web": "npm run web -w @poker/mobile",
     "bots": "npm run start -w @poker/bots",
+    "bots:floor": "npm run start -w @poker/bots -- --floor",
     "bots:check": "npm run check -w @poker/bots"
   },
   "devDependencies": {

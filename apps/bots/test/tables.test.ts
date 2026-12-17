@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '@poker/server';
-import { LOUNGERS, TABLES, botPhone, botUsername } from '../src/tables';
+import { FLOOR_TABLES, LOUNGERS, TABLES, botPhone, botUsername } from '../src/tables';
 
 /** The phone number each robot signs in with, worked out the way the crew does it. */
 function phones(): Map<string, number> {
@@ -25,6 +25,23 @@ describe('the ready-made tables', () => {
     expect(new Set(numbers).size).toBe(numbers.length);
     // botPhone writes two digits, inside the range set aside for fiction.
     for (const n of numbers) { expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(100); expect(botPhone(n)).toMatch(/^20255501\d\d$/); }
+  });
+
+  it('adds playable games across the floor without reusing a development account', () => {
+    const original = phones();
+    const numbers = new Set(original.values());
+    const handles = new Set([...original.keys()].map(botUsername));
+    for (const table of FLOOR_TABLES) {
+      expect(table.bots.length).toBeGreaterThanOrEqual(2);
+      for (const bot of table.bots) {
+        expect(bot.phone).toBeLessThan(100);
+        expect(numbers.has(bot.phone!)).toBe(false);
+        expect(handles.has(botUsername(bot.name))).toBe(false);
+        numbers.add(bot.phone!);
+        handles.add(botUsername(bot.name));
+      }
+    }
+    expect(new Set(FLOOR_TABLES.map(t => t.stake)).size).toBe(loadConfig({}).stakes.length);
   });
 
   it('leaves the numbers of robots that already exist alone', () => {

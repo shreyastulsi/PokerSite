@@ -215,6 +215,35 @@ export const TABLES: TableSpec[] = [
   },
 ];
 
+// Separate, opt-in play-money crew. Explicit numbers keep these accounts
+// disjoint from the standard crew, loungers and independent QA logins.
+const floorLineup: [number, string, string, string, string?][] = [
+  [0, 'Creekside', 'ash', 'koa', 'ira'],
+  [1, 'Pine Run', 'otto', 'maxine', 'nell'],
+  [1, 'Birch Grove', 'beth', 'jett'],
+  [1, 'First Snow', 'hugo', 'edie', 'mica'],
+  [2, 'Blue Ice', 'jude', 'tia', 'rex'],
+  [2, 'Glacier Bay', 'leon', 'suki'],
+  [3, 'The Falls', 'luis', 'tess', 'ivan'],
+  [3, 'Snowbridge', 'gabi', 'leif'],
+  [3, 'Drift', 'bruno', 'imani', 'luca'],
+  [4, 'North Lodge', 'alex', 'glen'],
+  [4, 'Fireside', 'eden', 'opal'],
+  [4, 'The Terrace', 'pablo', 'aria', 'sol'],
+  [5, 'Fjord Club', 'dale', 'evan', 'vera'],
+  [5, 'Whitewater', 'jade', 'nick'],
+  [5, 'Blue Hour', 'ravi', 'sage', 'liv'],
+  [6, 'Aurora House', 'mila', 'erik', 'belle'],
+];
+
+export const FLOOR_TABLES: TableSpec[] = floorLineup.map(([stake, name, a, b, c], index) => ({
+  name, stake, purpose: 'panoramic floor demo',
+  settings: { game: index % 4 === 2 ? 'PLO4' : 'NLH', seats: index % 5 === 4 ? 9 : 6, runItTwice: 'off' },
+  bots: (c ? [a, b, c] : [a, b]).map((player, seat) => ({
+    name: player, style: seat === 0 ? 'caller' : 'mixed', phone: 49 + index * 3 + seat,
+  })),
+}));
+
 /**
  * Robots that never sit down. They are there so a friends list shows every state:
  * friends at a table (above), friends who are online but not playing, and friends who are offline.
@@ -245,7 +274,7 @@ export function botUsername(name: string): string {
 /** True for a username that belongs to one of the robots, whether or not it is signed in right now. Covers the "bot_" usernames of older data. */
 export function isBotUsername(username: string): boolean {
   if (username.startsWith('bot_')) return true;
-  return TABLES.some((table) => table.bots.some((bot) => botUsername(bot.name) === username)) || LOUNGERS.some((lounger) => botUsername(lounger.name) === username);
+  return [...TABLES, ...FLOOR_TABLES].some((table) => table.bots.some((bot) => botUsername(bot.name) === username)) || LOUNGERS.some((lounger) => botUsername(lounger.name) === username);
 }
 
 /** Robots sign in with numbers from the range set aside for fiction (555-0100 to 555-0199). */

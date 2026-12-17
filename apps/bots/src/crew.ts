@@ -3,11 +3,12 @@ import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
 import { humanThinkMs, runItTwiceMs } from './pace';
-import { GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
+import { FLOOR_TABLES, GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
 
 export interface CrewOptions {
   /** The server, for example http://localhost:8787. */
   url: string;
+  floorOnly?: boolean;
   /** 'check' also seats the robots that stand in for people, so every table plays with nobody watching. */
   mode: 'play' | 'check';
   /**
@@ -139,7 +140,8 @@ export class Crew {
     this.rng = options.rng ?? Math.random;
   }
 
-  get tableNames(): string[] { return TABLES.map((t) => t.name); }
+  private get lineup() { return this.options.floorOnly ? FLOOR_TABLES : TABLES; }
+  get tableNames(): string[] { return this.lineup.map((t) => t.name); }
   get robotCount(): number { return new Set(this.agents.map((agent) => agent.client)).size; }
 
   async start(): Promise<void> {
@@ -160,13 +162,19 @@ export class Crew {
 
     // Sign in, pass the location check, and make sure each robot has play money.
     let index = 0;
-    for (const table of TABLES) {
+    for (const table of this.lineup) {
       for (const spec of table.bots) {
         // Counted even when skipped, so a robot keeps the same phone number in both modes. A robot with a number of its own is not counted.
         if (spec.phone === undefined) index += 1;
         const phone = spec.phone ?? index;
         if (spec.checkOnly && mode !== 'check') continue;
-        const client = await BotClient.signIn(url, botPhone(phone), botUsername(spec.name));
+        // The floor crew uses its own fictional 555 block so it can run
+        // alongside the regular crew and local player accounts.
+        const number = this.options.floorOnly ? '303' + botPhone(phone).slice(3) : botPhone(phone);
+        const client = await BotClient.signIn(url, number, botUsername(spec.name));
+        if (this.options.floorOnly && client.name !== botUsername(spec.name)) {
+          throw new Error('A floor demo number already belongs to another account.');
+        }
         await introduce(client, spec.name, phone);
         const me = await client.api<Me>('POST', '/me/location', { latitude: 36.78, longitude: -119.42, accuracyMeters: 10, devState: 'CA' });
         if (!me.eligibility.canPlay) throw new Error(`${spec.name} may not play: ${me.eligibility.reason ?? 'the server refused its location'}`);
@@ -189,8 +197,8 @@ export class Crew {
       }
     }
     // Robots who play a second table. They share the one sign-in, so the server sees one player at two tables.
-    if (mode === 'play') {
-      for (const table of TABLES) {
+    if (mode === 'play' && !this.options.floorOnly) {
+      for (const table of this.lineup) {
         for (const name of table.guests ?? []) {
           const home = this.agents.find((agent) => agent.spec.name === name);
           if (!home) throw new Error(`${table.name} has a guest that is not a robot at another table: ${name}`);
@@ -207,7 +215,7 @@ export class Crew {
       }
     }
     // The robots that never sit. Only where people are expected: the hands-off check has no use for them.
-    if (mode === 'play') {
+    if (mode === 'play' && !this.options.floorOnly) {
       for (const lounger of LOUNGERS) {
         index += 1;
         const client = await BotClient.signIn(url, botPhone(index), botUsername(lounger.name));
@@ -239,7 +247,7 @@ export class Crew {
     }
 
     // Find each ready-made table in its group, or create it.
-    for (const table of TABLES) {
+    for (const table of this.lineup) {
       const seated = this.agents.filter((agent) => agent.table === table);
       const owner = seated[0];
       if (!owner) continue;
@@ -273,14 +281,14 @@ export class Crew {
       for (const agent of this.agents) void this.tend(agent);
       this.watchForStalls();
       this.ticks += 1;
-      if (this.options.mode === 'play') {
+      if (this.options.mode === 'play' && !this.options.floorOnly) {
         if (this.ticks % 5 === 0) void this.befriendPeople();
         void this.chatInAGroup();
         void this.postAStory();
       }
     }, this.options.tickMs);
     for (const agent of this.agents) void this.tend(agent);
-    if (this.options.mode === 'play') void this.befriendPeople();
+    if (this.options.mode === 'play' && !this.options.floorOnly) void this.befriendPeople();
   }
 
   /**

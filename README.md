@@ -34,6 +34,12 @@ In development the sign-in code is shown on screen (no text message is sent), lo
 
 The admin console is at `http://localhost:8787/admin`. The development token is `dev-admin-token`.
 
+## Browse the poker floor
+
+On mobile Home, swipe horizontally on **Floor** to move from the lowest blinds to the highest, or use **Stakes** to jump to a group. On the web the mouse wheel also pans. **List** shows the same filtered games and buy-ins in a compact directory. Tap a table to open it or use its eye button to preview a hand.
+
+For a populated local play-money floor, start the development server and run `npm run bots:floor` in another terminal. This adds 16 Main Room games across seven blind levels, including Hold’em and Omaha. The floor crew uses separate demo accounts and can run alongside `npm run bots`. Set `BOTS_URL` if the server runs on a port other than 8787. Ctrl+C stops this crew.
+
 ## Play against robots
 
 With the server running, fill the app with robots: thirteen tables at six blind levels, three public groups, and a ready-made friends list.

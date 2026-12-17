@@ -1,3 +1,4 @@
+import { floorGroups, planFloor, shoreline } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -109,5 +110,56 @@ describe('the friends grid on the home screen', () => {
     expect(friendsShown(five, 5, false)).toEqual({ shown: five, hidden: 0 });
     expect(friendsShown(five, 5, true)).toEqual({ shown: five, hidden: 0 });
     expect(friendsShown([], 5, false)).toEqual({ shown: [], hidden: 0 });
+  });
+});
+
+describe('panoramic floor and list', () => {
+  it('groups public and club games by actual blinds and holds their order as seats fill', () => {
+    const low = table('A', { group: 'Club' });
+    const games = [duel, micro, omaha, low, empty, { ...micro, id: 'gone', status: 'closed' as const }];
+    const groups = floorGroups(games);
+    expect(groups.map((g) => g.key)).toEqual(['5/10', '10/20', '25/50', '50/100']);
+    expect(ids(groups.flatMap((g) => g.games))).toEqual(['A', 'micro', 'empty', 'omaha', 'duel']);
+    low.seated = 6;
+    expect(ids(floorGroups(games)[0].games)).toEqual(['A', 'micro']);
+    expect(games[0]).toBe(duel);
+  });
+
+  it('shares a buy-in only when all games at the stake agree', () => {
+    const other = table('Other');
+    expect(floorGroups([micro, other])[0].range).toBe('$4–$20');
+    other.config.maxBuyIn = 3000;
+    expect(floorGroups([micro, other])[0].range).toBeNull();
+  });
+
+  it('expands horizontally without dropping games or clipping the bottom row', () => {
+    const games = Array.from({ length: 41 }, (_, i) => table('Game ' + i));
+    for (const [width, height, rows] of [[390, 590, 2], [320, 336, 1]]) {
+      const plan = planFloor(floorGroups(games), width, height, 1);
+      expect(plan.rows).toBe(rows);
+      const points = plan.zones[0].points;
+      expect(new Set(points.map((p) => p.t.id)).size).toBe(games.length);
+      for (const p of points) {
+        expect(p.left + plan.column).toBeLessThanOrEqual(plan.total);
+        expect(p.top + p.art * .68 + 59 + plan.horizon + plan.band).toBeLessThanOrEqual(height);
+      }
+    }
+  });
+
+  it('reaches the two ends of the shore and keeps a single filtered game centered', () => {
+    const high = table('High', { sb: 500, bb: 1000 });
+    const plan = planFloor(floorGroups([high, ...all]), 390, 595, 1);
+    const coast = shoreline(plan.zones, 390, 595);
+    expect(coast.stops[0]).toBe(0);
+    expect(coast.stops.at(-1)).toBeCloseTo(plan.total - 390);
+    expect(coast.offsets[0]).toBe(0);
+    expect(coast.offsets.at(-1)).toBe(390 - coast.imageWidth);
+    for (let i = 1; i < coast.stops.length; i++) {
+      expect(coast.stops[i]).toBeGreaterThan(coast.stops[i - 1]);
+      expect(coast.offsets[i]).toBeLessThanOrEqual(coast.offsets[i - 1]);
+    }
+    const solo = planFloor(floorGroups([high]), 390, 595, 1);
+    expect(solo.padding * 2 + solo.total).toBeCloseTo(390);
+    expect(shoreline(solo.zones, 390, 595).offsets).toEqual([390 - coast.imageWidth]);
   });
 });

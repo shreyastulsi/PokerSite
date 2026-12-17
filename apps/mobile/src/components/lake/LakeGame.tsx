@@ -135,7 +135,7 @@ function Preview({ table, width, worldHeight, friends, me, animate, onClose, act
   const state = status ?? (actor ? actor.displayName + ' to act' : data?.hand?.winners ? 'Hand complete' : data?.hand ? data.hand.street : 'Between hands');
   return (
     <View testID="lake-observe" style={{ paddingHorizontal: 12, paddingBottom: 20, gap: 9 }}>
-      <Pressable accessibilityLabel="Return to the cove" onPress={onClose}>{felt}</Pressable>
+      <Pressable accessibilityLabel="Close preview" onPress={onClose}>{felt}</Pressable>
       <View style={[glass, { padding: 13, gap: 8 }]}>
         <Row between>
           <Txt variant="h3" style={{ flex: 1 }}>{name}</Txt>
@@ -149,7 +149,7 @@ function Preview({ table, width, worldHeight, friends, me, animate, onClose, act
         {issue ? <Txt variant="small" tone="dim">{issue.text}</Txt> : null}
         <Row>
           {destination ? <Button small testID="lake-resolve" style={{ flex: 1 }} kind="secondary"
-            label={destination === '/location' ? 'Location' : 'Wallet'} onPress={() => router.push(destination)} />
+            label={destination === '/location' ? 'Location' : 'Wallet'} onPress={() => { onClose(); router.push(destination); }} />
             : <Txt variant="small" testID="lake-activity" numberOfLines={2} style={{ flex: 1, fontWeight: '700' }}>{state}</Txt>}
           <Button small testID="lake-enter" label={label} disabled={closed || !connected || !data} icon="go" onPress={go} />
         </Row>
