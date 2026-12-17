@@ -12,6 +12,7 @@ import { useStore } from '@/lib/store';
 import { colors, themeName } from '@/theme';
 import { Icon } from '@/components/Icons';
 import { Furniture } from './Resort';
+import { PlayingCard } from '@/components/PlayingCard';
 import { LiveFelt } from './LiveFelt';
 
 export const glass = {
@@ -66,7 +67,7 @@ function ActionLog({ data }: { data: PublicTable }) {
 
 interface Props {
   table: TableSummary; width: number; friends: Set<string>; me: Me; animate: boolean;
-  focused: boolean; onSelect: () => void; onClose: () => void; active: boolean; mine: boolean;
+  worldHeight?: number; focused: boolean; onSelect: () => void; onClose: () => void; active: boolean; mine: boolean;
 }
 
 // The lake uses the directory summary alone. Live data is fetched only
@@ -104,7 +105,7 @@ export function LakeGame(props: Props) {
   );
 }
 
-function Preview({ table, width, friends, me, animate, onClose, active, mine }: Props) {
+function Preview({ table, width, worldHeight, friends, me, animate, onClose, active, mine }: Props) {
   const connected = useStore((s) => s.connected);
   const timing = useStore((s) => s.config?.runOut);
   const raw = useLiveTable(table.id, active);
@@ -123,7 +124,13 @@ function Preview({ table, width, friends, me, animate, onClose, active, mine }: 
   const seats = open ? open + ' open' : 'Full';
   const status = !connected ? 'Reconnecting…' : closed ? 'Closed' : !data ? (slow ? 'Preview unavailable' : 'Connecting…') : null;
   const name = c.name;
-  const felt = <LiveFelt data={data} width={width} count={c.seats} omaha={c.game === 'PLO4'} friends={friends} animate={animate} />;
+  const felt = worldHeight ? (
+    <View style={{ height:worldHeight*.5, alignItems:'center', justifyContent:'center' }}>
+      {data?.hand?.boards.map((board,i)=><View key={i} style={{flexDirection:'row',gap:1}}>
+        {board.map(card=><PlayingCard key={card} card={card} width={Math.min(24,width*.071)} />)}
+      </View>)}
+    </View>
+  ) : <LiveFelt data={data} width={width} count={c.seats} omaha={c.game === 'PLO4'} friends={friends} animate={animate} />;
   const issue = !mine && open ? seatIssue(me, c.minBuyIn) : null;
   const go = () => { onClose(); router.push(`/table/${table.id}`); };
   const destination = issue?.route;

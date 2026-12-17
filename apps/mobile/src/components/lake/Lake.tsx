@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { type Friend, type GroupSummary, type Me, type TableSummary } from '@poker/protocol';
+import { formatCents, type Friend, type GroupSummary, type Me, type TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
 import { Sheet } from '@/components/Sheet';
 import { FilterChoices, type LobbyControls } from '@/components/TableBrowser';
@@ -18,6 +18,7 @@ import { colors, themeName } from '@/theme';
 import { Snow } from '@/components/Weather';
 import { useWeather } from '@/lib/weather';
 import { projectDock, MapViewport, Terrain, Travel, useTravel } from './Camera';
+import { LakeWorld } from './world/LakeWorld';
 import { Paths } from './Resort';
 import { glass, LakeGame, SeatLink } from './LakeGame';
 
@@ -83,6 +84,7 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
   usePoll(groups.reload, 16000);
   const main = groups.data?.mine.find((g) => g.isDefault)?.id;
   const config = useStore((s) => s.config);
+  const [flat, setFlat] = useState(false);
   const [panel, setPanel] = useState<'filters' | 'places' | null>(null);
   const [preferred, setPreferred] = useState<string>();
   const [wide, setWide] = useState<boolean>();
@@ -156,6 +158,10 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
   const capacity = scene === framing.scene && framing.capacity && nearby.length ? framing.capacity : nearby.length;
   if (scene !== framing.scene || JSON.stringify(slots) !== JSON.stringify(framing.slots)) setFraming({ scene, slots, capacity });
   const { spots, stage } = lakeSpots(slots, width, size.height, fontScale, capacity);
+  const useWorld = !flat && size.width > 0 && size.height > 0 && fontScale <= 1.28 && size.height >= 420;
+  const firstConfig = home?.tables[0]?.config;
+  const sharedPrice=firstConfig && !home?.club && home?.tables.every(({config}) =>
+    config.minBuyIn===firstConfig.minBuyIn && config.maxBuyIn===firstConfig.maxBuyIn);
   const total = chosen ? visible.length : pages.length;
   const anchor = home?.club ? [.71,.39] : anchors[home?.rank ?? 0] ?? anchors[0];
   const pageLabel = pages.length > 1 ? ' · ' + (pages.indexOf(here) + 1) + '/' + pages.length : '';
@@ -175,12 +181,12 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
       {map && home && !failed && !loading && <View style={StyleSheet.absoluteFill}>
         <LakeMap homes={homes} mine={mineIds} pick={pick} clubs={() => setPanel('places')} />
       </View>}
-      {weather && animate && foreground && themeName === 'light' && !chosen && <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {weather && animate && foreground && themeName === 'light' && (map || !useWorld) && !chosen && <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Snow width={screenWidth} height={screenHeight} count={19} layered />
       </View>}
-      <SafeAreaView pointerEvents="box-none" edges={['top', 'left', 'right']} style={styles.safe}>
+      <SafeAreaView pointerEvents="box-none" edges={['top', 'left', 'right']} style={[styles.safe, useWorld && !map && { paddingBottom: 0 }]}>
         <View pointerEvents="box-none" style={styles.inner}>
-          <View style={styles.masthead}>
+          <View style={[styles.masthead, useWorld && !map && { marginBottom:0,borderBottomLeftRadius:0,borderBottomRightRadius:0 }]}>
             <View pointerEvents="none" style={styles.crown} />
             {header}
             <Row style={styles.tools} gap={0}>
@@ -204,7 +210,12 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
                   <View style={styles.divider} />
                   {canStep && move(-1)}
                   <Pressable testID="lake-destinations" style={styles.place} accessibilityRole="button" onPress={() => setPanel('places')}>
-                    <Txt style={[styles.bold, { fontSize: compact || canStep ? 12 : 15 }]} numberOfLines={1}>{title}</Txt>
+                    <View style={{ flexShrink:1 }}>
+                      <Txt style={[styles.bold, { fontSize: compact || canStep ? 12 : 15 }]} numberOfLines={1}>{title}</Txt>
+                      {sharedPrice && firstConfig && !chosen && !canStep && <Txt variant="tiny" tone="dim" numberOfLines={1}>
+                        {formatCents(firstConfig.minBuyIn)}–{formatCents(firstConfig.maxBuyIn)} buy-in
+                      </Txt>}
+                    </View>
                     <View style={{ transform: [{rotate:'90deg'}] }}><Icon name="go" size={13} color={colors.text} /></View>
                   </Pressable>
                   {canStep && move(1)}
@@ -234,20 +245,28 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
               {map ? <View pointerEvents="none" style={styles.stage} /> : (
                 <Travel step={step} farther={back}>
                   <View style={styles.stage} onLayout={(e) => resize(e.nativeEvent.layout)}>
-                    <ScrollView scrollEnabled={!!chosen || stage > size.height} contentContainerStyle={chosen ? undefined : { height: stage }}
-                      keyboardShouldPersistTaps="handled">
-                      {!chosen && <Paths width={width} height={stage} spots={spots}
-                        dockX={width/2 + dock.dx} dockY={size.height + 16 - dock.fromBottom + (mine.length ? 52 : 0)} />}
-                      {(chosen ? [chosen] : nearby).map((t) => {
-                        const spot = spots.find(s => s.id === t.id)!;
-                        return <View key={t.id} style={chosen ? styles.stage : {
-                          position: 'absolute', left: spot.x - spot.w/2, top: spot.top, width: spot.w,
-                        }}>
-                          <LakeGame table={t} active={live} friends={friendIds} me={me} animate={animate} mine={mineIds.includes(t.id)}
-                            width={chosen ? Math.min(width - 24, 392) : spot.w} focused={!!chosen} onSelect={() => focus(t)} onClose={back} />
-                        </View>;
-                      })}
-                    </ScrollView>
+                    {useWorld ? <LakeWorld showPrice={!sharedPrice || canStep} width={width} height={size.height} active={live} animate={animate} weather={weather}
+                      tables={nearby} slots={slots} capacity={capacity} chosen={chosen?.id} select={focus} mine={mineIds} fallback={()=>setFlat(true)}>
+                      {chosen && <ScrollView keyboardShouldPersistTaps="handled">
+                        <LakeGame table={chosen} active={live} friends={friendIds} me={me} animate={animate} mine={mineIds.includes(chosen.id)}
+                          width={width-24} worldHeight={size.height} focused onSelect={()=>focus(chosen)} onClose={back} />
+                      </ScrollView>}
+                    </LakeWorld> : (
+                      <ScrollView scrollEnabled={!!chosen || stage > size.height} contentContainerStyle={chosen ? undefined : { height: stage }}
+                        keyboardShouldPersistTaps="handled">
+                        {!chosen && <Paths width={width} height={stage} spots={spots}
+                          dockX={width/2 + dock.dx} dockY={size.height + 16 - dock.fromBottom + (mine.length ? 52 : 0)} />}
+                        {(chosen ? [chosen] : nearby).map((t) => {
+                          const spot = spots.find(s => s.id === t.id)!;
+                          return <View key={t.id} style={chosen ? styles.stage : {
+                            position: 'absolute', left: spot.x - spot.w/2, top: spot.top, width: spot.w,
+                          }}>
+                            <LakeGame table={t} active={live} friends={friendIds} me={me} animate={animate} mine={mineIds.includes(t.id)}
+                              width={chosen ? Math.min(width - 24, 392) : spot.w} focused={!!chosen} onSelect={() => focus(t)} onClose={back} />
+                          </View>;
+                        })}
+                      </ScrollView>
+                    )}
                   </View>
                 </Travel>
               )}

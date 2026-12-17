@@ -35,18 +35,18 @@ export const Furniture = memo(function Furniture({ count, width }: { count: numb
           </LinearGradient>
           <RadialGradient id={id+'felt'} cx=".42" cy=".32" r=".77">
             <Stop offset="0" stopColor={day ? '#13877C' : '#146665'} />
-            <Stop offset=".73" stopColor={day ? '#07504E' : '#063D41'} />
+            <Stop offset="0.73" stopColor={day ? '#07504E' : '#063D41'} />
             <Stop offset="1" stopColor="#012329" />
           </RadialGradient>
           <RadialGradient id={id+'pool'}>
-            <Stop offset=".36" stopColor="#00171D" stopOpacity=".91" />
-            <Stop offset=".65" stopColor="#03292C" stopOpacity=".40" />
-            <Stop offset=".76" stopColor={day ? '#D6FFFF' : '#6FFBE4'} stopOpacity=".24" />
+            <Stop offset="0.36" stopColor="#00171D" stopOpacity=".91" />
+            <Stop offset="0.65" stopColor="#03292C" stopOpacity=".40" />
+            <Stop offset="0.76" stopColor={day ? '#D6FFFF' : '#6FFBE4'} stopOpacity=".24" />
             <Stop offset="1" stopColor="#7AFCFC" stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id={id+'lamp'}>
             <Stop offset="0" stopColor="#FFFDE3" />
-            <Stop offset=".22" stopColor="#FFDC8C" stopOpacity=".95" />
+            <Stop offset="0.22" stopColor="#FFDC8C" stopOpacity=".95" />
             <Stop offset="1" stopColor="#FFB959" stopOpacity="0" />
           </RadialGradient>
           <G id={id+'rim'}>
