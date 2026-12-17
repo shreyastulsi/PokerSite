@@ -5,7 +5,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | Area | Pass | Fail | Blocked | Not run | N⁄A |
 |---|---|---|---|---|---|
 | [BASE](BASE.md) | 7 | 3 | 0 | 0 | 0 |
-| [MONEY](MONEY.md) | 0 | 0 | 0 | 20 | 0 |
+| [MONEY](MONEY.md) | 12 | 4 | 4 | 0 | 0 |
 | [CARDS](CARDS.md) | 0 | 0 | 0 | 14 | 0 |
 | [RULES](RULES.md) | 0 | 0 | 0 | 16 | 0 |
 | [ACCOUNTS](ACCOUNTS.md) | 0 | 0 | 0 | 10 | 0 |
@@ -23,6 +23,10 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | BASE-06 | High | Default parallelism timed out. Full suite blocked by money-enabled fixtures |
 | BASE-08 | Medium | 210 errors and 10 warnings after resolver retry |
 | BASE-10 | High | Six moderate dependency findings |
+| MONEY-08 | High | Cash-out discrepancy handling differs across layers. |
+| MONEY-09 | High | Settlement recovery differs from the documented contract. |
+| MONEY-12 | High | The robot check does not enforce every advertised accounting check. |
+| MONEY-13 | High | Eligibility documentation and implementation disagree. Needs attorney. |
 
 ## BASE
 
@@ -43,26 +47,26 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| MONEY-01 | Not run |  |  |  |
-| MONEY-02 | Not run |  |  |  |
-| MONEY-03 | Not run |  |  |  |
-| MONEY-04 | Not run |  |  |  |
-| MONEY-05 | Not run |  |  |  |
-| MONEY-06 | Not run |  |  |  |
-| MONEY-07 | Not run |  |  |  |
-| MONEY-08 | Not run |  |  |  |
-| MONEY-09 | Not run |  |  |  |
-| MONEY-10 | Not run |  |  |  |
-| MONEY-11 | Not run |  |  |  |
-| MONEY-12 | Not run |  |  |  |
-| MONEY-13 | Not run |  |  |  |
-| MONEY-14 | Not run |  |  |  |
-| MONEY-15 | Not run |  |  |  |
-| MONEY-16 | Not run |  |  |  |
-| MONEY-17 | Not run |  |  |  |
-| MONEY-18 | Not run |  |  |  |
-| MONEY-19 | Not run |  |  |  |
-| MONEY-20 | Not run |  |  |  |
+| MONEY-01 | Pass | [run](runs/2026-12-16-money.md) | L/ledger.ts:267–284,347 and migration 001:153–178. W/ledger.test.ts:57,104,173 verifies both layers |  |
+| MONEY-02 | Pass | [run](runs/2026-12-16-money.md) | 001:94–146 and W/ledger.test.ts:162–171 reject direct edits, identity changes and deletes |  |
+| MONEY-03 | Pass | [run](runs/2026-12-16-money.md) | 001:190–224, 002:43, 003:122 install all listed triggers. W/ledger.test.ts:137–160 exercises core three |  |
+| MONEY-04 | Pass | [run](runs/2026-12-16-money.md) | 001:39–44,109–114, L/ledger.ts:198–211,316–335 and W/ledger.test.ts:93,126,200. W/tables.test.ts:95,233 cover overdraw |  |
+| MONEY-05 | Pass | [run](runs/2026-12-16-money.md) | 001:70, L/ledger.ts:239–249,307 and L/tables.ts:108–133,193–218,285. W/tables.test.ts:64–94,150,203,362 prove one posting |  |
+| MONEY-06 | Pass | [run](runs/2026-12-16-money.md) | 001:163–177 and W/tables.test.ts:310–361 verify escrow legs and rejected fee movement. src/tables/manager.ts:448–462 and src/config.ts:108 estimate only |  |
+| MONEY-07 | Pass | [run](runs/2026-12-16-money.md) | W/ledger.test.ts:224–265 checks both layers. L/tables.ts:136–142 fixes currency, L/views.ts:74 disallows PLAY withdrawals. Separate assertion above |  |
+| MONEY-08 | Fail | [run](runs/2026-12-16-money.md) |  | Cash-out discrepancy handling differs across layers. |
+| MONEY-09 | Fail | [run](runs/2026-12-16-money.md) |  | Settlement recovery differs from the documented contract. |
+| MONEY-10 | Pass | [run](runs/2026-12-16-money.md) | Recovery drill above, src/tables/manager.ts:843,985–999 and src/wallet-port.ts:326–339. Both restarts returned all funds once |  |
+| MONEY-11 | Pass | [run](runs/2026-12-16-money.md) | L/reconcile.ts:34–210 covers twelve discrepancy classes, src/http.ts:377 and wallet-port.ts:384–390 supply complete live stacks. Two negative controls above |  |
+| MONEY-12 | Fail | [run](runs/2026-12-16-money.md) |  | The robot check does not enforce every advertised accounting check. |
+| MONEY-13 | Fail | [run](runs/2026-12-16-money.md) |  | Eligibility documentation and implementation disagree. Needs attorney. |
+| MONEY-14 | Pass | [run](runs/2026-12-16-money.md) | src/config.ts:110, wallet-port.ts:134, L/tables.ts:470–530, W/play-money.test.ts:55–120 and five-grant drill above |  |
+| MONEY-15 | Pass | [run](runs/2026-12-16-money.md) | L/responsiblePlay.ts:95–151,219–308,381–495, src/http.ts:114–120 and manual clock checks above. Needs attorney |  |
+| MONEY-16 | Blocked | [run](runs/2026-12-16-money.md) | L/cashier.ts:350,462,1006,1162,1315,1631–1706. Draft, guard, refund and review branches present | Full transition and fee matrix requires excluded money-mode fixtures. Needs attorney |
+| MONEY-17 | Blocked | [run](runs/2026-12-16-money.md) | L/cashier.ts:630–666,1564–1612,1852–1930 and adapters.ts:230,260,295,307 omit token from mock call records | Processor recovery, late delivery and failover require excluded fixtures and provider validation |
+| MONEY-18 | Pass | [run](runs/2026-12-16-money.md) | L/holds.ts:177–254, admin.ts:114–226,273–367, views.ts:40–110, W/ledger.test.ts:126,267, test/app/table.test.ts:327 and hold drill above |  |
+| MONEY-19 | Blocked | [run](runs/2026-12-16-money.md) | Embedded PGlite serializes transactions. W/helpers.ts:19–51 | No isolated Postgres fixture for concurrent locks |
+| MONEY-20 | Blocked | [run](runs/2026-12-16-money.md) | L/README.md §20 and list above | Twelve readiness dependencies remain. Needs attorney |
 
 ## CARDS
 
