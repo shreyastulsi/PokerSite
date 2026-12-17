@@ -36,9 +36,11 @@ The admin console is at `http://localhost:8787/admin`. The development token is 
 
 ## Browse the poker floor
 
-On mobile Home, swipe horizontally on **Floor** to move from the lowest blinds to the highest, or use **Stakes** to jump to a group. On the web the mouse wheel also pans. **List** shows the same filtered games and buy-ins in a compact directory. Tap a table to open it or use its eye button to preview a hand.
+On Home, swipe up on **Floor** to climb to higher stakes and down for lower stakes. The arrows beside the plaque do the same thing. Tap the plaque or **Stakes** to jump to another blind level. Swipe sideways or use the page arrows to see more games at the same blinds. Each page holds up to four games with the same buy-in range.
 
-For a populated local play-money floor, start the development server and run `npm run bots:floor` in another terminal. This adds 16 Main Room games across seven blind levels, including Hold’em and Omaha. The floor crew uses separate demo accounts and can run alongside `npm run bots`. Set `BOTS_URL` if the server runs on a port other than 8787. Ctrl+C stops this crew.
+**List** shows the same games grouped by blinds and buy-in. Search and filters work across both views. Tap a table to open it or use the eye to preview a hand. **New table** offers three buy-in ranges based on the selected big blind.
+
+For a populated local play-money floor, start the development server and run `npm run bots:floor` in another terminal. This adds 25 Main Room games across seven blind levels, including Hold’em and Omaha. At $1/$2 you can compare $40–$100, $80–$400 and $200–$600 buy-ins. The floor crew uses separate demo accounts and can run alongside `npm run bots`. Set `BOTS_URL` if the server runs on a port other than 8787. Ctrl+C stops this crew.
 
 ## Play against robots
 

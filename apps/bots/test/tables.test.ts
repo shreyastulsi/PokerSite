@@ -29,19 +29,29 @@ describe('the ready-made tables', () => {
 
   it('adds playable games across the floor without reusing a development account', () => {
     const original = phones();
-    const numbers = new Set(original.values());
+    const numbers = new Set([...original.values()].map(botPhone));
     const handles = new Set([...original.keys()].map(botUsername));
     for (const table of FLOOR_TABLES) {
       expect(table.bots.length).toBeGreaterThanOrEqual(2);
       for (const bot of table.bots) {
         expect(bot.phone).toBeLessThan(100);
-        expect(numbers.has(bot.phone!)).toBe(false);
+        const phone = '303' + botPhone(bot.phone!).slice(3);
+        expect(numbers.has(phone)).toBe(false);
         expect(handles.has(botUsername(bot.name))).toBe(false);
-        numbers.add(bot.phone!);
+        numbers.add(phone);
         handles.add(botUsername(bot.name));
       }
     }
     expect(new Set(FLOOR_TABLES.map(t => t.stake)).size).toBe(loadConfig({}).stakes.length);
+  });
+
+  it('keeps different buy-in limits together at the same $1/$2 blinds', () => {
+    const config = loadConfig({});
+    const games = FLOOR_TABLES.filter(t => config.stakes[t.stake!]?.bigBlind === 200);
+    const limits = games.map(t => t.buyInBB ?? [config.buyIn.minBigBlinds, config.buyIn.maxBigBlinds]);
+    expect(limits.filter(([lo, hi]) => lo === 20 && hi === 50)).toHaveLength(2);
+    expect(limits.filter(([lo, hi]) => lo === 40 && hi === 200)).toHaveLength(3);
+    expect(limits.filter(([lo, hi]) => lo === 100 && hi === 300)).toHaveLength(2);
   });
 
   it('leaves the numbers of robots that already exist alone', () => {

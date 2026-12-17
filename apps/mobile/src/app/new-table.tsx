@@ -42,6 +42,7 @@ export default function NewTable() {
   const [name, setName] = useState('');
   const [game, setGame] = useState<GameType>(d?.game ?? 'NLH');
   const [stake, setStake] = useState(0);
+  const [range, setRange] = useState(1);
   const [seats, setSeats] = useState(d?.seats ?? 6);
   const [straddle, setStraddle] = useState(d?.straddle ?? false);
   const [bombPot, setBombPot] = useState(d?.bombPot.enabled ?? false);
@@ -54,8 +55,10 @@ export default function NewTable() {
 
   if (!config || !d) return <Screen title="Start a table" back><Banner tone="negative" text="Cannot reach the server." /></Screen>;
   const blinds = config.stakes[stake] ?? config.stakes[0]!;
-  const minBuyIn = blinds.bigBlind * config.buyIn.minBigBlinds;
-  const maxBuyIn = blinds.bigBlind * config.buyIn.maxBigBlinds;
+  const limits = [[20, 50], [config.buyIn.minBigBlinds, config.buyIn.maxBigBlinds], [100, 300]].map(([min, max]) => ({
+    minBuyIn: min * blinds.bigBlind, maxBuyIn: max * blinds.bigBlind,
+  }));
+  const { minBuyIn, maxBuyIn } = limits[range];
 
   const create = () => action.run(async () => {
     if (!groupId) throw new Error('Pick a group first.');
@@ -84,10 +87,18 @@ export default function NewTable() {
           {config.games.map((g) => <Chip key={g} testID={`game-${g}`} label={GAME_LABEL[g]} selected={game === g} onPress={() => setGame(g)} />)}
         </ChipRow>
       </Field>
-      <Field label="Blinds" hint={`Buy-in ${formatCents(minBuyIn)} to ${formatCents(maxBuyIn)}.`}>
+      <Field label="Blinds">
         <ChipRow>
           {config.stakes.map((s, i) => (
             <Chip key={i} testID={`stake-${i}`} label={`${formatCents(s.smallBlind)} / ${formatCents(s.bigBlind)}`} selected={stake === i} onPress={() => setStake(i)} />
+          ))}
+        </ChipRow>
+      </Field>
+      <Field label="Buy-in range">
+        <ChipRow>
+          {limits.map((limit, i) => (
+            <Chip key={i} testID={`buy-in-range-${i}`} label={`${formatCents(limit.minBuyIn)}–${formatCents(limit.maxBuyIn)}`}
+              selected={range === i} onPress={() => setRange(i)} />
           ))}
         </ChipRow>
       </Field>

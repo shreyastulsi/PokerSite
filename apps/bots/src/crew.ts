@@ -3,12 +3,13 @@ import { chooseAction, type Rng } from './brain';
 import { BotClient, Refused, callApi } from './client';
 import { Monitor } from './monitor';
 import { humanThinkMs, runItTwiceMs } from './pace';
-import { FLOOR_TABLES, GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
+import { EXTRA_FLOOR_GAMES, FLOOR_TABLES, GROUPS, LOUNGERS, TABLES, botDisplayName, botPhone, botUsername, isBotUsername, type BotSpec, type TableSpec } from './tables';
 
 export interface CrewOptions {
   /** The server, for example http://localhost:8787. */
   url: string;
   floorOnly?: boolean;
+  subset?: 'ranges' | 'extra';
   /** 'check' also seats the robots that stand in for people, so every table plays with nobody watching. */
   mode: 'play' | 'check';
   /**
@@ -140,7 +141,11 @@ export class Crew {
     this.rng = options.rng ?? Math.random;
   }
 
-  private get lineup() { return this.options.floorOnly ? FLOOR_TABLES : TABLES; }
+  private get lineup() {
+    if (!this.options.floorOnly) return TABLES;
+    if (this.options.subset === 'extra') return EXTRA_FLOOR_GAMES;
+    return this.options.subset === 'ranges' ? FLOOR_TABLES.filter(t => t.buyInBB) : FLOOR_TABLES;
+  }
   get tableNames(): string[] { return this.lineup.map((t) => t.name); }
   get robotCount(): number { return new Set(this.agents.map((agent) => agent.client)).size; }
 
@@ -150,10 +155,13 @@ export class Crew {
     if (platform.realMoney) throw new Error('Robots only run on a play-money server. This one has real money switched on.');
     if (platform.stakes.length === 0) throw new Error('The server offers no stakes.');
     const stakeOf = (table: TableSpec) => platform.stakes[Math.min(table.stake ?? 0, platform.stakes.length - 1)]!;
+    const limits = (table: TableSpec) => table.buyInBB ?? [platform.buyIn.minBigBlinds, platform.buyIn.maxBigBlinds] as const;
     // A full 100 big blinds at the small tables; at the big ones a short buy-in, so play money lasts.
     const buyInOf = (table: TableSpec): number => {
       const stake = stakeOf(table);
-      return stake.bigBlind * (stake.bigBlind >= 100 ? Math.max(platform.buyIn.minBigBlinds, 50) : platform.buyIn.defaultBigBlinds);
+      const [min, max] = limits(table);
+      const preferred = stake.bigBlind >= 100 ? 50 : platform.buyIn.defaultBigBlinds;
+      return stake.bigBlind * Math.min(max, Math.max(min, preferred));
     };
     const introduce = async (client: BotClient, name: string, index: number): Promise<void> => {
       const displayName = botDisplayName(name);
@@ -257,9 +265,10 @@ export class Crew {
       let id = lobby.find((t) => t.config.name === table.name && t.groupId === groupId && t.status === 'open')?.id;
       if (!id) {
         const stake = stakeOf(table);
+        const [min, max] = limits(table);
         const config: TableConfig = {
           ...platform.defaults, ...table.settings, name: table.name, smallBlind: stake.smallBlind, bigBlind: stake.bigBlind,
-          minBuyIn: stake.bigBlind * platform.buyIn.minBigBlinds, maxBuyIn: stake.bigBlind * platform.buyIn.maxBigBlinds,
+          minBuyIn: stake.bigBlind * min, maxBuyIn: stake.bigBlind * max,
           actionSeconds: this.options.actionSeconds,
         };
         id = (await owner.client.api<TableSummary>('POST', `/groups/${groupId}/tables`, config)).id;

@@ -1,4 +1,4 @@
-import { callApi } from './client';
+import { callApi, Refused } from './client';
 import { Crew } from './crew';
 
 /**
@@ -13,7 +13,8 @@ import { Crew } from './crew';
  *                                    human pace the robots keep by default (see pace.ts)
  *   ADMIN_TOKEN=dev-admin-token      the server's admin token, used to make some robots friends of each person who signs up
  */
-const floorOnly = process.argv.includes('--floor');
+const subset = process.argv.includes('--floor-ranges') ? 'ranges' : process.argv.includes('--floor-extra') ? 'extra' : undefined;
+const floorOnly = !!subset || process.argv.includes('--floor');
 const url = (process.env.BOTS_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 let thinkMs: [number, number] | null;
@@ -40,7 +41,7 @@ async function session(): Promise<void> {
   const current = new Crew({
     // At a fixed pace the robots take three times as long with nobody seated, so an idle server is not kept busy.
     // The human pace is the same everywhere: a table looked at from the lobby should move like one with people at it.
-    url, floorOnly, mode: 'play', pace: thinkMs ? 'fixed' : 'human',
+    url, floorOnly, subset, mode: 'play', pace: thinkMs ? 'fixed' : 'human',
     thinkMs: thinkMs ?? [250, 700], idleThinkMs: thinkMs ? [thinkMs[0] * 3, thinkMs[1] * 3] : [750, 2100], tickMs: 1000, actionSeconds: 20,
     // Nobody lets a clock run out here: to a person at the table it looks like the game has frozen.
     // The hands-off check still does it, to exercise the timeout rules.
@@ -91,7 +92,9 @@ async function main(): Promise<void> {
     } catch (error) {
       crew?.close();
       console.error(error instanceof Error ? error.message : error);
-      if (!quitting) await sleep(5000);
+      // A throttled sign-in needs a quiet window. Retrying every five
+      // seconds would keep the local lobby locked out of new sign-ins.
+      if (!quitting) await sleep(error instanceof Refused && error.code === 'rateLimited' ? 600_000 : 5000);
     }
   }
 }

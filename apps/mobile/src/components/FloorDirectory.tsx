@@ -9,8 +9,8 @@ import { FilterChoices, useLobbyFilters } from '@/components/TableBrowser';
 import { LakeGame, SeatLink } from '@/components/lake/LakeGame';
 import { useTravel } from '@/components/lake/Camera';
 import { Banner, Button, Row, Txt } from '@/components/ui';
-import { activeFilterCount, filterTables, friendsByTable, seatsLabel, type LobbyFilters } from '@/lib/lobby';
-import { buyIn, floorGroups } from '@/lib/floor';
+import { activeFilterCount, filterTables, friendsByTable, type LobbyFilters } from '@/lib/lobby';
+import { availability, buyIn, floorGroups, gameName } from '@/lib/floor';
 import { colors, space } from '@/theme';
 
 type Layout = 'floor' | 'list';
@@ -39,64 +39,76 @@ function CompactList({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.list}
     >
-      {groups.map(({ key, title, range, games }) => (
+      {groups.map(({ key, title, ranges }) => (
         <View key={key} onLayout={(e) => anchors.current.set(key, e.nativeEvent.layout.y)}>
           <Row between wrap style={styles.listHead}>
             <Txt variant="h3" tone="accent">
               {title}
             </Txt>
-            {range && (
+            {ranges.length === 1 && (
               <Txt variant="small" tone="dim">
-                {range} buy-in
+                {ranges[0].label} buy-in
               </Txt>
             )}
           </Row>
-          {games.map((t) => {
-            const c = t.config;
-            const openSeats = c.seats - t.seated;
-            const friends = friendsAt.get(t.id) ?? [];
-            const who =
-              friends.length === 1
-                ? friends[0].user.displayName
-                : friends.length
-                  ? friends.length + ' friends'
-                  : '';
-            const status = mine.has(t.id) ? 'My seat' : openSeats ? openSeats + ' open' : 'Full';
-            return (
-              <View key={t.id} style={styles.line}>
-                <Pressable
-                  accessibilityRole="button"
-                  testID={'table-card-' + t.id}
-                  style={({ pressed }) => [styles.textRow, { opacity: pressed ? 0.6 : 1 }]}
-                  onPress={() => open(t)}
-                  accessibilityLabel={`Open ${c.name}, ${t.groupName}, ${c.game}, ${title}, ${status}, buy-in ${buyIn(t)}, ${who}`}
-                >
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Txt style={styles.gameName} numberOfLines={2}>
-                      {c.name}
-                    </Txt>
-                    <Txt variant="small" tone="dim">
-                      {c.game} · {seatsLabel(c.seats)}
-                      {range ? '' : ' · ' + buyIn(t)}
-                      {who ? ' · ' + who : ''}
-                    </Txt>
+          {ranges.map((range) => (
+            <View key={range.key} testID={'list-range-' + range.key}>
+              {ranges.length > 1 && (
+                <Txt variant="small" tone="dim" style={styles.range}>
+                  {range.label} buy-in
+                </Txt>
+              )}
+              {range.games.map((t) => {
+                const c = t.config;
+                const openSeats = c.seats - t.seated;
+                const friends = friendsAt.get(t.id) ?? [];
+                const who =
+                  friends.length === 1
+                    ? friends[0].user.displayName
+                    : friends.length
+                      ? friends.length + ' friends'
+                      : '';
+                const status = mine.has(t.id) ? 'My seat' : availability(t);
+                return (
+                  <View key={t.id} style={styles.line}>
+                    <Pressable
+                      accessibilityRole="button"
+                      testID={'table-card-' + t.id}
+                      style={({ pressed }) => [styles.textRow, { opacity: pressed ? 0.6 : 1 }]}
+                      onPress={() => open(t)}
+                      accessibilityLabel={`Open ${c.name}, ${t.groupName}, ${gameName(t)}, ${title}, ${status}, buy-in ${buyIn(t)}, ${who}`}
+                    >
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <Txt style={styles.gameName} numberOfLines={2}>
+                          {c.name}
+                        </Txt>
+                        <Txt variant="small" tone="dim">
+                          {gameName(t)}
+                          {who ? ' · ' + who : ''}
+                        </Txt>
+                      </View>
+                      <Txt
+                        variant="small"
+                        style={styles.free}
+                        tone={openSeats || mine.has(t.id) ? 'accent' : 'dim'}
+                      >
+                        {status}
+                      </Txt>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={'Preview ' + c.name}
+                      testID={'preview-' + t.id}
+                      style={styles.icon}
+                      onPress={() => preview(t)}
+                    >
+                      <Icon name="eye" size={19} color={colors.textDim} />
+                    </Pressable>
                   </View>
-                  <Txt variant="small" style={styles.free} tone={openSeats || mine.has(t.id) ? 'accent' : 'dim'}>
-                    {status}
-                  </Txt>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={'Preview ' + c.name}
-                  testID={'preview-' + t.id}
-                  style={styles.icon}
-                  onPress={() => preview(t)}
-                >
-                  <Icon name="eye" size={19} color={colors.textDim} />
-                </Pressable>
-              </View>
-            );
-          })}
+                );
+              })}
+            </View>
+          ))}
         </View>
       ))}
     </ScrollView>
@@ -266,7 +278,7 @@ export function FloorDirectory(props: Props) {
       ) : layout === 'list' ? (
         <CompactList {...actions} friendsAt={friendsAt} />
       ) : (
-        <PokerFloor {...actions} active={props.active && !sheet && !watch && !invite} />
+        <PokerFloor {...actions} choose={()=>setSheet('jump')} />
       )}
       {props.mine.length > 0 && (
         <Row gap={5} style={styles.dock}>
@@ -373,6 +385,14 @@ const styles = StyleSheet.create({
   dock: { padding: 6, backgroundColor: colors.surface },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.lg, gap: 12 },
   list: { paddingHorizontal: space.lg, paddingBottom: 24 },
+  range: {
+    fontWeight: '700',
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: 7,
+    marginTop: 5,
+  },
   listHead: { paddingVertical: 10, marginTop: 5 },
   line: {
     flexDirection: 'row',

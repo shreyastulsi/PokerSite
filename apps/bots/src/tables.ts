@@ -33,6 +33,8 @@ export interface TableSpec {
   settings: Partial<TableConfig>;
   /** Which of the server's blind levels to play, counted from the smallest (0). Left out: the smallest. */
   stake?: number;
+  /** Override the standard stack limits, in big blinds. */
+  buyInBB?: [number, number];
   /** The public group the table belongs to, by name (see GROUPS). Left out: the main room. */
   group?: string;
   bots: BotSpec[];
@@ -243,6 +245,37 @@ export const FLOOR_TABLES: TableSpec[] = floorLineup.map(([stake, name, a, b, c]
     name: player, style: seat === 0 ? 'caller' : 'mixed', phone: 49 + index * 3 + seat,
   })),
 }));
+
+// Complete two pages at the entry stake without changing existing demo accounts.
+const extraLineup: [string, string, string, ...string[]][] = [
+  ['Silver Lake', 'anais', 'cedric', 'nolan'],
+  ['Evergreen', 'naomi', 'weston'],
+  ['Bluebird', 'freya', 'ezra', 'florian'],
+  ['Driftwood', 'hollis', 'malik'],
+  ['Pine Creek', 'danica', 'zane', 'sylvie'],
+];
+export const EXTRA_FLOOR_GAMES: TableSpec[] = extraLineup.map(([name, ...players], index) => ({
+  name, stake: 0, purpose: 'extra floor page', settings: { game: 'NLH', seats: 6, runItTwice: 'off' },
+  bots: players.map((player, i) => ({ name: player, style: i === 0 ? 'caller' : 'mixed', phone: 11 + index * 3 + i })),
+}));
+FLOOR_TABLES.push(...EXTRA_FLOOR_GAMES);
+
+// Extra $1/$2 tables share one blind level with North Lodge and The Terrace.
+// These demo players have their own numbers in the floor crew's 303 block.
+function rangeGame(name: string, buyInBB: [number, number], first: number, names: string[]): TableSpec {
+  return {
+    name, stake: 4, buyInBB, purpose: 'buy-in ranges',
+    settings: { game: 'NLH', seats: 6, runItTwice: 'off' },
+    bots: names.map((player, i) => ({ name: player, style: i === 0 ? 'caller' : 'mixed', phone: first + i })),
+  };
+}
+
+FLOOR_TABLES.push(
+  rangeGame('Snowcap', [20, 50], 1, ['elyse', 'sven', 'felix']),
+  rangeGame('Pine Hollow', [20, 50], 4, ['celia', 'wren']),
+  rangeGame('Summit Club', [100, 300], 6, ['isabel', 'lars', 'kenji']),
+  rangeGame('Alpine Room', [100, 300], 9, ['maya', 'reid']),
+);
 
 /**
  * Robots that never sit down. They are there so a friends list shows every state:
