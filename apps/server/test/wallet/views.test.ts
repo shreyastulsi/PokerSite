@@ -117,6 +117,14 @@ describe('balance and history', () => {
     const cashOuts = await h.wallet.listTransactions({ userId, currency: 'PLAY', kinds: ['cash_out'] });
     expect(cashOuts.items.map((i) => i.amountCents)).toEqual([1_200, 900, 600, 300]);
     expect(cashOuts.items.every((i) => i.causeType === 'seat_session')).toBe(true);
+
+    // Leave kinds out: with every table move excluded only the grant is left, and the limit counts what remains.
+    const noTables = await h.wallet.listTransactions({ userId, currency: 'PLAY', excludeKinds: ['buy_in', 'top_up', 'cash_out'] });
+    expect(noTables.items.map((i) => i.kind)).toEqual(['play_grant']);
+    expect(noTables.nextCursor).toBeNull();
+    const noBuyIns = await h.wallet.listTransactions({ userId, currency: 'PLAY', excludeKinds: ['buy_in'], limit: 3 });
+    expect(noBuyIns.items.map((i) => i.kind)).toEqual(['cash_out', 'cash_out', 'cash_out']);
+    expect(noBuyIns.nextCursor).not.toBeNull();
     expect((await h.wallet.listTransactions({ userId })).items).toEqual([]);
   });
 
