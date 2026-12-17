@@ -14,7 +14,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | [PLAY](PLAY.md) | 6 | 11 | 2 | 0 | 0 |
 | [OPS](OPS.md) | 6 | 2 | 2 | 0 | 0 |
 | [BRAND](BRAND.md) | 6 | 2 | 2 | 0 | 0 |
-| [PROCESS](PROCESS.md) | 0 | 0 | 0 | 10 | 0 |
+| [PROCESS](PROCESS.md) | 3 | 7 | 0 | 0 | 0 |
 
 ## Open findings
 
@@ -64,6 +64,13 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | OPS-07 | High | Development logging does not meet the no-sensitive-data requirement |
 | BRAND-01 | Medium | Exact name overlap in a public listing and example iOS identifier. Affiliation, priority and clearance unknown. Needs attorney |
 | BRAND-10 | High | No complete asset and font licence inventory located. Presence in source does not establish distribution or infringement. Needs attorney |
+| PROCESS-01 | High | Application work has not been merged to main |
+| PROCESS-02 | High | No review PR for the application exists in the repository snapshot |
+| PROCESS-04 | High | Ryan approval unverified for ledger, cashier, payment adapters, eligibility, seat settlement and recovery |
+| PROCESS-05 | High | Ryan approval unverified for shuffle, dealing, views, table updates, history, sharing and story visibility |
+| PROCESS-06 | High | Ryan approval unverified for login, sessions, development access, identity, eligibility and location gates |
+| PROCESS-09 | Medium | README lists six levels and a bear editor. There are seven levels and a person editor. Deal-in instructions also differ |
+| PROCESS-10 | Medium | Guidance still says no code and stack undecided despite five TypeScript workspaces and a working Expo client |
 
 ## BASE
 
@@ -199,25 +206,25 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| PLAY-01 | Pass | [run](runs/2026-12-16-play.md) | Timed seat sessions and completed hand cross-check above. [Two games at once](shots/light-both.jpg) |  |
-| PLAY-02 | Pass | [run](runs/2026-12-16-play.md) | Pass · [One-tap choices](shots/start-live2.jpg). Amount printed on Call. Stopwatch above |  |
-| PLAY-03 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Typed amount](shots/start-typed.jpg), M/components/table/Controls.tsx:198–214,230–249 | An illegal input stays visible beside a higher enabled amount. No evidence that a different amount than the button was sent |
-| PLAY-04 | Blocked | [run](runs/2026-12-16-play.md) | Weak · [Light](shots/light-both.jpg), [dark](shots/dual-live4.jpg), [solo](shots/start-live2.jpg). Outer ranks clear, inner Omaha suits crowded | Physical distance and visual acuity require a device and reader |
-| PLAY-05 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Ring at low time](shots/clock.jpg) vs [seconds in split](shots/dual-live4.jpg), S/tables/manager.ts:358–371 | Solo player must infer remaining time and reserve from a ring |
-| PLAY-06 | Fail | [run](runs/2026-12-16-play.md) | Weak · [BB mode](shots/three-turns.jpg) and [switch](shots/straddle.jpg) | Stack and decisions can be in blinds while compact felt amounts stay in dollars |
-| PLAY-07 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Fold](shots/start-live2.jpg), [confirm](shots/start-allin.jpg), [no free fold](shots/reaction.jpg) | A single mistaken tap can fold facing a price. Entire-stack choice has confirmation |
-| PLAY-08 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Ahead](shots/dual-ahead.jpg), T/pre-action.test.ts:140 and M/lib/preAction.ts | Kept Fold survives a price increase. Price-specific Call has a guard |
-| PLAY-09 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Current street](shots/clock.jpg), [history](shots/history.jpg) | Latest badges leave gaps in the action sequence before a hand finishes |
-| PLAY-10 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Awards](shots/dual-award.jpg), [departure](shots/winner.jpg), [showdown](shots/showdown.jpg) | Winnings visible but identity can be lost and winning hand text cut short |
-| PLAY-11 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Sit out](shots/out-solo.jpg), [top-up](shots/topped.jpg), [bust](shots/bust.jpg), [error](shots/rebuy.jpg), [refilled](shots/refilled.jpg). Add 1 moved 5.29 to 6.29. Add 4 restored the zero seat | Deal me in at zero leads to an error. Rebuy is under Add chips in the menu |
-| PLAY-12 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Straddle setting](shots/straddle.jpg), [posted](shots/straddled.jpg), [vote](shots/ask-rit.jpg), S/config.ts:103, M/app/table/[id].tsx:484–486 | Straddle is a standing switch. The 10 s vote has clipped instructions and no visible countdown in solo play |
-| PLAY-13 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Reactions](shots/reaction.jpg) leave Check and Bet visible. [Chat](shots/table-chat.jpg) replaces the lower part of the screen | Chat covers the controls during play |
-| PLAY-14 | Pass | [run](runs/2026-12-16-play.md) | Pass · [Table menu](shots/straddle.jpg) → [Hand history](shots/history.jpg) → [replay](shots/replayer.jpg), M/app/hands/index.tsx:25–26 |  |
-| PLAY-15 | Blocked | [run](runs/2026-12-16-play.md) | Weak · [Sizing](shots/last-slide.jpg), [both games](shots/light-both.jpg). Menu at y≈75, lower actions near 774, upper actions near 420 | Physical one-thumb comfort requires a real grip |
-| PLAY-16 | Pass | [run](runs/2026-12-16-play.md) | Pass in measured windows · [Two clocks](shots/dual-live4.jpg) and [light layout](shots/light-both.jpg). See timeout count above. Manual exploration outside those windows did time out |  |
-| PLAY-17 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Visual cue](shots/clock.jpg), M/app/table/[id].tsx:150–153. git grep -in -e Haptics -e Audio -e vibrat -- apps/mobile/src showed haptics only | Turn vibration requested but physical delivery unverified. No turn sound found |
-| PLAY-18 | Pass | [run](runs/2026-12-16-play.md) | Pass for one interruption · [Before](shots/pre-drop.jpg) and [after](shots/post-drop.jpg). Client termination and reopen via simctl, back to seat in 9.39 s. Same Omaha hand, 9.35 stack, 0.10 call, 17 to 10 seconds on sampled screens. No reset observed. No packet-loss simulation |  |
-| PLAY-19 | Pass | [run](runs/2026-12-16-play.md) | [Public comparison](../play-comparison.md). Five products, 14 rows and ten ranked recommendations. Missing evidence marked explicitly |  |
+| PLAY-01 | Pass | [run](runs/2026-12-16-play.md) | Timed seat sessions and completed hand cross-check above. [Two games at once](runs/shots/light-both.jpg) |  |
+| PLAY-02 | Pass | [run](runs/2026-12-16-play.md) | Pass · [One-tap choices](runs/shots/start-live2.jpg). Amount printed on Call. Stopwatch above |  |
+| PLAY-03 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Typed amount](runs/shots/start-typed.jpg), M/components/table/Controls.tsx:198–214,230–249 | An illegal input stays visible beside a higher enabled amount. No evidence that a different amount than the button was sent |
+| PLAY-04 | Blocked | [run](runs/2026-12-16-play.md) | Weak · [Light](runs/shots/light-both.jpg), [dark](runs/shots/dual-live4.jpg), [solo](runs/shots/start-live2.jpg). Outer ranks clear, inner Omaha suits crowded | Physical distance and visual acuity require a device and reader |
+| PLAY-05 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Ring at low time](runs/shots/clock.jpg) vs [seconds in split](runs/shots/dual-live4.jpg), S/tables/manager.ts:358–371 | Solo player must infer remaining time and reserve from a ring |
+| PLAY-06 | Fail | [run](runs/2026-12-16-play.md) | Weak · [BB mode](runs/shots/three-turns.jpg) and [switch](runs/shots/straddle.jpg) | Stack and decisions can be in blinds while compact felt amounts stay in dollars |
+| PLAY-07 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Fold](runs/shots/start-live2.jpg), [confirm](runs/shots/start-allin.jpg), [no free fold](runs/shots/reaction.jpg) | A single mistaken tap can fold facing a price. Entire-stack choice has confirmation |
+| PLAY-08 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Ahead](runs/shots/dual-ahead.jpg), T/pre-action.test.ts:140 and M/lib/preAction.ts | Kept Fold survives a price increase. Price-specific Call has a guard |
+| PLAY-09 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Current street](runs/shots/clock.jpg), [history](runs/shots/history.jpg) | Latest badges leave gaps in the action sequence before a hand finishes |
+| PLAY-10 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Awards](runs/shots/dual-award.jpg), [departure](runs/shots/winner.jpg), [showdown](runs/shots/showdown.jpg) | Winnings visible but identity can be lost and winning hand text cut short |
+| PLAY-11 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Sit out](runs/shots/out-solo.jpg), [top-up](runs/shots/topped.jpg), [bust](runs/shots/bust.jpg), [error](runs/shots/rebuy.jpg), [refilled](runs/shots/refilled.jpg). Add 1 moved 5.29 to 6.29. Add 4 restored the zero seat | Deal me in at zero leads to an error. Rebuy is under Add chips in the menu |
+| PLAY-12 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Straddle setting](runs/shots/straddle.jpg), [posted](runs/shots/straddled.jpg), [vote](runs/shots/ask-rit.jpg), S/config.ts:103, M/app/table/[id].tsx:484–486 | Straddle is a standing switch. The 10 s vote has clipped instructions and no visible countdown in solo play |
+| PLAY-13 | Fail | [run](runs/2026-12-16-play.md) | Fail · [Reactions](runs/shots/reaction.jpg) leave Check and Bet visible. [Chat](runs/shots/table-chat.jpg) replaces the lower part of the screen | Chat covers the controls during play |
+| PLAY-14 | Pass | [run](runs/2026-12-16-play.md) | Pass · [Table menu](runs/shots/straddle.jpg) → [Hand history](runs/shots/history.jpg) → [replay](runs/shots/replayer.jpg), M/app/hands/index.tsx:25–26 |  |
+| PLAY-15 | Blocked | [run](runs/2026-12-16-play.md) | Weak · [Sizing](runs/shots/last-slide.jpg), [both games](runs/shots/light-both.jpg). Menu at y≈75, lower actions near 774, upper actions near 420 | Physical one-thumb comfort requires a real grip |
+| PLAY-16 | Pass | [run](runs/2026-12-16-play.md) | Pass in measured windows · [Two clocks](runs/shots/dual-live4.jpg) and [light layout](runs/shots/light-both.jpg). See timeout count above. Manual exploration outside those windows did time out |  |
+| PLAY-17 | Fail | [run](runs/2026-12-16-play.md) | Weak · [Visual cue](runs/shots/clock.jpg), M/app/table/[id].tsx:150–153. git grep -in -e Haptics -e Audio -e vibrat -- apps/mobile/src showed haptics only | Turn vibration requested but physical delivery unverified. No turn sound found |
+| PLAY-18 | Pass | [run](runs/2026-12-16-play.md) | Pass for one interruption · [Before](runs/shots/pre-drop.jpg) and [after](runs/shots/post-drop.jpg). Client termination and reopen via simctl, back to seat in 9.39 s. Same Omaha hand, 9.35 stack, 0.10 call, 17 to 10 seconds on sampled screens. No reset observed. No packet-loss simulation |  |
+| PLAY-19 | Pass | [run](runs/2026-12-16-play.md) | [Public comparison](play-comparison.md). Five products, 14 rows and ten ranked recommendations. Missing evidence marked explicitly |  |
 
 ## OPS
 
@@ -242,24 +249,24 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | BRAND-02 | Pass | [run](runs/2026-12-16-brand.md) | M/components/Logo.tsx:9–18 equals logo.svg. Inspected iOS, splash, favicon and Android foreground, background and silhouette via app.json:7–41. Same bear, cards and sky across applicable layers. Commit 768cc49 |  |
 | BRAND-03 | Pass | [run](runs/2026-12-16-brand.md) | M/components/Bear.tsx:5–8 equals bear.svg. M/components/table/Art.tsx:29,68,109 draws the rim and shards. Commits 3e7dd30, ee087cb, 173a7e8 and 9345915 show development. Source provenance only |  |
 | BRAND-04 | Blocked | [run](runs/2026-12-16-brand.md) | M/app/welcome.tsx:29, M/components/table/Controls.tsx:205–214, M/components/ShareHandSheet.tsx:27 onward. Commits e0f9f0e and f0c9e91. Group, full-pot, bet and sharing copy compared with public samples | No distinctive copied passage identified in sample. Independent authorship of all wording cannot be established from commit history |
-| BRAND-05 | Pass | [run](runs/2026-12-16-brand.md) | [Table comparison](shots/turn.jpg) and first row above. Different surround, card treatment and controls |  |
-| BRAND-06 | Pass | [run](runs/2026-12-16-brand.md) | [Board comparison](shots/omaha.jpg) and second row above. Different seat and felt presentation |  |
-| BRAND-07 | Pass | [run](runs/2026-12-16-brand.md) | [Story comparison](shots/story-view.jpg) and third row above. Different content and bottom actions |  |
-| BRAND-08 | Blocked | [run](runs/2026-12-16-brand.md) | [Avatar comparison](shots/avatar.jpg) and fourth row above. Different illustration styles | No corresponding editor screen in the public samples reviewed |
-| BRAND-09 | Pass | [run](runs/2026-12-16-brand.md) | [Feed comparison](shots/feed.jpg) and fifth row above. Tray similarity, distinct body and actions |  |
+| BRAND-05 | Pass | [run](runs/2026-12-16-brand.md) | [Table comparison](runs/shots/turn.jpg) and first row above. Different surround, card treatment and controls |  |
+| BRAND-06 | Pass | [run](runs/2026-12-16-brand.md) | [Board comparison](runs/shots/omaha.jpg) and second row above. Different seat and felt presentation |  |
+| BRAND-07 | Pass | [run](runs/2026-12-16-brand.md) | [Story comparison](runs/shots/story-view.jpg) and third row above. Different content and bottom actions |  |
+| BRAND-08 | Blocked | [run](runs/2026-12-16-brand.md) | [Avatar comparison](runs/shots/avatar.jpg) and fourth row above. Different illustration styles | No corresponding editor screen in the public samples reviewed |
+| BRAND-09 | Pass | [run](runs/2026-12-16-brand.md) | [Feed comparison](runs/shots/feed.jpg) and fifth row above. Tray similarity, distinct body and actions |  |
 | BRAND-10 | Fail | [run](runs/2026-12-16-brand.md) | git ls-files returned no tracked font binaries or licence or notice index. git grep -n -e fontFamily -e useFonts -- apps/mobile found no custom face selection. expo-font dependency present. Expo and React images, tab icons and tutorial art in tree since scaffold era | No complete asset and font licence inventory located. Presence in source does not establish distribution or infringement. Needs attorney |
 
 ## PROCESS
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| PROCESS-01 | Not run |  |  |  |
-| PROCESS-02 | Not run |  |  |  |
-| PROCESS-03 | Not run |  |  |  |
-| PROCESS-04 | Not run |  |  |  |
-| PROCESS-05 | Not run |  |  |  |
-| PROCESS-06 | Not run |  |  |  |
-| PROCESS-07 | Not run |  |  |  |
-| PROCESS-08 | Not run |  |  |  |
-| PROCESS-09 | Not run |  |  |  |
-| PROCESS-10 | Not run |  |  |  |
+| PROCESS-01 | Fail | [run](runs/2026-12-16-process.md) | origin/main 1a6a4fa tree contains only .gitignore. Application begins at 350f971 | Application work has not been merged to main |
+| PROCESS-02 | Fail | [run](runs/2026-12-16-process.md) | GitHub and gh all-state checks both returned zero | No review PR for the application exists in the repository snapshot |
+| PROCESS-03 | Pass | [run](runs/2026-12-16-process.md) | Branch inventory above. Draft, four mock branches, integration snapshots, prior palette experiment, application work and audit identified |  |
+| PROCESS-04 | Fail | [run](runs/2026-12-16-process.md) | Wallet history starts at 350f971, tests include apps/server/test/wallet/tables.test.ts. See MONEY and BASE for limitations | Ryan approval unverified for ledger, cashier, payment adapters, eligibility, seat settlement and recovery |
+| PROCESS-05 | Fail | [run](runs/2026-12-16-process.md) | Engine 350f971 and 7f35776. Table and sharing scope includes e0f9f0e, 9704b18, 0c8fc05, 570b9b9 and 670e83d. Tests in packages/engine/test/view.test.ts, fuzz.test.ts and server app tests | Ryan approval unverified for shuffle, dealing, views, table updates, history, sharing and story visibility |
+| PROCESS-06 | Fail | [run](runs/2026-12-16-process.md) | apps/server/src/app/accounts.ts history 350f971, fed4bda, dabf1dd, 570b9b9. Tests in apps/server/test/app/api.test.ts and sign-in-limit.test.ts | Ryan approval unverified for login, sessions, development access, identity, eligibility and location gates |
+| PROCESS-07 | Pass | [run](runs/2026-12-16-process.md) | 91 commits scanned including merges. No confirmed secret or private player record found within scan limits above |  |
+| PROCESS-08 | Pass | [run](runs/2026-12-16-process.md) | .gitignore:12–19,24–28 matched .env, apps/server/.env.local, test.pem, node_modules/example and apps/server/data/example. No claim for arbitrary file names |  |
+| PROCESS-09 | Fail | [run](runs/2026-12-16-process.md) | README.md:39,110,113–114 vs [avatar](runs/shots/avatar.jpg), [stakes](runs/shots/stakes.jpg) and RULES-02,13. PLAY defaults and 13 practice tables confirmed | README lists six levels and a bear editor. There are seven levels and a person editor. Deal-in instructions also differ |
+| PROCESS-10 | Fail | [run](runs/2026-12-16-process.md) | CLAUDE.md:5,34,40–42 vs root package.json workspaces and apps/mobile/app.json | Guidance still says no code and stack undecided despite five TypeScript workspaces and a working Expo client |
