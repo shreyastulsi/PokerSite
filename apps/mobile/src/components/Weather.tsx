@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { alpha } from '@/lib/colorMix';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { curtain, flakes, scatter, twinklers, useWeather, type Flake, type Twinkler } from '@/lib/weather';
 import { colors, themeName } from '@/theme';
 
@@ -214,7 +215,8 @@ export function Stars(props: { width: number; count?: number; rim?: boolean; eve
  * stars at the edges at night. It stays put behind the page while the page scrolls over it. With the weather
  * switched off only the still wash is left.
  */
-export function WeatherThrough({ showWash = true }: { showWash?: boolean }) {
+export function WeatherThrough() {
+  const { top: inset } = useSafeAreaInsets();
   const moving = useWeather();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const dark = themeName === 'dark';
@@ -224,24 +226,22 @@ export function WeatherThrough({ showWash = true }: { showWash?: boolean }) {
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="weather-through"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-      {showWash ? (
-        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id={`wash${id}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={top} stopOpacity={dark ? 0.9 : 0.75} />
-              <Stop offset="0.4" stopColor={top} stopOpacity={dark ? 0.25 : 0.2} />
-              <Stop offset="1" stopColor={top} stopOpacity={dark ? 0.12 : 0.3} />
-            </LinearGradient>
-            <RadialGradient id={`glow${id}`} cx="0.8" cy="0.06" rx="0.7" ry="0.24">
-              <Stop offset="0" stopColor={ribbonA} stopOpacity={dark ? 0.26 : 0.85} />
-              <Stop offset="1" stopColor={dark ? ribbonB : ribbonA} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill={`url(#wash${id})`} />
-          <Rect x="0" y="0" width="100" height="100" fill={`url(#glow${id})`} />
-        </Svg>
-      ) : null}
-      {moving && dark ? <Stars width={size.width} count={11} rim shooting={false} /> : null}
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={`wash${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={top} stopOpacity={dark ? 0.9 : 0.75} />
+            <Stop offset="0.4" stopColor={top} stopOpacity={dark ? 0.25 : 0.2} />
+            <Stop offset="1" stopColor={top} stopOpacity={dark ? 0.12 : 0.3} />
+          </LinearGradient>
+          <RadialGradient id={`glow${id}`} cx="0.8" cy="0.06" rx="0.7" ry="0.24">
+            <Stop offset="0" stopColor={ribbonA} stopOpacity={dark ? 0.26 : 0.85} />
+            <Stop offset="1" stopColor={dark ? ribbonB : ribbonA} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#wash${id})`} />
+        <Rect x="0" y="0" width="100" height="100" fill={`url(#glow${id})`} />
+      </Svg>
+      {moving && dark ? <View style={[StyleSheet.absoluteFill, { top: inset + 18 }]}><Stars width={size.width} count={16} everyMs={7200} /></View> : null}
       {moving ? <Snow width={size.width} height={size.height} count={dark ? 24 : 30} layered /> : null}
     </View>
   );

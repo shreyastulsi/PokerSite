@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icons';
-import { IceFace, glow } from '@/components/ui';
+import Svg, { Circle } from 'react-native-svg';
 import { useStore } from '@/lib/store';
 import { colors, font } from '@/theme';
 
@@ -14,7 +14,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
 ];
 
 /**
- * Four tabs with a raised button in the middle, where a thumb rests. On most tabs it starts a table;
+ * Four tabs with a chip button in the middle, where a thumb rests. On most tabs it starts a table;
  * on Social it posts to your story, because that is the thing to make there.
  */
 export function TabBar() {
@@ -44,14 +44,14 @@ export function TabBar() {
       <View style={styles.centre}>
         <Pressable
           testID={posting ? 'new-post' : 'new-table'} accessibilityRole="button" accessibilityLabel={posting ? 'Post to your story' : 'Start a table'}
-          onPress={() => router.push(posting ? '/post' : '/new-table')}
-          style={({ pressed }) => [styles.start, glow, pressed && { transform: [{ scale: 0.95 }] }]}>
-          {({ pressed }) => (
-            <>
-              <IceFace pressed={pressed} />
-              <Icon name="plus" color={colors.onAccent} size={28} strokeWidth={2.6} />
-            </>
-          )}
+          hitSlop={6} onPress={() => router.push(posting ? '/post' : '/new-table')}
+          style={({ pressed }) => [styles.start, pressed && { transform: [{ scale: 0.95 }] }]}>
+          <Svg width={34} height={34} style={StyleSheet.absoluteFill} viewBox="0 0 34 34">
+            <Circle cx={17} cy={17} r={16} fill={colors.accent}/>
+            <Circle cx={17} cy={17} r={13.7} stroke={colors.onAccent} strokeDasharray="5 5.76" strokeWidth={3} fill="none"/>
+            <Circle cx={17} cy={17} r={10.6} stroke={colors.onAccent} strokeWidth={1} fill="none"/>
+          </Svg>
+          <Icon name="plus" color={colors.onAccent} size={16} strokeWidth={3}/>
         </Pressable>
         <Text style={[font.tiny, { color: colors.textFaint }]}>{posting ? 'Post' : 'New table'}</Text>
       </View>
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', right: -5, top: -3, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.negative, borderWidth: 2, borderColor: colors.surface },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 2, minHeight: 44 },
   start: {
-    position: 'absolute', top: -30, width: 56, height: 56, borderRadius: 28,
+    width: 34, height: 34, borderRadius: 17,
     alignItems: 'center', justifyContent: 'center',
   },
 });

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
+import { TableGrid } from '@/components/TableGrid';
 import { TableCard } from '@/components/TableCard';
 import { Avatar, Banner, Button, Card, Chip, ChipRow, Empty, GlassFace, Input, Row, Section, Txt } from '@/components/ui';
 import { NO_FILTERS, activeFilterCount, filterTables, friendTables, friendsByTable, seatsLabel, sortFriends, stakeKey, stakeLabel, type LobbyFilters } from '@/lib/lobby';
@@ -90,6 +91,8 @@ export function TableBrowser(props: {
   onOpen?: (table: TableSummary) => void;
   friendFaces?: boolean; title?: string; empty?: string;
   controls?: LobbyControls;
+  layout?: 'list' | 'grid';
+  changeLayout?: (next: 'list' | 'grid') => void;
 }) {
   return props.controls ? <Browser {...props} controls={props.controls} /> : <StandaloneBrowser {...props} />;
 }
@@ -102,6 +105,7 @@ function StandaloneBrowser(props: BrowserProps) {
 
 function Browser(props: BrowserProps & { controls: LobbyControls }) {
   const { filters } = props.controls;
+  const { width, fontScale } = useWindowDimensions();
   const [showFilters, setShowFilters] = useState(false);
   const [friendId, setFriendId] = useState<string | null>(null);
 
@@ -121,6 +125,25 @@ function Browser(props: BrowserProps & { controls: LobbyControls }) {
   const total = offered.length;
   const filterCount = activeFilterCount(filters);
   const narrowed = filterCount > 0 || filters.game !== null || filters.query.trim() !== '' || picked !== null;
+
+  const count = narrowed ? `${shown.length} of ${total}` : `${total}`;
+  const picker = props.changeLayout ? (
+    <Row gap={2} style={{ backgroundColor: colors.surface, borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: colors.border }}>
+      {(['list', 'grid'] as const).map(mode => {
+        const selected = props.layout === mode;
+        const label = mode === 'list' ? 'List' : 'Grid';
+        return (
+          <Pressable key={mode} testID={'tables-' + mode} accessibilityRole="button" accessibilityLabel={label + ' view'}
+            accessibilityState={{ selected }} onPress={() => props.changeLayout?.(mode)}
+            style={{ minHeight: 36, paddingHorizontal: 10, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center',
+              gap: 4, backgroundColor: selected ? colors.accent : 'transparent' }}>
+            <Icon name={mode === 'list' ? 'menu' : 'grid'} size={16} color={selected ? colors.onAccent : colors.textDim} />
+            <Txt variant="small" style={{ fontWeight: '700', color: selected ? colors.onAccent : colors.textDim }}>{label}</Txt>
+          </Pressable>
+        );
+      })}
+    </Row>
+  ) : <Txt variant="small" tone="dim">{count}</Txt>;
 
   return (
     <>
@@ -142,11 +165,11 @@ function Browser(props: BrowserProps & { controls: LobbyControls }) {
         </View>
       ) : null}
 
-      <Section title={props.title ?? 'Open tables'} right={<Txt variant="small" tone="dim">{narrowed ? `${shown.length} of ${total}` : `${total}`}</Txt>}>
+      <Section title={props.changeLayout ? 'Tables · ' + count : props.title ?? 'Open tables'} right={picker}>
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <Input testID="table-search" value={filters.query} onChangeText={(query) => props.controls.change({ query })}
-              placeholder="Search tables or groups" autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+              accessibilityLabel="Search tables or groups" placeholder={width / fontScale < 365 ? "Search" : "Search tables or groups"} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
               style={{ borderRadius: radius.pill, paddingHorizontal: space.lg }} />
           </View>
           <Pressable testID="filters-toggle" accessibilityRole="button" accessibilityState={{ expanded: showFilters }}
@@ -174,7 +197,7 @@ function Browser(props: BrowserProps & { controls: LobbyControls }) {
               <Button small kind="secondary" label="Show all tables" onPress={() => { props.controls.clear(); setFriendId(null); }} />
             </View>
           ) : null}
-          {shown.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} onOpen={props.onOpen ? () => props.onOpen!(t) : undefined} />)}
+          {props.layout === 'grid' ? <TableGrid tables={shown} friendsAt={friendsAt} /> : shown.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} onOpen={props.onOpen ? () => props.onOpen!(t) : undefined} />)}
         </View>
       </Section>
     </>

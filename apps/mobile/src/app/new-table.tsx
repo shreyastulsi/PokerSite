@@ -1,5 +1,5 @@
 import { IllustratedTable } from '@/components/IllustratedTable';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { GameType, GroupSummary, RunItTwiceMode, TableConfig, TableSummary } from '@poker/protocol';
@@ -37,7 +37,7 @@ export default function NewTable() {
   const params = useLocalSearchParams<{ groupId?: string }>();
   const config = useStore((s) => s.config);
   const groups = useLoad(() => api<{ mine: GroupSummary[] }>('GET', '/groups'), []);
-  const [groupId, setGroupId] = useState<string | null>(params.groupId ?? null);
+  const [selectedGroupId, setGroupId] = useState<string | null>(params.groupId ?? null);
   const d = config?.defaults;
   const [name, setName] = useState('');
   const [game, setGame] = useState<GameType>(d?.game ?? 'NLH');
@@ -50,9 +50,7 @@ export default function NewTable() {
   const [actionSeconds, setActionSeconds] = useState(d?.actionSeconds ?? 20);
   const action = useAction();
 
-  useEffect(() => {
-    if (!groupId && groups.data?.mine[0]) setGroupId(groups.data.mine[0].id);
-  }, [groupId, groups.data]);
+  const groupId = selectedGroupId ?? groups.data?.mine[0]?.id;
 
   if (!config || !d) return <Screen title="Start a table" back><Banner tone="negative" text="Cannot reach the server." /></Screen>;
   const blinds = config.stakes[stake] ?? config.stakes[0]!;

@@ -6,7 +6,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import type { PublicUser } from '@poker/protocol';
 import { Bear } from '@/components/Bear';
 import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 import { Icon, type IconName } from '@/components/Icons';
@@ -248,7 +247,7 @@ export function Row(props: { children: ReactNode; style?: StyleProp<ViewStyle>; 
 export function Section(props: { title: string; right?: ReactNode; children: ReactNode }) {
   return (
     <View style={{ marginTop: space.xl }}>
-      <Row between style={{ marginBottom: space.sm }}>
+      <Row between wrap style={{ marginBottom: space.sm }}>
         <Txt variant="h3">{props.title}</Txt>
         {props.right}
       </Row>

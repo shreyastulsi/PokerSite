@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter' | 'back' | 'menu' | 'chat' | 'smile' | 'eye' | 'go' | 'cards' | 'group' | 'moon' | 'sun';
+export type IconName = 'play' | 'social' | 'wallet' | 'me' | 'plus' | 'search' | 'filter' | 'back' | 'menu' | 'chat' | 'smile' | 'eye' | 'go' | 'cards' | 'group' | 'moon' | 'sun' | 'grid';
 
 /** Small line icons, drawn here so the app needs no icon font. */
 export function Icon(props: { name: IconName; size?: number; color: string; strokeWidth?: number }) {
@@ -11,6 +11,14 @@ export function Icon(props: { name: IconName; size?: number; color: string; stro
   return (
     <View style={{ width: size, height: size }}>
     <Svg width={size} height={size} viewBox="0 0 24 24">
+      {props.name === 'grid' ? (
+        <>
+          <Rect x="3" y="3" width="7" height="7" rx="1.5" {...stroke} />
+          <Rect x="14" y="3" width="7" height="7" rx="1.5" {...stroke} />
+          <Rect x="3" y="14" width="7" height="7" rx="1.5" {...stroke} />
+          <Rect x="14" y="14" width="7" height="7" rx="1.5" {...stroke} />
+        </>
+      ) : null}
       {props.name === 'play' ? (
         <Path d="M12 3 C12 3 4.5 9.5 4.5 14 C4.5 16.6 6.5 18.3 8.8 18.3 C10 18.3 11 17.8 11.6 17 C11.4 18.7 10.7 20 9.4 21 L14.6 21 C13.3 20 12.6 18.7 12.4 17 C13 17.8 14 18.3 15.2 18.3 C17.5 18.3 19.5 16.6 19.5 14 C19.5 9.5 12 3 12 3 Z" {...stroke} />
       ) : null}

@@ -66,8 +66,8 @@ export function TableListCard(props: {
         onPress={props.onPress} style={({ pressed }) => [styles.card, pressed && { backgroundColor: colors.surfaceRaised }]}>
         <Row between style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Txt variant="h3" numberOfLines={1}>{t.name}</Txt>
-            <Txt variant="small" tone="dim" numberOfLines={1} style={{ marginTop: 2 }}>
+            <Txt variant="h3" numberOfLines={2}>{t.name}</Txt>
+            <Txt variant="small" tone="dim" style={[{ marginTop: 2 }, t.seats === 9 && { fontSize: 12, letterSpacing: -0.2 }]}>
               {t.game} · {seatsLabel(t.seats)}{t.buyIn ? ` · Buy-in ${formatCents(t.buyIn.min)}–${formatCents(t.buyIn.max)}` : ''}
             </Txt>
           </View>
