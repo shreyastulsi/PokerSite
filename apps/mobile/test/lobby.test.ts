@@ -1,4 +1,4 @@
-import { floorGroups, planFloor, shoreline } from '../src/lib/floor';
+import { floorGroups, nearViewport, planFloor, shoreline } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -130,6 +130,29 @@ describe('panoramic floor and list', () => {
     expect(floorGroups([micro, other])[0].range).toBe('$4–$20');
     other.config.maxBuyIn = 3000;
     expect(floorGroups([micro, other])[0].range).toBeNull();
+  });
+
+  it('keeps blinds directly below the controls even on tall phones', () => {
+    for (const height of [336, 604, 810]) {
+      const plan = planFloor(floorGroups(all), 390, height, 1);
+      expect(plan.horizon).toBeLessThanOrEqual(10);
+      expect(plan.horizon).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('follows visible games across the whole pan without subscribing to the whole floor', () => {
+    const games = Array.from({ length: 41 }, (_, i) => table('Game ' + i));
+    const width = 390;
+    const { zones, total, column } = planFloor(floorGroups(games), width, 604, 1);
+    const points = zones[0].points;
+    for (let offset = 0; offset < total - width; offset += 41) {
+      const viewport = Math.round(offset * 2 / column) * column / 2;
+      const followed = points.filter(p => nearViewport(p.left, column, viewport, width));
+      expect(followed.length).toBeLessThanOrEqual(8);
+      for (const p of points) {
+        if (p.left < offset + width && p.left + column > offset) expect(followed).toContain(p);
+      }
+    }
   });
 
   it('expands horizontally without dropping games or clipping the bottom row', () => {

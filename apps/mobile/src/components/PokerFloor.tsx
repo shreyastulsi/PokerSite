@@ -1,12 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  Animated,
+  AppState,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { Image } from 'expo-image';
 import type { TableSummary } from '@poker/protocol';
+import { FloorHand } from '@/components/FloorHand';
+import { useLiveTable } from '@/lib/liveTable';
+import { spectator } from '@/lib/lake';
+import { useRunOut } from '@/lib/runOut';
+import { useStore } from '@/lib/store';
 import { Icon } from '@/components/Icons';
 import { Txt } from '@/components/ui';
 import { Snow } from '@/components/Weather';
 import { useWeather } from '@/lib/weather';
-import { buyIn, planFloor, shoreline, type FloorGroup } from '@/lib/floor';
+import { buyIn, planFloor, shoreline, nearViewport, type FloorGroup } from '@/lib/floor';
 import { alpha } from '@/lib/colorMix';
 import { colors, themeName } from '@/theme';
 
@@ -67,8 +81,75 @@ export type FloorActions = {
   preview: (t: TableSummary) => void;
 };
 
-export function PokerFloor(props: FloorActions) {
+function FloorTable({
+  t,
+  art,
+  active,
+  group,
+  open,
+  preview,
+  mine,
+}: Pick<FloorActions, 'open' | 'preview'> & {
+  t: TableSummary;
+  art: number;
+  active: boolean;
+  group: FloorGroup;
+  mine: boolean;
+}) {
+  const c = t.config;
+  const raw = useLiveTable(t.id, active);
+  const timing = useStore((s) => s.config?.runOut);
+  const view = useRunOut(raw?.status === 'open' ? raw : undefined, timing);
+  const data = view ? spectator(view) : null;
+  const free = data ? data.seats.filter((s) => s.status === 'empty').length : c.seats - t.seated;
+  const seats = mine ? 'Your seat' : free ? free + ' open' : 'Full';
+  return (
+    <View style={{ width: '100%' }}>
+      <Pressable
+        testID={'table-card-' + t.id}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${c.name}, ${t.groupName}, ${group.title}, ${c.game}, ${c.seats} seats, ${seats}, buy-in ${buyIn(t)}`}
+        style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
+        onPress={() => open(t)}
+      >
+        <View style={{ width: art, height: art * 0.68 }}>
+          <Image source={model(t)} contentFit="contain" style={StyleSheet.absoluteFill} />
+          {data && <FloorHand data={data} width={art} count={c.seats} omaha={c.game === 'PLO4'} />}
+        </View>
+        <View style={styles.tag}>
+          <Txt numberOfLines={2} style={styles.name}>
+            {c.name}
+          </Txt>
+          <Txt numberOfLines={1} variant="tiny" style={styles.sub}>
+            {c.game} · {seats}
+          </Txt>
+          {!group.range && (
+            <Txt variant="tiny" numberOfLines={1} style={styles.sub}>
+              {buyIn(t)} buy-in
+            </Txt>
+          )}
+        </View>
+      </Pressable>
+      <Pressable
+        testID={'preview-' + t.id}
+        accessibilityRole="button"
+        accessibilityLabel={'Preview ' + c.name}
+        onPress={() => preview(t)}
+        style={styles.eye}
+      >
+        <Icon name="eye" color={night ? '#9CF0E5' : '#096069'} size={18} />
+      </Pressable>
+    </View>
+  );
+}
+
+export function PokerFloor(props: FloorActions & { active: boolean }) {
   const { groups, jump, animate } = props;
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => setForeground(state === 'active'));
+    return () => subscription.remove();
+  }, []);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const { width, height } = size;
   const { fontScale } = useWindowDimensions();
@@ -86,6 +167,15 @@ export function PokerFloor(props: FloorActions) {
     stops.length > 1
       ? offset.interpolate({ inputRange: stops, outputRange: offsets, extrapolate: 'clamp' })
       : (offsets[0] ?? 0);
+  // Quantize viewport tracking so React only updates once per half-column.
+  // The scene and flag translations stay on the native animation driver.
+  const [viewport, setViewport] = useState(0);
+  useEffect(() => {
+    const token = offset.addListener(({ value }) => {
+      setViewport((Math.round((value * 2) / column) * column) / 2);
+    });
+    return () => offset.removeListener(token);
+  }, [offset, column]);
   const lastJump = useRef<typeof jump>(undefined);
   const keys = groups.map((g) => g.key).join(',');
   const lastKeys = useRef(keys);
@@ -122,9 +212,9 @@ export function PokerFloor(props: FloorActions) {
             style={{
               position: 'absolute',
               left: 0,
-              top: 0,
+              top: -height * 0.052,
               width: imageWidth,
-              height,
+              height: height * 1.052,
               transform: [{ translateX }],
             }}
           >
@@ -176,49 +266,21 @@ export function PokerFloor(props: FloorActions) {
                   </Animated.View>
                   {i > 0 && <View style={styles.divider} />}
                   {points.map(({ t, art, left, top }) => {
-                    const c = t.config;
-                    const free = c.seats - t.seated;
-                    const seats = props.mine.has(t.id) ? 'Your seat' : free ? free + ' open' : 'Full';
+                    const visible = nearViewport(x + padding + left, column, viewport, width);
                     return (
                       <View
                         key={t.id}
                         style={{ position: 'absolute', width: column - 8, left: left + 4, top: band + top }}
                       >
-                        <Pressable
-                          testID={'table-card-' + t.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Open ${c.name}, ${t.groupName}, ${group.title}, ${c.game}, ${c.seats} seats, ${seats}, buy-in ${buyIn(t)}`}
-                          style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
-                          onPress={() => props.open(t)}
-                        >
-                          <Image
-                            source={model(t)}
-                            contentFit="contain"
-                            style={{ width: art, height: art * 0.68 }}
-                          />
-                          <View style={styles.tag}>
-                            <Txt numberOfLines={2} style={styles.name}>
-                              {c.name}
-                            </Txt>
-                            <Txt numberOfLines={1} variant="tiny" style={styles.sub}>
-                              {c.game} · {seats}
-                            </Txt>
-                            {!group.range && (
-                              <Txt variant="tiny" numberOfLines={1} style={styles.sub}>
-                                {buyIn(t)} buy-in
-                              </Txt>
-                            )}
-                          </View>
-                        </Pressable>
-                        <Pressable
-                          testID={'preview-' + t.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={'Preview ' + c.name}
-                          onPress={() => props.preview(t)}
-                          style={styles.eye}
-                        >
-                          <Icon name="eye" color={night ? '#9CF0E5' : '#096069'} size={18} />
-                        </Pressable>
+                        <FloorTable
+                          t={t}
+                          art={art}
+                          active={props.active && foreground && visible}
+                          group={group}
+                          open={props.open}
+                          preview={props.preview}
+                          mine={props.mine.has(t.id)}
+                        />
                       </View>
                     );
                   })}

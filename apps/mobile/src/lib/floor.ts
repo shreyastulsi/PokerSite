@@ -36,12 +36,12 @@ export type FloorGroup = ReturnType<typeof floorGroups>[number];
 // The entire floor scrolls along one axis. Busy stakes grow sideways in
 // columns rather than pushing games off the bottom or starting a new page.
 export function planFloor(groups: FloorGroup[], width: number, height: number, scale: number) {
-  const caption = Math.ceil(32 + 27 * scale);
+  const caption = Math.ceil(32 + 27 * scale) + (groups.some((g) => !g.range) ? Math.ceil(14 * scale) : 0);
   const band = Math.ceil(25 + 32 * scale);
-  const horizon = Math.max(0, Math.min(height * 0.293, height - caption - band - 94));
+  const horizon = Math.min(10, height * 0.02);
   const space = height - horizon - band;
   const rows = space >= 2 * (caption + 85) ? 2 : 1;
-  const column = Math.max(166 * scale, Math.min(width * 0.46, 238));
+  const column = Math.max(166 * scale, Math.min(width * 0.48, 238));
   const unit = space / rows;
   let total = 0;
   const zones = groups.map((group) => {
@@ -57,8 +57,11 @@ export function planFloor(groups: FloorGroup[], width: number, height: number, s
         const row = i % rows;
         const single = rows === 2 && i === group.games.length - 1 && !row;
         const art =
-          Math.max(48, Math.min(column - 12, (unit - caption) / 0.68)) * (row || single || rows === 1 ? 1 : 0.88);
-        const center = single ? space * 0.51 : unit * (row + 0.5);
+          Math.max(48, Math.min(column - 12, (unit - caption) / 0.68)) * (row || single || rows === 1 ? 1 : 0.96);
+        // Place the far row at the waterline. On tall phones this keeps
+        // the space between the two rows from growing into an empty lane.
+        const slack = Math.max(0, unit - caption - art * 0.68);
+        const center = single ? space * 0.51 : unit * (row + 0.5) + (rows === 2 && !row ? slack * 0.4 : 0);
         return {
           t,
           art,
@@ -104,4 +107,10 @@ export function shoreline(zones: ReturnType<typeof planFloor>['zones'], width: n
     for (let i = 0; i < stops.length; i++) stops[i] = (travel * (stops[i] - start)) / extent;
   }
   return { imageWidth, stops, offsets };
+}
+
+// Include a small lead in either direction to cover the rounding of the
+// viewport and start following games just before they slide on screen.
+export function nearViewport(left: number, column: number, viewport: number, width: number) {
+  return left + column > viewport - column * 0.35 && left < viewport + width + column * 0.35;
 }

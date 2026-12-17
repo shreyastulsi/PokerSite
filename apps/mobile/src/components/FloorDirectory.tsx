@@ -266,7 +266,7 @@ export function FloorDirectory(props: Props) {
       ) : layout === 'list' ? (
         <CompactList {...actions} friendsAt={friendsAt} />
       ) : (
-        <PokerFloor {...actions} />
+        <PokerFloor {...actions} active={props.active && !sheet && !watch && !invite} />
       )}
       {props.mine.length > 0 && (
         <Row gap={5} style={styles.dock}>
