@@ -11,6 +11,69 @@ import { colors, radius, space } from '@/theme';
 
 const SAVED_FILTERS = 'lobbyFilters';
 
+export function useLobbyFilters() {
+  const [filters, setFilters] = useState<LobbyFilters>(NO_FILTERS);
+  // The blinds, table size and seat filters are a standing preference, so they are remembered. The search box is not.
+  useEffect(() => {
+    void getItem(SAVED_FILTERS).then((raw) => {
+      if (!raw) return;
+      try { setFilters({ ...NO_FILTERS, ...(JSON.parse(raw) as Partial<LobbyFilters>), query: '' }); } catch { /* an old or damaged value */ }
+    });
+  }, []);
+  const change = (patch: Partial<LobbyFilters>) => {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    void setItem(SAVED_FILTERS, JSON.stringify({ ...next, query: '' }));
+  };
+  return { filters, change, clear: () => change(NO_FILTERS) };
+}
+
+export type LobbyControls = ReturnType<typeof useLobbyFilters>;
+
+export function FilterChoices({ controls, expanded }: { controls: LobbyControls; expanded: boolean }) {
+  const config = useStore((s) => s.config);
+  const { filters, change } = controls;
+  const filterCount = activeFilterCount(filters);
+  const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
+  return (
+    <>
+      <ChipRow>
+        <Chip testID="game-all" label="All" selected={filters.game === null} onPress={() => change({ game: null })} />
+        <Chip testID="game-NLH" label="Hold'em" selected={filters.game === 'NLH'} onPress={() => change({ game: 'NLH' })} />
+        <Chip testID="game-PLO4" label="Omaha" selected={filters.game === 'PLO4'} onPress={() => change({ game: 'PLO4' })} />
+      </ChipRow>
+      {expanded ? (
+        <Card testID="filters-panel" style={{ marginTop: space.md }}>
+          <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>Blinds</Txt>
+          <ChipRow>
+            <Chip testID="stake-any" label="Any" selected={filters.stakes.length === 0} onPress={() => change({ stakes: [] })} />
+            {(config?.stakes ?? []).map((stake) => (
+              <Chip key={stakeKey(stake)} testID={`stake-${stakeKey(stake)}`} label={stakeLabel(stake)}
+                selected={filters.stakes.includes(stakeKey(stake))} onPress={() => toggleStake(stakeKey(stake))} />
+            ))}
+          </ChipRow>
+          <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Table size</Txt>
+          <ChipRow>
+            <Chip testID="seats-any" label="Any" selected={filters.seats === null} onPress={() => change({ seats: null })} />
+            {(config?.seatOptions ?? []).map((seats) => (
+              <Chip key={seats} testID={`seats-${seats}`} label={seatsLabel(seats)} selected={filters.seats === seats} onPress={() => change({ seats })} />
+            ))}
+          </ChipRow>
+          <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Show only</Txt>
+          <ChipRow>
+            <Chip testID="open-only" label="Open seats" selected={filters.openOnly} onPress={() => change({ openOnly: !filters.openOnly })} />
+            <Chip testID="friends-only" label="Friends playing" selected={filters.friendsOnly} onPress={() => change({ friendsOnly: !filters.friendsOnly })} />
+          </ChipRow>
+          {filterCount > 0 ? (
+            <Button small kind="ghost" testID="filters-clear" label="Clear filters" style={{ marginTop: space.sm, alignSelf: 'flex-start' }}
+              onPress={() => change({ stakes: [], seats: null, openOnly: false, friendsOnly: false })} />
+          ) : null}
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The tables to choose from, the same wherever a table is chosen: the home screen, and the menu
  * that adds a table while you are playing. A search box, the game, the filters (blinds, table
@@ -26,24 +89,21 @@ export function TableBrowser(props: {
   /** What choosing a table does. Left out, the table opens. */
   onOpen?: (table: TableSummary) => void;
   friendFaces?: boolean; title?: string; empty?: string;
+  controls?: LobbyControls;
 }) {
-  const config = useStore((s) => s.config);
-  const [filters, setFilters] = useState<LobbyFilters>(NO_FILTERS);
+  return props.controls ? <Browser {...props} controls={props.controls} /> : <StandaloneBrowser {...props} />;
+}
+
+type BrowserProps = Parameters<typeof TableBrowser>[0];
+function StandaloneBrowser(props: BrowserProps) {
+  const controls = useLobbyFilters();
+  return <Browser {...props} controls={controls} />;
+}
+
+function Browser(props: BrowserProps & { controls: LobbyControls }) {
+  const { filters } = props.controls;
   const [showFilters, setShowFilters] = useState(false);
   const [friendId, setFriendId] = useState<string | null>(null);
-
-  // The blinds, table size and seat filters are a standing preference, so they are remembered. The search box is not.
-  useEffect(() => {
-    void getItem(SAVED_FILTERS).then((raw) => {
-      if (!raw) return;
-      try { setFilters({ ...NO_FILTERS, ...(JSON.parse(raw) as Partial<LobbyFilters>), query: '' }); } catch { /* an old or damaged value */ }
-    });
-  }, []);
-  const change = (patch: Partial<LobbyFilters>) => {
-    const next = { ...filters, ...patch };
-    setFilters(next);
-    void setItem(SAVED_FILTERS, JSON.stringify({ ...next, query: '' }));
-  };
 
   const friendsAt = useMemo(() => friendsByTable(props.friends), [props.friends]);
   const offered = useMemo(() => (props.tables ?? []).filter((t) => t.status === 'open' && !props.exclude.includes(t.id)), [props.tables, props.exclude]);
@@ -61,7 +121,6 @@ export function TableBrowser(props: {
   const total = offered.length;
   const filterCount = activeFilterCount(filters);
   const narrowed = filterCount > 0 || filters.game !== null || filters.query.trim() !== '' || picked !== null;
-  const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
 
   return (
     <>
@@ -86,7 +145,7 @@ export function TableBrowser(props: {
       <Section title={props.title ?? 'Open tables'} right={<Txt variant="small" tone="dim">{narrowed ? `${shown.length} of ${total}` : `${total}`}</Txt>}>
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Input testID="table-search" value={filters.query} onChangeText={(query) => setFilters({ ...filters, query })}
+            <Input testID="table-search" value={filters.query} onChangeText={(query) => props.controls.change({ query })}
               placeholder="Search tables or groups" autoCapitalize="none" autoCorrect={false} returnKeyType="search"
               style={{ borderRadius: radius.pill, paddingHorizontal: space.lg }} />
           </View>
@@ -104,40 +163,7 @@ export function TableBrowser(props: {
           </Pressable>
         </Row>
 
-        <ChipRow>
-          <Chip testID="game-all" label="All" selected={filters.game === null} onPress={() => change({ game: null })} />
-          <Chip testID="game-NLH" label="Hold'em" selected={filters.game === 'NLH'} onPress={() => change({ game: 'NLH' })} />
-          <Chip testID="game-PLO4" label="Omaha" selected={filters.game === 'PLO4'} onPress={() => change({ game: 'PLO4' })} />
-        </ChipRow>
-
-        {showFilters ? (
-          <Card testID="filters-panel" style={{ marginTop: space.md }}>
-            <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>Blinds</Txt>
-            <ChipRow>
-              <Chip testID="stake-any" label="Any" selected={filters.stakes.length === 0} onPress={() => change({ stakes: [] })} />
-              {(config?.stakes ?? []).map((stake) => (
-                <Chip key={stakeKey(stake)} testID={`stake-${stakeKey(stake)}`} label={stakeLabel(stake)}
-                  selected={filters.stakes.includes(stakeKey(stake))} onPress={() => toggleStake(stakeKey(stake))} />
-              ))}
-            </ChipRow>
-            <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Table size</Txt>
-            <ChipRow>
-              <Chip testID="seats-any" label="Any" selected={filters.seats === null} onPress={() => change({ seats: null })} />
-              {(config?.seatOptions ?? []).map((seats) => (
-                <Chip key={seats} testID={`seats-${seats}`} label={seatsLabel(seats)} selected={filters.seats === seats} onPress={() => change({ seats })} />
-              ))}
-            </ChipRow>
-            <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Show only</Txt>
-            <ChipRow>
-              <Chip testID="open-only" label="Open seats" selected={filters.openOnly} onPress={() => change({ openOnly: !filters.openOnly })} />
-              <Chip testID="friends-only" label="Friends playing" selected={filters.friendsOnly} onPress={() => change({ friendsOnly: !filters.friendsOnly })} />
-            </ChipRow>
-            {filterCount > 0 ? (
-              <Button small kind="ghost" testID="filters-clear" label="Clear filters" style={{ marginTop: space.sm, alignSelf: 'flex-start' }}
-                onPress={() => change({ stakes: [], seats: null, openOnly: false, friendsOnly: false })} />
-            ) : null}
-          </Card>
-        ) : null}
+        <FilterChoices controls={props.controls} expanded={showFilters} />
 
         <View style={{ marginTop: space.md }}>
           {props.error ? <Banner tone="negative" text={props.error} action={props.onRetry ? { label: 'Retry', onPress: props.onRetry } : undefined} /> : null}
@@ -145,7 +171,7 @@ export function TableBrowser(props: {
           {props.tables && total > 0 && shown.length === 0 ? (
             <View style={{ alignItems: 'center' }}>
               <Empty text="No tables match. Try other blinds or another game." />
-              <Button small kind="secondary" label="Show all tables" onPress={() => { setFilters(NO_FILTERS); setFriendId(null); void setItem(SAVED_FILTERS, null); }} />
+              <Button small kind="secondary" label="Show all tables" onPress={() => { props.controls.clear(); setFriendId(null); }} />
             </View>
           ) : null}
           {shown.map((t) => <TableCard key={t.id} table={t} friends={friendsAt.get(t.id)} onOpen={props.onOpen ? () => props.onOpen!(t) : undefined} />)}

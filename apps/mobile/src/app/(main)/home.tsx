@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, View, useWindowDimensions } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
@@ -8,9 +8,13 @@ import { BearPeek } from '@/components/Bear';
 import { CrevasseBackdrop } from '@/components/CrevasseBackdrop';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
-import { Logo } from '@/components/Logo';
+import { Logo, LogoMark } from '@/components/Logo';
 import { WeatherThrough } from '@/components/Weather';
-import { TableBrowser } from '@/components/TableBrowser';
+import { Lake } from '@/components/lake/Lake';
+import { glass, SeatLink } from '@/components/lake/LakeGame';
+import { Sheet } from '@/components/Sheet';
+import { getItem, setItem } from '@/lib/storage';
+import { TableBrowser, useLobbyFilters } from '@/components/TableBrowser';
 import { MyTableCard } from '@/components/TableCard';
 import { Banner, Button, GlassFace, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -38,14 +42,33 @@ export default function Home() {
 
   const friendsAt = useMemo(() => friendsByTable(friends.data ?? []), [friends.data]);
   const myTables = useMemo(() => (mine.data ?? []).map((t) => t.id), [mine.data]);
-  if (!me) return null;
+  const controls = useLobbyFilters();
+  const { width, fontScale } = useWindowDimensions();
+  const { invite, view } = useLocalSearchParams<{ invite?: string; view?: string }>();
+  const [menu, setMenu] = useState(false);
+  const [preference, setPreference] = useState<string>();
+  const key = 'lobbyView.' + me?.user.id;
+  useEffect(() => {
+    let current = true;
+    void getItem(key).then((v) => { if (current) setPreference(v ?? 'list'); }).catch(() => { if (current) setPreference('list'); });
+    return () => { current = false; };
+  }, [key]);
+  if (!me || (preference === undefined && !view && !invite)) return null;
+  const changeView = (next: 'lake' | 'list') => {
+    if (invite || view) router.setParams({ invite: '', view: '' });
+    setPreference(next);
+    void setItem(key, next).catch(() => {});
+  };
+  const lake = !!invite || view === 'lake' || preference === 'lake';
 
   const glacier = themeName === 'light';
-  return (
-    <Screen backdrop={<>{glacier ? <CrevasseBackdrop /> : null}<WeatherThrough showWash={!glacier} /></>}>
+  const brand = (
       <Row between>
-        <Logo size={34} />
+        {width < 370 || fontScale > 1.13 || me.balance >= 10000000 ? <LogoMark size={30} /> : <Logo size={lake ? 27 : 31} />}
         <Row gap={space.sm}>
+        {lake && <Pressable accessibilityRole="button" accessibilityLabel="Friends and more" testID="lake-people" hitSlop={6} onPress={() => setMenu(true)} style={{ padding: 6 }}>
+          <Icon name="social" color={colors.text} size={22} />
+        </Pressable>}
         {/* Day and night: one tap swaps the glacier for the northern lights and back. It shows where a tap takes you. */}
         <Pressable testID="theme-toggle" accessibilityRole="button" accessibilityLabel={themeName === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
           hitSlop={6} onPress={() => void chooseTheme(themeName === 'dark' ? 'light' : 'dark')}
@@ -69,6 +92,32 @@ export default function Home() {
         </Pressable>
         </Row>
       </Row>
+  );
+  if (lake) return (
+    <>
+      <Lake key={me.user.id} me={me} tables={tables.data} friends={friends.data ?? []} mine={mine.data ?? []}
+        error={tables.error} retry={tables.reload} controls={controls} active={inFront && !menu}
+        list={() => changeView('list')} invited={invite} clearInvite={() => router.setParams({ invite: '', view: 'lake' })}
+        header={<View style={[glass, { marginHorizontal: 12, padding: 5, paddingLeft: 10 }]}>{brand}</View>} />
+      <Sheet visible={menu} title="Friends & more" onClose={() => setMenu(false)}>
+        <FriendsStrip friends={friends.data ?? []} myTables={myTables} />
+        <Row wrap style={{ marginTop: space.lg }}>
+          <Button small icon="cards" label="Hand history" onPress={() => { setMenu(false); router.push('/hands'); }} />
+          <Button small icon="group" label="Find groups" onPress={() => { setMenu(false); router.push('/people'); }} />
+        </Row>
+      </Sheet>
+    </>
+  );
+  return (
+    <Screen backdrop={<>{glacier ? <CrevasseBackdrop /> : null}<WeatherThrough showWash={!glacier} /></>}>
+      {brand}
+      <Row style={{ marginTop: space.md }} between>
+        <Txt variant="h3">Table directory</Txt>
+        <Button small icon="play" label="Lake view" testID="open-lake" onPress={() => changeView('lake')} />
+      </Row>
+      {mine.data?.length ? <Row gap={5} style={{ marginTop: 10 }}>
+        {mine.data.map((t) => <SeatLink key={t.id} active={inFront} table={t} />)}
+      </Row> : null}
       <Row between style={{ alignItems: 'flex-end', marginTop: space.md }}>
         <View style={{ flex: 1, paddingBottom: space.sm }}>
           <Txt tone="dim">{greeting()},</Txt>
@@ -96,7 +145,7 @@ export default function Home() {
         </Section>
       ) : null}
 
-      <TableBrowser tables={tables.data} error={tables.error} onRetry={() => void tables.reload()} friends={friends.data ?? []} exclude={myTables} />
+      <TableBrowser controls={controls} tables={tables.data} error={tables.error} onRetry={() => void tables.reload()} friends={friends.data ?? []} exclude={myTables} />
 
       <Section title="More">
         <Row gap={space.sm} wrap>

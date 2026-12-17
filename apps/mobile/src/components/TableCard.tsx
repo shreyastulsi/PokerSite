@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
@@ -60,7 +60,8 @@ export function TableListCard(props: {
   const friends = props.friends ?? [];
   return (
     <>
-      <Pressable testID={props.testID} accessibilityRole="button"
+      {/* On web only the two child controls are buttons. HTML forbids a button inside another button. */}
+      <Pressable testID={props.testID} accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
         accessibilityLabel={`${t.name}, ${t.game} ${stakeLabel(t)}, ${t.seated} of ${t.seats} seated. ${props.action}`}
         onPress={props.onPress} style={({ pressed }) => [styles.card, pressed && { backgroundColor: colors.surfaceRaised }]}>
         <Row between style={{ alignItems: 'flex-start' }}>
@@ -173,7 +174,7 @@ export function MyTableCard(props: { table: TableSummary; live: boolean; friends
   const go = () => router.push(`/table/${t.id}`);
   return (
     <>
-      <Pressable testID={`table-card-${t.id}`} accessibilityRole="button" accessibilityLabel={`${t.config.name}, ${status}. Back to my seat.`} onPress={go}
+      <Pressable testID={`table-card-${t.id}`} accessibilityRole={Platform.OS === 'web' ? undefined : 'button'} accessibilityLabel={`${t.config.name}, ${status}. Back to my seat.`} onPress={go}
         style={({ pressed }) => [styles.mine, myTurn && { borderColor: colors.accent, borderWidth: 2 }, pressed && { backgroundColor: colors.surfaceRaised }]}>
         <Row gap={space.md}>
           {/* My cards there, only while I hold some. With none, the name starts at the edge like every other table card. */}

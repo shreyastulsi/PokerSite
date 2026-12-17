@@ -50,7 +50,11 @@ function TimedStory(props: {
     <StoryCard body={body} user={props.user} width={props.width} height={props.height} caption={props.item.caption}
       actions={{
         vote: props.mine ? undefined : props.onVote,
-        openTable: (table: FriendTable) => router.push(`/table/${table.tableId}`),
+        openTable: (table: FriendTable) => {
+          if (!table.member) router.push(`/group/${table.groupId}`);
+          else if (props.item.body.kind === 'invite') router.push({ pathname: '/home', params: { invite: table.tableId } });
+          else router.push(`/table/${table.tableId}`);
+        },
         openGroup: (group) => router.push(group.member ? `/group/${group.id}` : `/invite/${encodeURIComponent(group.inviteCode)}?groupId=${group.id}`),
       }} />
   );

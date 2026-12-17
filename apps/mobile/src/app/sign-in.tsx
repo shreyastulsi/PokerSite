@@ -4,6 +4,7 @@ import { USERNAME_PATTERN } from '@poker/protocol';
 import { Banner, Button, Input, Screen, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import { setItem } from '@/lib/storage';
 import { signedIn } from '@/lib/session';
 import { space } from '@/theme';
 
@@ -32,6 +33,8 @@ export default function SignIn() {
       challengeId: challenge.challengeId, code,
       ...(challenge.isNewUser ? { username, dateOfBirth: dob, referralCode: referral || undefined } : {}),
     });
+    // Existing accounts keep the familiar list until they opt in.
+    if (challenge.isNewUser) await setItem(`lobbyView.${result.me.user.id}`, 'lake').catch(() => {});
     await signedIn(result);
   });
 

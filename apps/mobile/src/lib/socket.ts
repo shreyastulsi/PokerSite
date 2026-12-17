@@ -17,6 +17,10 @@ const pending = new Map<string, Pending>();
 let emoteCounter = 0;
 // Counted, because the lobby's small live tables and an open table screen can want the same table at once.
 const tableSubs = new Map<string, number>();
+// A cached snapshot alone does not authorize a new preview. Wait for a view
+// on the current connection after subscribing or reconnecting.
+const fresh = new Set<string>();
+export function hasCurrentView(id: string) { return fresh.has(id); }
 // Counted, because two parts of a screen can want the same channel (the table's speech bubbles and its chat sheet).
 const chatSubs = new Map<string, number>();
 
@@ -33,11 +37,14 @@ function open(): void {
     chatSubs.forEach((_count, channel) => void send({ type: 'chat.subscribe', channel }).catch(() => {}));
   };
   ws.onmessage = (ev) => {
+    if (socket !== ws) return;
     let event: ServerEvent;
     try { event = JSON.parse(String(ev.data)) as ServerEvent; } catch { return; }
     handle(event);
   };
   ws.onclose = () => {
+    if (socket && socket !== ws) return;
+    fresh.clear();
     if (socket === ws) socket = null;
     setState({ connected: false });
     pending.forEach((p) => { clearTimeout(p.timer); p.reject(new Error('Connection lost.')); });
@@ -62,6 +69,7 @@ function handle(event: ServerEvent): void {
       return;
     }
     case 'table.view':
+      if (tableSubs.has(event.table.id)) fresh.add(event.table.id);
       setState((s) => {
         const prev = s.tables[event.table.id];
         if (prev && prev.version > event.table.version) return {};
@@ -69,6 +77,11 @@ function handle(event: ServerEvent): void {
       });
       return;
     case 'table.closed':
+      fresh.delete(event.tableId);
+      setState((s) => {
+        const table = s.tables[event.tableId];
+        return table ? { tables: { ...s.tables, [event.tableId]: { ...table, status: 'closed' } } } : {};
+      });
       notify(`Table closed: ${event.reason}`, 'warning');
       return;
     case 'table.emote':
@@ -109,7 +122,7 @@ export function connect(): void { wanted = true; open(); }
 export function disconnect(): void {
   wanted = false;
   if (reconnectTimer) clearTimeout(reconnectTimer);
-  tableSubs.clear(); chatSubs.clear();
+  fresh.clear(); tableSubs.clear(); chatSubs.clear();
   socket?.close();
   socket = null;
 }
@@ -135,6 +148,7 @@ export function subscribeTable(tableId: string): () => void {
     const left = (tableSubs.get(tableId) ?? 1) - 1;
     if (left > 0) { tableSubs.set(tableId, left); return; }
     tableSubs.delete(tableId);
+    fresh.delete(tableId);
     void send({ type: 'table.unsubscribe', tableId }).catch(() => {});
   };
 }

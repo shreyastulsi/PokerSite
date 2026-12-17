@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { TableView } from '@poker/protocol';
-import { subscribeTable } from './socket';
+import { hasCurrentView, subscribeTable } from './socket';
 import { useStore } from './store';
 
 /**
@@ -11,5 +11,5 @@ import { useStore } from './store';
  */
 export function useLiveTable(tableId: string, on: boolean): TableView | null {
   useEffect(() => (on ? subscribeTable(tableId) : undefined), [tableId, on]);
-  return useStore((s) => (on ? s.tables[tableId] ?? null : null));
+  return useStore((s) => (on && s.connected && hasCurrentView(tableId) ? s.tables[tableId] ?? null : null));
 }
