@@ -91,36 +91,51 @@ export function floorGroups(tables: TableSummary[]) {
 }
 export type FloorGroup = ReturnType<typeof floorGroups>[number];
 
-// Keep each page homogeneous so the shared buy-in plaque always applies
-// to every table above it. No range can spill into the next blind level.
-export function floorPages(group: FloorGroup) {
+// Each column belongs to one buy-in. The two columns on screen may
+// straddle a boundary, so they keep their own range labels.
+export function floorColumns(group: FloorGroup) {
   return group.ranges.flatMap((range) => {
-    const pages = [];
-    for (let start = 0; start < range.games.length; start += 4) {
-      pages.push({ key: range.key + '/' + start, range: range.label, games: range.games.slice(start, start + 4) });
+    const columns = [];
+    for (let i = 0; i < range.games.length; i += 2) {
+      columns.push({ key: range.key + '/' + i, range: range.label, games: range.games.slice(i, i + 2) });
     }
-    return pages;
+    return columns;
   });
 }
 
-export function floorDimensions(
-  width: number,
-  height: number,
-  count: number,
-  fontScale: number,
-  multiple: boolean,
-) {
+export function startingStake(groups: FloorGroup[], previous?: string | null) {
+  return (
+    groups.find((g) => g.key === previous) ??
+    groups.find((g) => g.games.some((t) => t.seated < t.config.seats)) ??
+    groups[0]
+  );
+}
+
+export function nearestStake(groups: FloorGroup[], key: string) {
+  const bb = Number(key.split('/')[1]);
+  return groups.reduce<FloorGroup | undefined>(
+    (best, g) => (!best || Math.abs(g.blinds.bigBlind - bb) < Math.abs(best.blinds.bigBlind - bb) ? g : best),
+    undefined,
+  );
+}
+
+export function dragAxis(dx: number, dy: number) {
+  const x = Math.abs(dx),
+    y = Math.abs(dy);
+  if (Math.max(x, y) < 9) return null;
+  // Require a deliberate climb. A shallow diagonal belongs to the current price.
+  return y > x * 1.3 ? 'vertical' : 'horizontal';
+}
+
+export function floorLayout(width: number, height: number, columns: number, rows: number, mixed: boolean) {
   const compact = height < 430 || width < 355;
-  const scale = Math.min(1.3, Math.max(1, fontScale));
-  const controls = (compact ? 64 : 82) + (multiple ? 44 : 0);
+  const controls = compact ? 62 : 78;
   const space = Math.max(0, height - controls);
-  const rows = count > 2 ? 2 : 1;
-  const row = space / rows;
-  const column = Math.min(count === 1 ? width - 36 : (width - 32) / 2, count === 1 ? 330 : 266);
-  const label = Math.ceil((compact ? 62 : 73) * scale);
-  const art = Math.max(0, Math.min(column, (row - label - 6) / 0.68));
-  // Clear the narrow illustrated horizon without reserving a separate header.
-  const topInset = Math.min(56, row * 0.23);
-  const farArt = Math.min(art * 0.92, Math.max(0, (row - topInset * 0.5 - label - 3) / 0.68));
-  return { compact, controls, space, row, column, art, label, farArt, topInset };
+  const inset = columns > 2 ? Math.min(24, width * 0.061) : 6;
+  const column = (width - inset * 2) / Math.min(2, Math.max(1, columns));
+  const shore = Math.max(0, Math.min(width * 0.235, space * 0.21, 116));
+  const label = mixed ? 24 : 0;
+  const row = Math.max(0, (space - shore - label) / rows);
+  const art = Math.max(0, Math.min(column - 4, columns === 1 ? 315 : 280, (row - 42) / 0.68));
+  return { compact, controls, space, column, inset, shore, label, row, art };
 }

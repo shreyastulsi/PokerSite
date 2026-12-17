@@ -1,4 +1,4 @@
-import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorPages, floorDimensions } from '../src/lib/floor';
+import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorColumns, floorLayout, startingStake, nearestStake, dragAxis } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -166,7 +166,7 @@ describe('panoramic floor and list', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].title).toBe('$1/$2');
     expect(groups[0].ranges.map(r => r.label)).toEqual(['$40–$100', '$80–$200', '$80–$400', '$200–$600']);
-    expect(floorPages(groups[0]).map(page => ids(page.games))).toEqual([['A', 'B'], ['Mid'], ['Standard'], ['Deep']]);
+    expect(floorColumns(groups[0]).map(page => ids(page.games))).toEqual([['A', 'B'], ['Mid'], ['Standard'], ['Deep']]);
     expect(floorGroups(games.slice(0,1))[0].ranges[0].label).toBe('$200–$600');
   });
 
@@ -199,30 +199,44 @@ describe('panoramic floor and list', () => {
     for (const count of [1, 2, 3, 4, 5, 6, 8, 9, 41]) {
       const tables = Array.from({ length: count }, (_, i) => table('Game ' + i));
       const [group, higher] = floorGroups([...tables, omaha]);
-      const pages = floorPages(group);
-      expect(pages).toHaveLength(Math.ceil(count / 4));
-      expect(pages.every(p => p.games.length <= 4 && p.games.length > 0)).toBe(true);
-      expect(ids(pages.flatMap(p => p.games))).toEqual(ids(group.games));
-      expect(new Set(pages.map(p => p.key)).size).toBe(pages.length);
-      expect(floorPages(higher)[0].games).toEqual([omaha]);
+      const columns = floorColumns(group);
+      expect(columns).toHaveLength(Math.ceil(count / 2));
+      expect(columns.every(p => p.games.length <= 2 && p.games.length > 0)).toBe(true);
+      expect(ids(columns.flatMap(p => p.games))).toEqual(ids(group.games));
+      expect(new Set(columns.map(p => p.key)).size).toBe(columns.length);
+      expect(floorColumns(higher)[0].games).toEqual([omaha]);
     }
   });
 
-  it('keeps the shared label correct when one range spans multiple pages', () => {
+  it('keeps the shared label correct when one range spans multiple columns', () => {
     const games = Array.from({ length: 7 }, (_, i) => table('Game ' + i));
     games[5].config.minBuyIn = games[6].config.minBuyIn = 500;
-    const pages = floorPages(floorGroups(games)[0]);
-    expect(pages.map(p => [p.range, p.games.length])).toEqual([['$4–$20', 4], ['$4–$20', 1], ['$5–$20', 2]]);
+    const columns = floorColumns(floorGroups(games)[0]);
+    expect(columns.map(p => [p.range, p.games.length])).toEqual([['$4–$20', 2], ['$4–$20', 2], ['$4–$20', 1], ['$5–$20', 2]]);
   });
 
   it('reserves room for the plaque and fits the table rows at common phone sizes', () => {
     for (const [width,height] of [[320,330],[375,455],[390,604],[430,735]]) {
       for (const count of [1,2,3,4]) {
-        const plan = floorDimensions(width,height,count,1,true);
-        expect(plan.art*.68 + plan.label).toBeLessThanOrEqual(plan.row);
+        const plan = floorLayout(width,height,count,2,true);
+        expect(plan.art*.68 + 40).toBeLessThanOrEqual(plan.row);
         expect(plan.space + plan.controls).toBe(height);
         expect(plan.column * (count === 1 ? 1 : 2)).toBeLessThanOrEqual(width);
       }
     }
+  });
+
+  it('restores a played level and starts newcomers at the lowest open game', () => {
+    const groups = floorGroups([{...micro, seated:6},omaha,empty]);
+    expect(startingStake(groups)?.key).toBe('10/20');
+    expect(startingStake(groups,'25/50')?.key).toBe('25/50');
+    expect(startingStake([])).toBeUndefined();
+    expect(nearestStake(groups,'15/30')?.key).toBe('10/20');
+    expect(nearestStake([],'15/30')).toBeUndefined();
+  });
+  it('reserves diagonal drags for browsing and ignores tap jitter', () => {
+    expect(dragAxis(5,7)).toBeNull();
+    expect(dragAxis(-50,52)).toBe('horizontal');
+    expect(dragAxis(6,-100)).toBe('vertical');
   });
 });

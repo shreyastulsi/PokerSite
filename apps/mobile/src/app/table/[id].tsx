@@ -24,6 +24,7 @@ import { QUICK_LINES, REACTIONS, THROWABLES } from '@/lib/reactions';
 import { send, subscribeChat, subscribeTable } from '@/lib/socket';
 import { previewText } from '@/lib/inbox';
 import { stickerOf } from '@/lib/stickers';
+import { stakeKey } from '@/lib/lobby';
 import { getItem, setItem } from '@/lib/storage';
 import { notify, setState, useStore, type TableEmote } from '@/lib/store';
 import { offeredHand, shareableHand } from '@/lib/shareOffer';
@@ -173,6 +174,11 @@ export default function TableScreen() {
   // ---- more than one table ----
   // The list of my tables follows my seat here, and is asked for again every few seconds in case a seat elsewhere was lost.
   const seatedHere = !!liveTable?.me;
+  const playerId = me?.user.id;
+  const playedStake = liveTable?.me ? stakeKey(liveTable.config) : null;
+  useEffect(() => {
+    if (playerId && playedStake) void setItem('floorStake.' + playerId, playedStake).catch(() => {});
+  }, [playerId, playedStake]);
   useEffect(() => { void mine.reload(); }, [seatedHere]); // eslint-disable-line react-hooks/exhaustive-deps
   usePoll(mine.reload, 5000);
   const layout = useStore((s) => s.tableLayout);

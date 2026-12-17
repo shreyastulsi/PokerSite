@@ -10,7 +10,6 @@ import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Logo, LogoMark } from '@/components/Logo';
 import { WeatherThrough } from '@/components/Weather';
-import { Sheet } from '@/components/Sheet';
 import { getItem, setItem } from '@/lib/storage';
 import { Banner, Button, GlassFace, Row, Screen, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -66,9 +65,9 @@ export default function Home() {
   };
   const layout = view === 'list' ? 'list' : view ? 'floor' : (preference ?? 'floor');
   const more = (
-    <Sheet visible={menu} title="Friends & more" onClose={() => setMenu(false)}>
+    <>
       {menu && mine.data?.map((table) => <MyTableCard key={table.id} table={table} live={inFront} />)}
-      <FriendsStrip friends={friends.data ?? []} myTables={myTables} />
+      <FriendsStrip friends={(friends.data ?? []).filter((f) => !f.playing)} myTables={myTables} />
       <Row wrap style={{ marginTop: space.lg }}>
         <Button
           small
@@ -91,12 +90,16 @@ export default function Home() {
           }}
         />
       </Row>
-    </Sheet>
+    </>
   );
 
   const brand = (
     <Row between>
-      {width < 380 || fontScale > 1.13 || me.balance >= 10000000 ? <LogoMark size={30} /> : <Logo size={29} />}
+      {width < 380 || fontScale > 1.13 || me.balance >= 10000000 ? (
+        <LogoMark size={30} />
+      ) : (
+        <Logo size={29} />
+      )}
       <Row gap={4}>
         <Pressable
           accessibilityRole="button"
@@ -122,7 +125,12 @@ export default function Home() {
           ]}
         >
           <GlassFace />
-          <Icon name={themeName === 'dark' ? 'sun' : 'moon'} color={colors.text} size={18} strokeWidth={2.2} />
+          <Icon
+            name={themeName === 'dark' ? 'sun' : 'moon'}
+            color={colors.text}
+            size={18}
+            strokeWidth={2.2}
+          />
         </Pressable>
         <Pressable
           testID="balance-pill"
@@ -159,7 +167,9 @@ export default function Home() {
               <Circle cx={10} cy={10} r={3.8} fill="none" stroke={colors.card.face} strokeWidth={1.2} />
             </Svg>
           </View>
-          <Txt style={{ fontWeight: '800', color: themeName === 'dark' ? colors.positive : colors.text }}>{formatCents(me.balance)}</Txt>
+          <Txt style={{ fontWeight: '800', color: themeName === 'dark' ? colors.positive : colors.text }}>
+            {formatCents(me.balance)}
+          </Txt>
         </Pressable>
       </Row>
     </Row>
@@ -167,7 +177,6 @@ export default function Home() {
   return (
     <Screen scroll={false} padded={false} backdrop={<WeatherThrough />}>
       <View style={{ paddingHorizontal: 14, paddingVertical: 9 }}>{brand}</View>
-      {more}
       {me.restrictions.suspended || !me.eligibility.canPlay ? (
         <View style={{ marginHorizontal: space.md }}>
           {me.restrictions.suspended ? (
@@ -191,7 +200,10 @@ export default function Home() {
         me={me}
         invite={invite}
         clearInvite={() => router.setParams({ invite: '' })}
-        active={inFront && !menu}
+        active={inFront}
+        people={menu}
+        closePeople={() => setMenu(false)}
+        more={more}
         tables={tables.data}
         mine={mine.data ?? []}
         friends={friends.data ?? []}

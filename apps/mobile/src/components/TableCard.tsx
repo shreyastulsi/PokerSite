@@ -138,6 +138,7 @@ interface PreviewProps {
   active?: boolean;
   notice?: string;
   hasBackLink?: boolean;
+  rules?: string;
   resolve?: { label: string; onPress: () => void };
 }
 
@@ -156,9 +157,16 @@ export function GamePreview({ table, me, mine, active, onClose, hasBackLink }: {
   const available = table.seated < table.config.seats;
   const issue = !mine && available ? seatIssue(me, table.config.minBuyIn) : null;
   const route = issue?.route;
+  const c = table.config;
+  const rules = [
+    c.straddle && 'Straddle',
+    c.bombPot.enabled && ('Bomb pot every ' + c.bombPot.everyHands + ' hands'),
+    c.ante && ('Ante ' + formatCents(c.ante)),
+    c.runItTwice === 'off' ? '' : 'Run it twice',
+  ].filter(Boolean).join(' / ');
   return (
     <TablePreview key={table.id} table={fromSummary(table)} active={active} hasBackLink={hasBackLink}
-      notice={issue?.text}
+      rules={rules} notice={issue?.text}
       resolve={route ? {
         label: route === '/location' ? 'Location' : 'Wallet',
         onPress: () => { onClose(); router.push(route); },
@@ -178,8 +186,8 @@ function PreviewOpening() {
 }
 
 // The lobby and the friends grid share this same live renderer. Mount only
-// for the selected table, so paging and opening the grid stay subscription-free.
-function TablePreview({ table: t, action, onGo, active = true, notice, resolve, hasBackLink }: PreviewProps) {
+// for the selected table. Floor chairs and previews share a counted subscription.
+function TablePreview({ table: t, action, onGo, active = true, notice, rules, resolve, hasBackLink }: PreviewProps) {
   const view = useLiveTable(t.id, active);
   const connected = useStore(s => s.connected);
   const closed = view?.status === 'closed';
@@ -188,12 +196,12 @@ function TablePreview({ table: t, action, onGo, active = true, notice, resolve, 
   const width = Math.min(screen.width - 2 * space.lg, 420);
   // Reserve space for the controls in the 80%-height sheet, including the
   // return link and eligibility notice when previewing a friend's game.
-  const chrome = 180 + (hasBackLink ? 36 : 0) + (notice ? 28 : 0);
+  const chrome = 180 + (rules ? 22 : 0) + (hasBackLink ? 36 : 0) + (notice ? 28 : 0);
   const height = Math.round(Math.min(width * 1.45, screen.height * 0.57, Math.max(215, screen.height * 0.8 - chrome)));
   return (
     <View style={{ alignItems: 'center' }}>
       <View style={{ width, height }}>
-        <ScaledFelt testID="table-preview" view={closed ? null : view} width={width} height={height} />
+        <ScaledFelt testID="table-preview" view={closed ? null : view?.me ? { ...view, me: null } : view} width={width} height={height} />
         {view && !closed ? (
           <View testID="preview-live" style={styles.live}><View style={styles.liveDot} /><Txt variant="tiny" style={{ color: '#fff', fontWeight: '800' }}>LIVE</Txt></View>
         ) : (
@@ -206,6 +214,7 @@ function TablePreview({ table: t, action, onGo, active = true, notice, resolve, 
         {t.game === 'PLO4' ? 'PLO' : t.game} · {stakeLabel(t)} · {seatsLabel(t.seats)}
         {t.buyIn ? ` · Buy-in ${formatCents(t.buyIn.min)}–${formatCents(t.buyIn.max)}` : ''}
       </Txt>
+      {!!rules && <Txt variant="small" tone="dim" center>{rules}</Txt>}
       {notice && <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>{notice}</Txt>}
       <Row style={{ alignSelf: 'stretch', marginTop: space.sm }}>
         {resolve && <Button kind="secondary" label={resolve.label} onPress={resolve.onPress} />}

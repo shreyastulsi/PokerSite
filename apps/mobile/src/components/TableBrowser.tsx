@@ -31,18 +31,18 @@ export function useLobbyFilters() {
 
 export type LobbyControls = ReturnType<typeof useLobbyFilters>;
 
-export function FilterChoices({ controls, expanded }: { controls: LobbyControls; expanded: boolean }) {
+export function FilterChoices({ controls, expanded, advanced = false }: { controls: LobbyControls; expanded: boolean; advanced?: boolean }) {
   const config = useStore((s) => s.config);
   const { filters, change } = controls;
-  const filterCount = activeFilterCount(filters);
+  const filterCount = activeFilterCount(advanced ? {...filters, friendsOnly:false} : filters);
   const toggleStake = (key: string) => change({ stakes: filters.stakes.includes(key) ? filters.stakes.filter((k) => k !== key) : [...filters.stakes, key] });
   return (
     <>
-      <ChipRow>
+      {!advanced && <ChipRow>
         <Chip testID="game-all" label="All" selected={filters.game === null} onPress={() => change({ game: null })} />
         <Chip testID="game-NLH" label="Hold'em" selected={filters.game === 'NLH'} onPress={() => change({ game: 'NLH' })} />
         <Chip testID="game-PLO4" label="PLO · Omaha" selected={filters.game === 'PLO4'} onPress={() => change({ game: 'PLO4' })} />
-      </ChipRow>
+      </ChipRow>}
       {expanded ? (
         <Card testID="filters-panel" style={{ marginTop: space.md }}>
           <Txt variant="small" tone="dim" style={{ marginBottom: space.sm }}>Blinds</Txt>
@@ -63,11 +63,11 @@ export function FilterChoices({ controls, expanded }: { controls: LobbyControls;
           <Txt variant="small" tone="dim" style={{ marginTop: space.md, marginBottom: space.sm }}>Show only</Txt>
           <ChipRow>
             <Chip testID="open-only" label="Open seats" selected={filters.openOnly} onPress={() => change({ openOnly: !filters.openOnly })} />
-            <Chip testID="friends-only" label="Friends playing" selected={filters.friendsOnly} onPress={() => change({ friendsOnly: !filters.friendsOnly })} />
+            {!advanced && <Chip testID="friends-only" label="Friends playing" selected={filters.friendsOnly} onPress={() => change({ friendsOnly: !filters.friendsOnly })} />}
           </ChipRow>
           {filterCount > 0 ? (
             <Button small kind="ghost" testID="filters-clear" label="Clear filters" style={{ marginTop: space.sm, alignSelf: 'flex-start' }}
-              onPress={() => change({ stakes: [], seats: null, openOnly: false, friendsOnly: false })} />
+              onPress={() => change({ stakes: [], seats: null, openOnly: false, friendsOnly: advanced && filters.friendsOnly })} />
           ) : null}
         </Card>
       ) : null}
