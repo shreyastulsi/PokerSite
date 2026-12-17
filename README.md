@@ -36,9 +36,9 @@ The admin console is at `http://localhost:8787/admin`. The development token is 
 
 ## Browse the poker floor
 
-On Home, swipe up on **Floor** to climb to higher stakes and down for lower stakes. The arrows in the bottom bar do the same thing. Tap the blinds in the center to jump to another level. Swipe sideways or tap the page dots to see more games at the same blinds. Each page holds up to four games with the same buy-in range.
+On Home, swipe up on **Floor** to climb to higher stakes and down for lower stakes. The arrows in the bottom bar do the same thing. Tap the blinds in the center to jump to another level. Swipe sideways or tap the arrows beside the table count to see more games at the same blinds. Each page holds up to four games with the same buy-in range.
 
-**List** shows the same games grouped by blinds and buy-in. Table numbers are local to each blind level and stay the same when filtering. Tap **Friends** to show only games with friends seated. The count shows matching games. Search by table name, number (such as `#03`), group, friend name or @handle in either view. Tap a table to open it or use the eye to preview a hand. **New table** offers three buy-in ranges based on the selected big blind.
+**List** shows the same games grouped by blinds and buy-in. Table numbers are local to each blind level and stay the same when filtering. Choose **All**, **Hold’em** or **PLO** at the top. Beside the buy-in, **Filters** narrows the results and **Friends** shows everyone playing at a table you can preview, even outside the current filters. Tap a friend for a live preview. If they play several games, pick one first. The button below the grid limits the directory to friends’ games. Search by table name, number (such as `#03`), group, friend name or @handle in either view. Tap a table to open it or use the eye to preview a hand. **New table** offers three buy-in ranges based on the selected big blind.
 
 For a populated local play-money floor, start the development server and run `npm run bots:floor` in another terminal. This adds 37 Main Room games across seven blind levels, including Hold’em and Omaha. At $1/$2 you can compare $40–$100, $80–$400 and $200–$600 buy-ins. The floor crew uses separate demo accounts and can run alongside `npm run bots`. Set `BOTS_URL` if the server runs on a port other than 8787. Ctrl+C stops this crew.
 

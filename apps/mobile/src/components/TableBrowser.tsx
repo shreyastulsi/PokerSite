@@ -41,7 +41,7 @@ export function FilterChoices({ controls, expanded }: { controls: LobbyControls;
       <ChipRow>
         <Chip testID="game-all" label="All" selected={filters.game === null} onPress={() => change({ game: null })} />
         <Chip testID="game-NLH" label="Hold'em" selected={filters.game === 'NLH'} onPress={() => change({ game: 'NLH' })} />
-        <Chip testID="game-PLO4" label="Omaha" selected={filters.game === 'PLO4'} onPress={() => change({ game: 'PLO4' })} />
+        <Chip testID="game-PLO4" label="PLO · Omaha" selected={filters.game === 'PLO4'} onPress={() => change({ game: 'PLO4' })} />
       </ChipRow>
       {expanded ? (
         <Card testID="filters-panel" style={{ marginTop: space.md }}>

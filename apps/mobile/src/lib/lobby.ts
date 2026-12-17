@@ -61,7 +61,8 @@ export function filterTables(tables: TableSummary[], f: LobbyFilters, friendsAt:
     .filter((t) => !f.openOnly || !isFull(t))
     .filter((t) => !f.friendsOnly || friendCount(t) > 0)
     .filter((t) =>
-      query === '' || t.config.name.toLowerCase().includes(query) || t.groupName.toLowerCase().includes(query)
+      query === '' || (t.config.game === 'PLO4' && ['plo', 'plo4', 'omaha', 'pot-limit omaha'].includes(query))
+      || t.config.name.toLowerCase().includes(query) || t.groupName.toLowerCase().includes(query)
       || friendsAt.get(t.id)?.some(({ user }) =>
         user.displayName.toLowerCase().includes(query) || ('@' + user.username.toLowerCase()).includes(query)))
     .sort((a, b) =>

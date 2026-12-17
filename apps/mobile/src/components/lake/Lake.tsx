@@ -121,7 +121,6 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
   }, [prefKey]);
   const places = useLocations(me.user.id, tables, main);
   const { filters } = controls;
-  const friendIds = useMemo(() => new Set(friends.filter((f) => f.state === 'friends').map((f) => f.user.id)), [friends]);
   const filtered = useMemo(() => filterTables(tables ?? [], filters, friendsByTable(friends)), [tables, filters, friends]);
   const invite = invited ? tables?.find((t) => t.id === invited) : undefined;
   // Finishing a hand or losing the last open seat can change the filter
@@ -251,8 +250,8 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
                     {useWorld ? <LakeWorld showPrice={home.club || expanded || !!invited} stakeRank={home.rank} width={width} height={size.height} active={live} animate={animate} weather={weather}
                       tables={nearby} slots={slots} capacity={capacity} chosen={chosen?.id} select={focus} mine={mineIds}>
                       {chosen && <ScrollView keyboardShouldPersistTaps="handled">
-                        <LakeGame table={chosen} active={live} friends={friendIds} me={me} animate={animate} mine={mineIds.includes(chosen.id)}
-                          width={width-24} worldHeight={size.height} focused onSelect={()=>focus(chosen)} onClose={back} />
+                        <LakeGame table={chosen} active={live} me={me} mine={mineIds.includes(chosen.id)}
+                          width={width-24} focused onSelect={()=>focus(chosen)} onClose={back} />
                       </ScrollView>}
                     </LakeWorld> : (
                       <ScrollView scrollEnabled={!!chosen || stage > size.height} contentContainerStyle={chosen ? undefined : { height: stage }}
@@ -264,7 +263,7 @@ export function Lake({ header, controls, me, tables, error, mine, friends, activ
                           return <View key={t.id} style={chosen ? styles.stage : {
                             position: 'absolute', left: spot.x - spot.w/2, top: spot.top, width: spot.w,
                           }}>
-                            <LakeGame table={t} active={live} friends={friendIds} me={me} animate={animate} mine={mineIds.includes(t.id)}
+                            <LakeGame table={t} active={live} me={me} mine={mineIds.includes(t.id)}
                               width={chosen ? Math.min(width - 24, 392) : spot.w} focused={!!chosen} onSelect={() => focus(t)} onClose={back} />
                           </View>;
                         })}

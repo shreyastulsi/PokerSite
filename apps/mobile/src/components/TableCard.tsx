@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
+import type { Friend, FriendTable, Me, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { PlayingCard } from '@/components/PlayingCard';
 import { Sheet } from '@/components/Sheet';
@@ -9,6 +9,8 @@ import { ScaledFelt } from '@/components/table/ScaledFelt';
 import { Icon } from '@/components/Icons';
 import { Avatar, Button, GlassFace, Row, Txt } from '@/components/ui';
 import { alpha } from '@/lib/colorMix';
+import { seatIssue } from '@/lib/lake';
+import { useStore } from '@/lib/store';
 import { useLiveTable } from '@/lib/liveTable';
 import { seatsLabel, stakeLabel } from '@/lib/lobby';
 import { colors, radius, space } from '@/theme';
@@ -129,30 +131,87 @@ export function TableCard(props: {
  * seats, avatars, cards, chips and motion as the table screen, in the same theme, showing exactly
  * what this viewer would see on opening the table.
  */
+interface PreviewProps {
+  table: CardTable;
+  action: string;
+  onGo: () => void;
+  active?: boolean;
+  notice?: string;
+  hasBackLink?: boolean;
+  resolve?: { label: string; onPress: () => void };
+}
+
 export function TablePreviewSheet(props: { table: CardTable | null; action: string; onClose: () => void; onGo: () => void }) {
   const t = props.table;
-  const view = useLiveTable(t?.id ?? '', !!t);
-  const screen = useWindowDimensions();
-  // The shape the table has on the table screen: upright, as wide as the sheet, and never so tall that the button leaves the screen.
-  const width = Math.min(screen.width - 2 * space.lg, 420);
-  const height = Math.round(Math.min(width * 1.45, screen.height * 0.57));
   return (
     <Sheet visible={!!t} title={t?.name ?? ''} onClose={props.onClose}>
-      {t ? (
-        <View style={{ alignItems: 'center' }}>
-          <View style={{ width, height }}>
-            <ScaledFelt testID="table-preview" view={view} width={width} height={height} />
-            {view ? (
-              <View style={styles.live}><View style={styles.liveDot} /><Txt variant="tiny" style={{ color: '#fff', fontWeight: '800' }}>LIVE</Txt></View>
-            ) : (
-              <View style={styles.opening} pointerEvents="none"><Txt tone="dim">Opening the table…</Txt></View>
-            )}
-          </View>
-          <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>{t.game} · {stakeLabel(t)} · {seatsLabel(t.seats)}</Txt>
-          <Button testID="table-preview-go" label={props.action} style={{ alignSelf: 'stretch', marginTop: space.sm }} onPress={props.onGo} />
-        </View>
-      ) : null}
+      {t && <TablePreview key={t.id} table={t} action={props.action} onGo={props.onGo} />}
     </Sheet>
+  );
+}
+
+export function GamePreview({ table, me, mine, active, onClose, hasBackLink }: {
+  table: TableSummary; me: Me; mine: boolean; active: boolean; onClose: () => void; hasBackLink?: boolean;
+}) {
+  const available = table.seated < table.config.seats;
+  const issue = !mine && available ? seatIssue(me, table.config.minBuyIn) : null;
+  const route = issue?.route;
+  return (
+    <TablePreview key={table.id} table={fromSummary(table)} active={active} hasBackLink={hasBackLink}
+      notice={issue?.text}
+      resolve={route ? {
+        label: route === '/location' ? 'Location' : 'Wallet',
+        onPress: () => { onClose(); router.push(route); },
+      } : undefined}
+      action={mine ? 'Back to my seat' : !available || issue ? 'Watch' : 'Join table'}
+      onGo={() => { onClose(); router.push(`/table/${table.id}`); }} />
+  );
+}
+
+function PreviewOpening() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(timer);
+  }, []);
+  return <Txt tone="dim">{slow ? 'Preview unavailable' : 'Opening the table…'}</Txt>;
+}
+
+// The lobby and the friends grid share this same live renderer. Mount only
+// for the selected table, so paging and opening the grid stay subscription-free.
+function TablePreview({ table: t, action, onGo, active = true, notice, resolve, hasBackLink }: PreviewProps) {
+  const view = useLiveTable(t.id, active);
+  const connected = useStore(s => s.connected);
+  const closed = view?.status === 'closed';
+  const status = !connected ? 'Reconnecting…' : closed ? 'Table closed' : null;
+  const screen = useWindowDimensions();
+  const width = Math.min(screen.width - 2 * space.lg, 420);
+  // Reserve space for the controls in the 80%-height sheet, including the
+  // return link and eligibility notice when previewing a friend's game.
+  const chrome = 180 + (hasBackLink ? 36 : 0) + (notice ? 28 : 0);
+  const height = Math.round(Math.min(width * 1.45, screen.height * 0.57, Math.max(215, screen.height * 0.8 - chrome)));
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ width, height }}>
+        <ScaledFelt testID="table-preview" view={closed ? null : view} width={width} height={height} />
+        {view && !closed ? (
+          <View testID="preview-live" style={styles.live}><View style={styles.liveDot} /><Txt variant="tiny" style={{ color: '#fff', fontWeight: '800' }}>LIVE</Txt></View>
+        ) : (
+          <View style={styles.opening} pointerEvents="none">
+            {status ? <Txt tone="dim">{status}</Txt> : <PreviewOpening />}
+          </View>
+        )}
+      </View>
+      <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>
+        {t.game === 'PLO4' ? 'PLO' : t.game} · {stakeLabel(t)} · {seatsLabel(t.seats)}
+        {t.buyIn ? ` · Buy-in ${formatCents(t.buyIn.min)}–${formatCents(t.buyIn.max)}` : ''}
+      </Txt>
+      {notice && <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>{notice}</Txt>}
+      <Row style={{ alignSelf: 'stretch', marginTop: space.sm }}>
+        {resolve && <Button kind="secondary" label={resolve.label} onPress={resolve.onPress} />}
+        <Button testID="table-preview-go" disabled={closed} label={action} style={{ flex: 1 }} onPress={onGo} />
+      </Row>
+    </View>
   );
 }
 

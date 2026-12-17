@@ -4,13 +4,23 @@ import { router } from 'expo-router';
 import type { Friend, Me, TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
 import { Sheet } from '@/components/Sheet';
-import { PokerFloor, type FloorActions } from '@/components/PokerFloor';
+import { FloorBar, PokerFloor, type FloorActions } from '@/components/PokerFloor';
 import { FilterChoices, useLobbyFilters } from '@/components/TableBrowser';
-import { LakeGame, SeatLink } from '@/components/lake/LakeGame';
+import { FriendSquare } from '@/components/FriendsStrip';
+import { GamePreview } from '@/components/TableCard';
+import { SeatLink } from '@/components/lake/LakeGame';
 import { useTravel } from '@/components/lake/Camera';
 import { Banner, Button, Row, Txt } from '@/components/ui';
-import { activeFilterCount, filterTables, friendsByTable, type LobbyFilters } from '@/lib/lobby';
-import { availability, buyIn, floorGroups, floorNumbers, formatLabel, gameName } from '@/lib/floor';
+import { activeFilterCount, filterTables, friendsByTable, stakeLabel } from '@/lib/lobby';
+import {
+  availability,
+  buyIn,
+  floorGroups,
+  floorNumbers,
+  playingFriends,
+  formatLabel,
+  gameName,
+} from '@/lib/floor';
 import { colors, space, themeName } from '@/theme';
 
 type Layout = 'floor' | 'list';
@@ -122,9 +132,80 @@ interface Props {
   clearInvite: () => void;
 }
 
-function filterLabel(filters: LobbyFilters) {
-  const count = activeFilterCount(filters) + Number(filters.game !== null);
-  return count ? 'Filters, ' + count + ' active' : 'Filters';
+function FriendsGrid({
+  players,
+  preview,
+}: {
+  players: ReturnType<typeof playingFriends>;
+  preview: (table: TableSummary) => void;
+}) {
+  const [picked, setPicked] = useState<string>();
+  const multi = players.find((p) => p.friend.user.id === picked);
+  if (multi)
+    return (
+      <View style={{ gap: 10 }}>
+        <Button small kind="ghost" label="All friends" onPress={() => setPicked(undefined)} />
+        {multi.games.map((t) => (
+          <Pressable
+            key={t.id}
+            accessibilityRole="button"
+            onPress={() => preview(t)}
+            testID={'friend-game-' + t.id}
+            style={styles.pick}
+          >
+            <Row between>
+              <View style={{ flex: 1 }}>
+                <Txt style={styles.gameName}>{t.config.name}</Txt>
+                <Txt variant="small" tone="dim">
+                  {formatLabel(t)} · {stakeLabel(t.config)}
+                </Txt>
+              </View>
+              <Icon name="eye" size={19} color={colors.accent} />
+              <Txt variant="small" tone="accent">
+                Preview
+              </Txt>
+            </Row>
+          </Pressable>
+        ))}
+      </View>
+    );
+  return (
+    <View testID="playing-grid" style={styles.grid}>
+      {players.map(({ friend, games }) => {
+        const t = games[0];
+        const several = games.length > 1;
+        const info = several
+          ? games.length + ' games'
+          : (t.config.game === 'PLO4' ? 'PLO' : 'NLH') + ' · ' + stakeLabel(t.config);
+        return (
+          <Pressable
+            key={friend.user.id}
+            accessibilityRole="button"
+            testID={'playing-' + friend.user.username}
+            accessibilityLabel={
+              friend.user.displayName + ', ' + info + (several ? ', choose game' : ', preview game')
+            }
+            style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.65 : 1 }]}
+            onPress={() => (several ? setPicked(friend.user.id) : preview(t))}
+          >
+            <FriendSquare user={friend.user} lit size={54} expression="happy" />
+            <Txt numberOfLines={1} variant="small" style={styles.free}>
+              {friend.user.displayName}
+            </Txt>
+            <Txt variant="tiny" tone="dim" center>
+              {info}
+            </Txt>
+            <Row gap={4}>
+              <Icon name={several ? 'menu' : 'eye'} color={colors.accent} size={15} />
+              <Txt variant="tiny" tone="accent">
+                {several ? 'Games' : 'Preview'}
+              </Txt>
+            </Row>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }
 
 export function FloorDirectory(props: Props) {
@@ -132,7 +213,7 @@ export function FloorDirectory(props: Props) {
   const { width, fontScale } = useWindowDimensions();
   const controls = useLobbyFilters();
   const { filters } = controls;
-  const [sheet, setSheet] = useState<'filter' | 'jump'>();
+  const [sheet, setSheet] = useState<'filter' | 'jump' | 'friends'>();
   const [search, setSearch] = useState(false);
   const [watch, setWatch] = useState<string>();
   const pendingJump = useRef<string | undefined>(undefined);
@@ -149,16 +230,14 @@ export function FloorDirectory(props: Props) {
   const matches = useMemo(() => {
     const ref = /^#(\d+)$/.exec(filters.query.trim());
     const tables = ref ? all.filter((t) => numbers.get(t.id) === '#' + ref[1].padStart(2, '0')) : all;
-    return filterTables(tables, { ...filters, query: ref ? '' : filters.query, friendsOnly: false }, friendsAt);
+    return filterTables(tables, { ...filters, query: ref ? '' : filters.query }, friendsAt);
   }, [all, filters, friendsAt, numbers]);
-  const withFriends = useMemo(() => matches.filter((t) => friendsAt.has(t.id)), [matches, friendsAt]);
-  const groups = useMemo(
-    () => floorGroups(filters.friendsOnly ? withFriends : matches),
-    [filters.friendsOnly, withFriends, matches],
-  );
+  const players = useMemo(() => playingFriends(props.friends, all), [props.friends, all]);
+  const groups = useMemo(() => floorGroups(matches), [matches]);
   const count = groups.reduce((n, g) => n + g.games.length, 0);
   const selected = all.find((t) => t.id === (invite || watch));
   const close = () => {
+    setSheet(undefined);
     setWatch(undefined);
     if (invite) props.clearInvite();
   };
@@ -172,10 +251,14 @@ export function FloorDirectory(props: Props) {
     open: (t: TableSummary) => router.push(`/table/${t.id}`),
     preview: (t: TableSummary) => setWatch(t.id),
   };
-  const filtering = activeFilterCount(filters) > Number(filters.friendsOnly) || filters.game !== null;
-  const compact = width / fontScale < (layout === 'list' ? 430 : 370);
-  const showFriendLabel = layout === 'floor' || width / fontScale >= 370;
-  const friendColor = filters.friendsOnly ? colors.onAccent : colors.text;
+  const compact = width / fontScale < 390;
+  const tools = {
+    filterCount: activeFilterCount(filters),
+    playing: players.length,
+    showFilters: () => setSheet('filter'),
+    showFriends: () => setSheet('friends'),
+    choose: () => setSheet('jump'),
+  };
   return (
     <>
       <Row between gap={3} style={styles.tools}>
@@ -210,49 +293,29 @@ export function FloorDirectory(props: Props) {
           })}
         </Row>
         <Row gap={0}>
-          <Pressable
-            testID="friends-playing"
-            accessibilityRole="button"
-            accessibilityLabel={`Friends playing, ${withFriends.length} matching games`}
-            accessibilityState={{ selected: filters.friendsOnly }}
-            style={[
-              styles.mode,
-              { paddingHorizontal: compact ? 6 : 9, minHeight: 40 },
-              filters.friendsOnly && { backgroundColor: colors.accent },
-            ]}
-            onPress={() => controls.change({ friendsOnly: !filters.friendsOnly })}
-          >
-            {(!compact || layout === 'floor' || !showFriendLabel) && (
-              <Icon name="social" size={17} color={friendColor} />
-            )}
-            {showFriendLabel && (
-              <Txt variant="small" style={{ fontWeight: '700', color: friendColor }}>
-                Friends
-              </Txt>
-            )}
-            {withFriends.length > 0 && (
-              <Txt
-                variant="small"
-                style={{ fontWeight: '800', color: filters.friendsOnly ? friendColor : colors.accent }}
+          {([null, 'NLH', 'PLO4'] as const).map((game) => {
+            const selected = filters.game === game;
+            const label = game === 'PLO4' ? 'PLO' : game === 'NLH' ? 'Hold’em' : 'All';
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="button"
+                accessibilityLabel={game === 'PLO4' ? 'PLO, Pot-Limit Omaha' : label}
+                accessibilityState={{ selected }}
+                testID={'format-' + (game ?? 'all')}
+                onPress={() => controls.change({ game })}
+                style={[
+                  styles.format,
+                  compact && { paddingHorizontal: 6 },
+                  selected && { backgroundColor: colors.surface },
+                ]}
               >
-                {withFriends.length}
-              </Txt>
-            )}
-          </Pressable>
-          {layout === 'list' && (
-            <Pressable
-              testID="jump-stakes"
-              accessibilityRole="button"
-              accessibilityLabel="Jump to stakes"
-              disabled={!count}
-              style={[styles.mode, compact && { paddingHorizontal: 5 }]}
-              onPress={() => setSheet('jump')}
-            >
-              <Txt variant="small" style={styles.free}>
-                Stakes ⌄
-              </Txt>
-            </Pressable>
-          )}
+                <Txt variant="small" tone={selected ? 'accent' : 'dim'} style={styles.free}>
+                  {label}
+                </Txt>
+              </Pressable>
+            );
+          })}
           <Pressable
             testID="find-tables"
             accessibilityLabel="Search tables, groups or friends"
@@ -261,16 +324,6 @@ export function FloorDirectory(props: Props) {
             onPress={() => setSearch(!search)}
           >
             <Icon name="search" color={search || filters.query ? colors.accent : colors.text} size={20} />
-          </Pressable>
-          <Pressable
-            testID="filters-toggle"
-            accessibilityLabel={filterLabel(filters)}
-            accessibilityRole="button"
-            style={styles.icon}
-            onPress={() => setSheet('filter')}
-          >
-            <Icon name="filter" color={filtering ? colors.accent : colors.text} size={20} />
-            {filtering && <View style={styles.dot} />}
           </Pressable>
         </Row>
       </Row>
@@ -333,7 +386,16 @@ export function FloorDirectory(props: Props) {
       ) : layout === 'list' ? (
         <CompactList {...actions} />
       ) : (
-        <PokerFloor {...actions} choose={() => setSheet('jump')} />
+        <PokerFloor {...actions} tools={tools} />
+      )}
+      {(layout === 'list' || !count) && (
+        <View style={{ paddingVertical: 6 }}>
+          <FloorBar tools={tools} compact={compact}>
+            {!count ? (
+              <Button small kind="ghost" label="Reset" style={{ flex: 1 }} onPress={controls.clear} />
+            ) : undefined}
+          </FloorBar>
+        </View>
       )}
       {props.mine.length > 0 && (
         <Row gap={5} style={styles.dock}>
@@ -386,21 +448,66 @@ export function FloorDirectory(props: Props) {
           </Pressable>
         ))}
       </Sheet>
-      <Sheet visible={!!(invite || watch)} title={invite ? 'Game invitation' : 'Table preview'} onClose={close}>
-        {selected ? (
-          <LakeGame
-            key={selected.id}
-            table={selected}
-            width={Math.min(width - 56, 390)}
-            friends={new Set(props.friends.map((f) => f.user.id))}
-            me={me}
-            focused
-            animate={animate}
-            active={props.active}
-            onClose={close}
-            onSelect={() => {}}
-            mine={mine.has(selected.id)}
-          />
+      <Sheet
+        visible={!!(invite || watch) || sheet === 'friends'}
+        title={selected?.config.name ?? (invite ? 'Game invitation' : watch ? 'Table preview' : 'Friends playing')}
+        onClose={close}
+      >
+        {sheet === 'friends' && !watch && !invite ? (
+          <>
+            {players.length ? (
+              <FriendsGrid players={players} preview={actions.preview} />
+            ) : (
+              <Txt tone="dim" center>
+                No friends are at tables you can preview right now.
+              </Txt>
+            )}
+            {(players.length > 0 || filters.friendsOnly) && (
+              <Button
+                small
+                kind="secondary"
+                label={filters.friendsOnly ? 'Turn off Friends filter' : 'Only show games with friends'}
+                testID="friends-filter"
+                style={{ marginTop: 14 }}
+                onPress={() => {
+                  controls.change({ friendsOnly: !filters.friendsOnly });
+                  close();
+                }}
+              />
+            )}
+            <Button
+              small
+              kind="ghost"
+              label="Manage friends"
+              onPress={() => {
+                close();
+                router.push('/people');
+              }}
+            />
+          </>
+        ) : selected ? (
+          <>
+            {sheet === 'friends' && (
+              <Pressable
+                accessibilityRole="button"
+                testID="back-to-friends"
+                style={{ paddingVertical: 8 }}
+                onPress={() => setWatch(undefined)}
+              >
+                <Txt variant="small" tone="accent">
+                  ‹ Friends playing
+                </Txt>
+              </Pressable>
+            )}
+            <GamePreview
+              table={selected}
+              me={me}
+              mine={mine.has(selected.id)}
+              active={props.active}
+              onClose={close}
+              hasBackLink={sheet === 'friends'}
+            />
+          </>
         ) : (
           <Txt center>{props.tables ? 'This game is closed or requires club access.' : 'Opening table…'}</Txt>
         )}
@@ -429,15 +536,15 @@ const styles = StyleSheet.create({
   },
   free: { fontWeight: '700' },
   icon: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center' },
-  dot: {
-    position: 'absolute',
-    top: 7,
-    right: 6,
-    width: 7,
-    height: 7,
-    borderRadius: 5,
-    backgroundColor: colors.accent,
+  format: {
+    minHeight: 38,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
   },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', rowGap: 12 },
+  tile: { width: '33.333%', alignItems: 'center', paddingHorizontal: 2, paddingVertical: 6, gap: 4 },
   search: {
     marginHorizontal: 12,
     marginBottom: 8,

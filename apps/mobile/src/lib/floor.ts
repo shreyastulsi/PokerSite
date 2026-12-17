@@ -1,5 +1,5 @@
-import { formatCents, type TableSummary } from '@poker/protocol';
-import { stakeKey, stakeLabel } from './lobby';
+import { formatCents, type Friend, type TableSummary } from '@poker/protocol';
+import { friendTables, sortFriends, stakeKey, stakeLabel } from './lobby';
 
 export function buyIn(t: TableSummary) {
   return formatCents(t.config.minBuyIn) + '–' + formatCents(t.config.maxBuyIn);
@@ -29,13 +29,26 @@ export function floorNumbers(tables: TableSummary[]) {
 
 export function formatLabel(table: TableSummary) {
   const c = table.config;
-  const game = c.game === 'PLO4' ? 'PL Omaha' : 'NL Hold’em';
+  const game = c.game === 'PLO4' ? 'PLO' : 'NL Hold’em';
   const short = c.game === 'PLO4' ? 'PLO' : 'NLH';
   if (c.bombPot.enabled) return short + ' · Bomb pots';
   if (c.straddle) return short + ' · Straddle';
   if (c.ante) return short + ' · ' + formatCents(c.ante) + ' ante';
   if (c.seats === 2) return short + ' · Heads-up';
   return game;
+}
+
+// A saved lobby filter must not hide a friend's other games. Only include
+// games that are still open and that the viewer has permission to watch.
+export function playingFriends(friends: Friend[], tables: TableSummary[]) {
+  const visible = new Map(tables.filter((t) => t.status === 'open').map((t) => [t.id, t]));
+  return sortFriends(friends).flatMap((friend) => {
+    const games = friendTables(friend).flatMap((at) => {
+      const game = at.member && visible.get(at.tableId);
+      return game ? [game] : [];
+    });
+    return games.length ? [{ friend, games }] : [];
+  });
 }
 
 // Group by actual blinds, including club tables. Changes in seat count or
@@ -99,7 +112,7 @@ export function floorDimensions(
 ) {
   const compact = height < 430 || width < 355;
   const scale = Math.min(1.3, Math.max(1, fontScale));
-  const controls = (compact ? 64 : 82) + (multiple ? 34 : 0);
+  const controls = (compact ? 64 : 82) + (multiple ? 44 : 0);
   const space = Math.max(0, height - controls);
   const rows = count > 2 ? 2 : 1;
   const row = space / rows;

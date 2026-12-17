@@ -1,4 +1,4 @@
-import { availability, formatLabel, floorNumbers, floorGroups, floorPages, floorDimensions } from '../src/lib/floor';
+import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorPages, floorDimensions } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -29,6 +29,24 @@ const all = [empty, duel, omaha, micro];
 const ids = (tables: TableSummary[]): string[] => tables.map((t) => t.id);
 
 describe('lobby filters', () => {
+  it('matches PLO and Omaha searches without needing the words in a table name', () => {
+    const game = table('Glacier', { game: 'PLO4' });
+    for (const query of ['plo', 'PLO4', ' Omaha ', 'pot-limit omaha']) {
+      expect(filterTables([micro, game], { ...NO_FILTERS, query })).toEqual([game]);
+    }
+  });
+
+  it('lists a seated friend once with every game the viewer can actually preview', () => {
+    const ada = friend('ada', micro);
+    ada.tables = [spot(micro), spot(omaha), { ...spot(duel), member: false }, spot(empty)];
+    const people = [ada, friend('pending', micro, true, 'outgoing'), friend('offline', null, false)];
+    expect(playingFriends(people, [micro, omaha, duel, { ...empty, status: 'closed' }])).toEqual([
+      { friend: ada, games: [micro, omaha] },
+    ]);
+    expect(playingFriends(people, [duel])).toEqual([]);
+    expect(playingFriends(people, [])).toEqual([]);
+  });
+
   it('finds accepted friends by display name or handle at every visible game', () => {
     const f = friend('ada_07', micro);
     f.user.displayName = 'Ada Snow';
@@ -163,7 +181,7 @@ describe('panoramic floor and list', () => {
 
   it('shows actual rule differences on the floor', () => {
     expect(formatLabel(micro)).toBe('NL Hold’em');
-    expect(formatLabel(omaha)).toBe('PL Omaha');
+    expect(formatLabel(omaha)).toBe('PLO');
     expect(formatLabel(duel)).toBe('NLH · Heads-up');
     expect(formatLabel({ ...micro, config: { ...micro.config, straddle: true } })).toBe('NLH · Straddle');
   });

@@ -148,13 +148,77 @@ function FloorTable({
   );
 }
 
+export type FloorTools = {
+  filterCount: number;
+  playing: number;
+  showFilters: () => void;
+  showFriends: () => void;
+  choose: () => void;
+};
+
+export function FloorBar({
+  tools,
+  compact,
+  children,
+}: {
+  tools: FloorTools;
+  compact: boolean;
+  children?: React.ReactNode;
+}) {
+  function tool(friends: boolean) {
+    const label = friends ? 'Friends' : 'Filters';
+    const count = friends ? tools.playing : tools.filterCount;
+    const color = count ? colors.accent : colors.textDim;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        testID={friends ? 'friends-playing' : 'filters-toggle'}
+        accessibilityLabel={friends ? `Friends playing, ${count}. Preview a game` : `Filters, ${count} active`}
+        onPress={friends ? tools.showFriends : tools.showFilters}
+        style={({ pressed }) => [styles.tool, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <View style={styles.toolIcon}>
+          <Icon name={friends ? 'social' : 'filter'} color={color} size={20} />
+          {count > 0 && (
+            <Text maxFontSizeMultiplier={1.1} style={styles.badge}>
+              {count}
+            </Text>
+          )}
+        </View>
+        <Text maxFontSizeMultiplier={1.15} style={[styles.toolLabel, { color }]}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={[styles.rail, { height: compact ? 56 : 64 }]}>
+      {tool(false)}
+      <View style={styles.center}>
+        {children ?? (
+          <Pressable
+            testID="jump-stakes"
+            accessibilityRole="button"
+            accessibilityLabel="Jump to stakes"
+            style={styles.plaque}
+            onPress={tools.choose}
+          >
+            <Text style={[styles.stakes, { fontSize: 15 }]}>Stakes ⌄</Text>
+          </Pressable>
+        )}
+      </View>
+      {tool(true)}
+    </View>
+  );
+}
+
 type PanelProps = FloorActions & {
   width: number;
   height: number;
   group: FloorGroup;
   index: number;
   go: (index: number) => void;
-  choose: () => void;
+  tools: FloorTools;
 };
 type ScrollHandle = React.ComponentRef<typeof ScrollView>;
 const webSnap =
@@ -196,8 +260,30 @@ function Stake(props: PanelProps) {
       setCurrent(pageIndex);
     }
   }, [width, current, pageIndex]);
-  // Keep the current dot in view, even with many pages at one stake.
-  const firstDot = Math.max(0, Math.min(pageIndex - 2, pages.length - 5));
+  const firstGame = pages.slice(0, pageIndex).reduce((n, p) => n + p.games.length, 1);
+  const lastGame = firstGame + page.games.length - 1;
+  const pageButton = (delta: number) => {
+    const next = pageIndex + delta;
+    const disabled = next < 0 || next >= pages.length;
+    const forward = delta > 0;
+    return (
+      <Pressable
+        testID={(forward ? 'next-games-' : 'previous-games-') + group.key}
+        accessibilityRole="button"
+        accessibilityLabel={
+          (forward ? 'Next games' : 'Previous games') + (disabled ? '' : ', ' + pages[next].range + ' buy-in')
+        }
+        disabled={disabled}
+        accessibilityState={{ disabled }}
+        onPress={() => scroll.current?.scrollTo({ x: width * next, animated: animate })}
+        style={({ pressed }) => [styles.turn, { opacity: disabled ? 0.24 : pressed ? 0.55 : 1 }]}
+      >
+        <View style={{ transform: [{ rotate: forward ? '0deg' : '180deg' }] }}>
+          <Icon name="go" color={colors.accent} size={19} />
+        </View>
+      </Pressable>
+    );
+  };
   const { compact, space, controls } = layout;
   return (
     <View style={[{ width, height }, webSnap]} testID={'stake-' + group.key}>
@@ -285,32 +371,26 @@ function Stake(props: PanelProps) {
       >
         {multiple && (
           <View style={styles.pager}>
-            {pages.slice(firstDot, firstDot + 5).map((p, i) => {
-              const target = firstDot + i;
-              const selected = target === pageIndex;
-              return (
-                <Pressable
-                  key={p.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Page ${target + 1} of ${pages.length}, ${p.range} buy-in`}
-                  testID={`floor-page-${group.key}-${target + 1}`}
-                  style={styles.dotTarget}
-                  onPress={() => scroll.current?.scrollTo({ x: width * target, animated: animate })}
-                >
-                  <View style={[styles.dot, selected && styles.currentDot]} />
-                </Pressable>
-              );
-            })}
+            {pageButton(-1)}
+            <Text
+              testID={'games-count-' + group.key}
+              style={styles.count}
+              maxFontSizeMultiplier={1.2}
+              accessibilityLabel={`Page ${pageIndex + 1} of ${pages.length}, tables ${firstGame} through ${lastGame} of ${group.games.length}`}
+            >
+              {firstGame === lastGame ? `Table ${firstGame}` : `Tables ${firstGame}–${lastGame}`} of{' '}
+              {group.games.length}
+            </Text>
+            {pageButton(1)}
           </View>
         )}
-        <View style={[styles.rail, { height: compact ? 56 : 64 }]}>
+        <FloorBar tools={props.tools} compact={compact}>
           <Step back disabled={!index} onPress={() => go(index - 1)} />
           <Pressable
             accessibilityRole="button"
             testID={'plaque-' + group.key}
             accessibilityLabel={group.title + ', ' + page.range + ' buy-in. Choose stakes'}
-            onPress={props.choose}
+            onPress={props.tools.choose}
             style={({ pressed }) => [styles.plaque, { opacity: pressed ? 0.75 : 1 }]}
           >
             <View style={styles.price}>
@@ -324,13 +404,13 @@ function Stake(props: PanelProps) {
             </Text>
           </Pressable>
           <Step disabled={index === groups.length - 1} onPress={() => go(index + 1)} />
-        </View>
+        </FloorBar>
       </View>
     </View>
   );
 }
 
-export function PokerFloor(props: FloorActions & { choose: () => void }) {
+export function PokerFloor(props: FloorActions & { tools: FloorTools }) {
   const { groups, jump, animate } = props;
 
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -452,32 +532,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pager: { flexDirection: 'row', height: 34, alignItems: 'center', justifyContent: 'center' },
-  dotTarget: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 7, height: 7, borderRadius: 5, backgroundColor: alpha(colors.textDim, 0.5) },
-  currentDot: { width: 21, backgroundColor: stakeColor },
+  pager: { flexDirection: 'row', height: 44, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  turn: { height: 44, width: 48, alignItems: 'center', justifyContent: 'center' },
+  count: { color: colors.text, fontWeight: '700', fontSize: 12, fontVariant: ['tabular-nums'] },
+  tool: { alignItems: 'center', justifyContent: 'center', width: '18%', height: '100%', gap: 3 },
+  toolIcon: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  toolLabel: { fontSize: 11, fontWeight: '700' },
+  badge: { fontSize: 11, fontWeight: '800', color: colors.accent },
   rail: {
     flexDirection: 'row',
     alignItems: 'center',
-    width: '88%',
-    maxWidth: 382,
+    alignSelf: 'center',
+    width: '95%',
+    maxWidth: 500,
     borderWidth: 1,
     borderColor: night ? alpha(stakeColor, 0.42) : colors.border,
     borderRadius: 20,
-    backgroundColor: alpha(colors.surface, 0.89),
+    backgroundColor: alpha(colors.surface, 0.93),
   },
-  step: { alignItems: 'center', justifyContent: 'center', width: 60, height: '100%' },
-  plaque: {
+  center: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
     borderColor: night ? alpha(stakeColor, 0.42) : colors.border,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderRightWidth: StyleSheet.hairlineWidth,
   },
+  step: { alignItems: 'center', justifyContent: 'center', width: '18%', height: 48 },
+  plaque: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   price: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chevron: { color: stakeColor, fontSize: 15, fontWeight: '700' },
-  stakes: { color: stakeColor, fontWeight: '800', fontSize: 18, fontVariant: ['tabular-nums'] },
+  stakes: { color: stakeColor, fontWeight: '800', fontSize: 16, fontVariant: ['tabular-nums'] },
   detail: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
 });
