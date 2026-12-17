@@ -6,7 +6,7 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 |---|---|---|---|---|---|
 | [BASE](BASE.md) | 7 | 3 | 0 | 0 | 0 |
 | [MONEY](MONEY.md) | 12 | 4 | 4 | 0 | 0 |
-| [CARDS](CARDS.md) | 0 | 0 | 0 | 14 | 0 |
+| [CARDS](CARDS.md) | 11 | 3 | 0 | 0 | 0 |
 | [RULES](RULES.md) | 0 | 0 | 0 | 16 | 0 |
 | [ACCOUNTS](ACCOUNTS.md) | 0 | 0 | 0 | 10 | 0 |
 | [SOCIAL](SOCIAL.md) | 0 | 0 | 0 | 13 | 0 |
@@ -27,6 +27,9 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 | MONEY-09 | High | Settlement recovery differs from the documented contract. |
 | MONEY-12 | High | The robot check does not enforce every advertised accounting check. |
 | MONEY-13 | High | Eligibility documentation and implementation disagree. Needs attorney. |
+| CARDS-04 | Blocker | The outbound projection differs from the specified engine contract. |
+| CARDS-09 | High | The documented deck commitment and custody requirements are not fully met. |
+| CARDS-13 | High | Variant and visibility coverage falls short of the documented guarantees. |
 
 ## BASE
 
@@ -72,20 +75,20 @@ Audited SHA `ef729ec9ae999c65c2750ed14ae6af6752f0992b`
 
 | ID | Status | Run | Evidence | Finding or dependency |
 |---|---|---|---|---|
-| CARDS-01 | Not run |  |  |  |
-| CARDS-02 | Not run |  |  |  |
-| CARDS-03 | Not run |  |  |  |
-| CARDS-04 | Not run |  |  |  |
-| CARDS-05 | Not run |  |  |  |
-| CARDS-06 | Not run |  |  |  |
-| CARDS-07 | Not run |  |  |  |
-| CARDS-08 | Not run |  |  |  |
-| CARDS-09 | Not run |  |  |  |
-| CARDS-10 | Not run |  |  |  |
-| CARDS-11 | Not run |  |  |  |
-| CARDS-12 | Not run |  |  |  |
-| CARDS-13 | Not run |  |  |  |
-| CARDS-14 | Not run |  |  |  |
+| CARDS-01 | Pass | [run](runs/2026-12-16-cards.md) | S/tables/manager.ts:1,562, packages/engine/src/cards.ts:85 and E/cards.test.ts:34–63 confirm crypto source and 51 bounded swaps |  |
+| CARDS-02 | Pass | [run](runs/2026-12-16-cards.md) | 52 index round trips. E/cards.test.ts:6–29, E/blinds.test.ts:58–70, packages/engine/src/start.ts:211–219 and E/rit.test.ts:37–66 |  |
+| CARDS-03 | Pass | [run](runs/2026-12-16-cards.md) | S/tables/manager.ts:181–264,472,776,799,924, gateway.ts:120–140 and app.ts:48,98. A/table.test.ts:55–97,292 check serialized outputs and unexpected logs |  |
+| CARDS-04 | Fail | [run](runs/2026-12-16-cards.md) |  | The outbound projection differs from the specified engine contract. |
+| CARDS-05 | Pass | [run](runs/2026-12-16-cards.md) | packages/engine/src/view.ts:14–25,63–83, S/tables/manager.ts:203–224 and E/view.test.ts:10–46, E/rit.test.ts:187–200 |  |
+| CARDS-06 | Pass | [run](runs/2026-12-16-cards.md) | S/tables/manager.ts:232–234,920–924, A/table.test.ts:195–237, M/lib/liveTable.ts:12–13, components/TableCard.tsx:133 and social/GameTile.tsx:20 |  |
+| CARDS-07 | Pass | [run](runs/2026-12-16-cards.md) | E/showdown.test.ts:20–41,156–165, E/view.test.ts:72–85 and E/rit.test.ts:19–36 |  |
+| CARDS-08 | Pass | [run](runs/2026-12-16-cards.md) | E/view.test.ts:86–97, E/rit.test.ts:37–66,138–155, E/bombpot.test.ts:107–124 assert exact board order |  |
+| CARDS-09 | Fail | [run](runs/2026-12-16-cards.md) |  | The documented deck commitment and custody requirements are not fully met. |
+| CARDS-10 | Pass | [run](runs/2026-12-16-cards.md) | S/app/history.ts:45–83 limits list and detail by user and projects own or public cards. A/table.test.ts:55–97 |  |
+| CARDS-11 | Pass | [run](runs/2026-12-16-cards.md) | A/snapshot.test.ts:85–173 (1000 fixtures), A/posted-hands.test.ts:179,273,314,347,391,426 check author, outsiders, frozen data and delayed access |  |
+| CARDS-12 | Pass | [run](runs/2026-12-16-cards.md) | M/lib/replay.ts:257 passes visible cards into handOdds.ts:100. apps/mobile/test/hand-odds.test.ts:18–82 and showdown.test.ts:20–61 cover both games |  |
+| CARDS-13 | Fail | [run](runs/2026-12-16-cards.md) |  | Variant and visibility coverage falls short of the documented guarantees. |
+| CARDS-14 | Pass | [run](runs/2026-12-16-cards.md) | apps/bots/src/crew.ts:457,465 passes offer, style, game and RNG. apps/bots/test/brain.test.ts:23–42 bounds actions |  |
 
 ## RULES
 
