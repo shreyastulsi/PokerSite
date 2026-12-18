@@ -103,36 +103,19 @@ export default function Home() {
     </>
   );
 
-  const brand = (
-    <Row between gap={2} style={{ paddingHorizontal: 10, height: 50 }}>
+  const compact = width < 375 || fontScale > 1.2;
+  const brand = (stakes: React.ReactNode) => (
+    <Row gap={4} style={{ paddingHorizontal: 10, height: 62 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Choose Floor or List view"
         onPress={() => setViews(true)}
-        style={{ flexShrink: 1 }}
+        style={{ minHeight: 44, minWidth: 32, alignItems: 'center', justifyContent: 'center' }}
+        hitSlop={{ left: 8 }}
       >
-        <Row gap={4} style={{ height: 44 }}>
-          <LogoMark size={24} />
-          {width >= 375 && fontScale <= 1.2 && (
-            <Text
-              adjustsFontSizeToFit
-              numberOfLines={1}
-              style={{
-                fontWeight: '800',
-                color: room.ink,
-                fontSize: 15.5,
-                letterSpacing: -0.4,
-                flexShrink: 1,
-              }}
-            >
-              Polar Poker
-            </Text>
-          )}
-          <View style={{ transform: [{ rotate: '90deg' }] }}>
-            <Icon name="go" color={room.ink} size={12} />
-          </View>
-        </Row>
+        <LogoMark size={29} />
       </Pressable>
+      {stakes}
       <Row gap={0}>
         <Pressable
           accessibilityRole="button"
@@ -143,7 +126,7 @@ export default function Home() {
           <Row gap={3} style={{ height: 44, minWidth: 38, justifyContent: 'center' }}>
             {players.length ? (
               <>
-                <Portraits friends={players} size={23} />
+                <Portraits friends={compact ? players.slice(0, 1) : players} size={22} />
                 <Text
                   maxFontSizeMultiplier={1.2}
                   style={{ fontSize: 12, color: room.ink, fontWeight: '700' }}
@@ -210,7 +193,7 @@ export default function Home() {
             maxFontSizeMultiplier={1.15}
             adjustsFontSizeToFit
             numberOfLines={1}
-            style={{ maxWidth: 95, fontSize: 12.5, fontWeight: '700', color: room.ink }}
+            style={{ maxWidth: compact ? 72 : 91, fontSize: 12.5, fontWeight: '700', color: room.ink }}
           >
             {formatCents(me.balance)}
           </Text>

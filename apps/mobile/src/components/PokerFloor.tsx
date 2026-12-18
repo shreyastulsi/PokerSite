@@ -85,6 +85,11 @@ function Pager({
   );
 }
 
+// Leave a little sky above the first rail while keeping three rows on tall phones.
+function windowInset(height: number) {
+  return Math.min(32, Math.max(0, (height - 445) * 0.23));
+}
+
 function Terrace({
   actions,
   group,
@@ -109,9 +114,10 @@ function Terrace({
   const mixed = group.ranges.length > 1;
   const split = mixed && cols[position]?.range !== cols[position + 1]?.range;
   const rows = Math.max(...cols.map((c) => c.games.length));
+  const skyline = windowInset(height);
   const { column, inset, art, artHeight, row, space, label } = floorLayout(
     width,
-    height,
+    height - skyline,
     cols.length,
     rows,
     split,
@@ -131,7 +137,7 @@ function Terrace({
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
       style={[StyleSheet.absoluteFill, { opacity: fade }]}
     >
-      <View style={{ height: space, overflow: 'hidden' }}>
+      <View style={{ height: space, marginTop: skyline, overflow: 'hidden' }}>
         <Animated.View
           testID={'games-' + group.key}
           style={{
@@ -160,7 +166,13 @@ function Terrace({
               >
                 {boundary && <View style={styles.boundary} />}
                 {split && (
-                  <Text maxFontSizeMultiplier={1.15} style={[styles.range, { height: label }]}>
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    style={[
+                      styles.range,
+                      { height: label, backgroundColor: room.paper, borderRadius: 10, paddingHorizontal: 7 },
+                    ]}
+                  >
                     {col.range} buy-in
                   </Text>
                 )}
@@ -224,7 +236,13 @@ function Mountain(props: Props & { width: number; height: number }) {
   const capacity = floorRows(height);
   const columns = floorColumns(group, capacity);
   const last = Math.max(0, columns.length - 2);
-  const { column, space } = floorLayout(width, height, columns.length, capacity, group.ranges.length > 1);
+  const { column, space } = floorLayout(
+    width,
+    height - windowInset(height),
+    columns.length,
+    capacity,
+    group.ranges.length > 1,
+  );
   const [positions, setPositions] = useState<Record<string, { first: number; focusRight: boolean }>>({});
   const position = limit(positions[group.key]?.first ?? 0, last);
   const [offset] = useState(() => new Animated.Value(0));
@@ -362,7 +380,7 @@ function Mountain(props: Props & { width: number; height: number }) {
           style={[styles.field, { height: height }, !native && ({ touchAction: 'none' } as ViewStyle)]}
           {...pan.panHandlers}
         >
-          <FloorSurface />
+          <FloorSurface width={width} height={height} level={group.key} animate={animate && props.active} />
           {groups.map(
             (g, i) =>
               Math.abs(i - index) <= 1 && (

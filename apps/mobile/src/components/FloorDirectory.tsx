@@ -11,7 +11,7 @@ import { PokerFloor, type FloorActions } from '@/components/PokerFloor';
 import { FilterChoices, useLobbyFilters } from '@/components/TableBrowser';
 import { room } from './FloorSurface';
 import { Portraits } from './FloorTable';
-import { FloorControls, Formats, FloorTab } from './FloorControls';
+import { StakeButton, FloorControls, Formats, FloorTab } from './FloorControls';
 import { GamePreview } from '@/components/TableCard';
 import { SeatLink } from '@/components/lake/LakeGame';
 import { useTravel } from '@/components/lake/Camera';
@@ -140,7 +140,7 @@ interface Props {
   closePeople: () => void;
   more: React.ReactNode;
   layout: Layout;
-  header: React.ReactNode;
+  header: (stakes: React.ReactNode) => React.ReactNode;
   search: boolean;
   stopSearch: () => void;
   openPeople: () => void;
@@ -437,7 +437,7 @@ export function FloorDirectory(props: Props) {
   return (
     <>
       {props.search ? (
-        <Row style={{ height: 50, paddingHorizontal: 12 }}>
+        <Row style={{ height: 62, paddingHorizontal: 12 }}>
           <Icon name="search" color={room.muted} size={18} />
           <TextInput
             autoFocus
@@ -466,19 +466,21 @@ export function FloorDirectory(props: Props) {
           </Pressable>
         </Row>
       ) : (
-        props.header
+        props.header(
+          <StakeButton
+            level={current}
+            title={inList ? 'Stakes' : currentTitle}
+            detail={inList ? 'Jump to blinds' : price ? price + ' buy-in' : 'Choose stakes'}
+            choose={choose}
+          />,
+        )
       )}
       <FloorControls
-        level={current}
-        title={inList ? 'Stakes' : currentTitle}
-        detail={inList ? 'Jump to blinds' : price ? price + ' buy-in' : 'Choose stakes'}
         filters={filters}
         change={controls.change}
         filterCount={activeFilterCount({ ...filters, friendsOnly: false })}
         playing={playingFriends(props.friends, matches).length}
-        choose={choose}
         more={() => setSheet('filter')}
-        animate={animate && actions.active}
       />
       {props.error ? (
         <Banner tone="negative" text={props.error} action={{ label: 'Retry', onPress: props.retry }} />
