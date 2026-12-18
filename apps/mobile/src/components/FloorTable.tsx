@@ -130,7 +130,7 @@ export function FloorTable({
             >
               <Icon
                 name={available ? 'plus' : 'me'}
-                color={available ? '#F0FAFF' : '#09223B'}
+                color={available ? '#FFFEFA' : room.night ? '#09223B' : '#201F1D'}
                 size={diameter - 6}
                 strokeWidth={available ? 2.7 : 2.3}
               />
@@ -161,7 +161,7 @@ export function FloorTable({
           pressed && styles.pressed,
         ]}
       >
-        <Icon name="eye" size={buttons.icon} color="#D5EEFF" />
+        <Icon name="eye" size={buttons.icon} color={room.night ? '#D5EEFF' : room.ink} />
       </Pressable>
       {(mine || occupied < c.seats) && (
         <Pressable
@@ -180,7 +180,7 @@ export function FloorTable({
             <Path
               d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"
               fill="none"
-              stroke="#FFE0A2"
+              stroke={room.night ? '#FFE0A2' : room.gold}
               strokeWidth={2.2}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -201,8 +201,8 @@ const styles = StyleSheet.create({
     height: '66%',
     bottom: '9%',
     borderRadius: 60,
-    backgroundColor: '#0B2437',
-    boxShadow: room.night ? '0px 6px 10px 1px #02090F99' : '0px 6px 9px 1px #102E495C',
+    backgroundColor: room.night ? '#0B2437' : '#A49379',
+    boxShadow: room.night ? '0px 6px 10px 1px #02090F99' : '0px 6px 9px 1px #49351E45',
   },
   seat: {
     position: 'absolute',
@@ -210,14 +210,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 14,
     borderWidth: 1.5,
-    boxShadow: '0px 1px 3px #07152155',
+    boxShadow: '0px 1px 3px #14131142',
   },
-  empty: { backgroundColor: '#0C223D', borderColor: '#C1E5F9' },
-  taken: { backgroundColor: '#D9F1FF', borderColor: '#143752' },
+  empty: {
+    backgroundColor: room.night ? '#0C223D' : '#242626',
+    borderColor: room.night ? '#C1E5F9' : '#FFF8EB',
+  },
+  taken: {
+    backgroundColor: room.night ? '#D9F1FF' : '#FFFFFF',
+    borderColor: room.night ? '#143752' : '#554C3C',
+  },
   friend: { backgroundColor: '#FFDA93', borderColor: '#65471F' },
   action: { position: 'absolute', height: 44, justifyContent: 'center', alignItems: 'center' },
   count: {
-    color: '#FFFFFF',
+    color: room.night ? '#FFFFFF' : room.ink,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
     textAlign: 'center',

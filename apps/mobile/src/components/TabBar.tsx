@@ -27,7 +27,7 @@ export function TabBar() {
   const posting = pathname === '/social';
   const tab = (item: (typeof TABS)[number]) => {
     const active = pathname === item.path;
-    const color = active ? (home ? (room.night ? room.gold : room.ink) : colors.accent) : muted;
+    const color = active ? (home ? room.gold : colors.accent) : muted;
     return (
       <Pressable
         key={item.path} testID={`tab-${item.label.toLowerCase()}`}

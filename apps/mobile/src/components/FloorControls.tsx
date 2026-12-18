@@ -13,7 +13,7 @@ type TabProps = {
   underline?: boolean;
 };
 export function FloorTab({ selected, label, onPress, testID, underline }: TabProps) {
-  const color = selected ? (underline ? (room.night ? room.gold : room.ink) : room.contrast) : room.ink;
+  const color = selected ? (underline ? room.gold : room.contrast) : room.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     paddingHorizontal: 5,
     borderRadius: 15,
-    backgroundColor: room.night ? '#12283CD9' : '#DFEDF6C9',
+    backgroundColor: room.night ? '#12283CD9' : '#FFFEFBCD',
     borderColor: room.edge,
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     width: 31,
     height: 2,
     borderRadius: 2,
-    backgroundColor: room.night ? room.gold : room.ink,
+    backgroundColor: room.gold,
   },
   tool: { height: 46, minWidth: 34, alignItems: 'center', justifyContent: 'center', maxWidth: '24%' },
   friends: { minHeight: 32, paddingHorizontal: 7, borderRadius: 17, borderWidth: 1, borderColor: room.edge },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { FloorDirectory } from '@/components/FloorDirectory';
@@ -10,6 +10,7 @@ import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
 import { Sheet } from '@/components/Sheet';
 import { room } from '@/components/FloorSurface';
+import { BearMark } from '@/components/RidgeBear';
 import { playingFriends } from '@/lib/floor';
 import { getItem, setItem } from '@/lib/storage';
 import { Banner, Button, Row, Screen } from '@/components/ui';
@@ -111,12 +112,7 @@ export default function Home() {
         style={{ flexShrink: 1 }}
       >
         <Row gap={4} style={{ height: 44 }}>
-          <Svg viewBox="0 0 32 22" width={26} height={20}>
-            <Path
-              d="M0 20 12 1l5 8 4-6 11 17H15l-3-5h5L12 7 4 20Zm19-8 3 5h4l-5-8Z"
-              fill={room.night ? room.gold : room.ink}
-            />
-          </Svg>
+          <BearMark />
           {width >= 350 && (
             <Text
               adjustsFontSizeToFit
