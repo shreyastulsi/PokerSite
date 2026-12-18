@@ -1,4 +1,4 @@
-import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorPages, floorSeats, occupancy, floorLayout, floorRows, startingStake, nearestStake, dragAxis } from '../src/lib/floor';
+import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorPages, floorSeats, floorButtons, occupancy, floorLayout, floorRows, startingStake, nearestStake, dragAxis } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -244,8 +244,11 @@ describe('panoramic floor and list', () => {
     }
   });
 
-  it('anchors every seat clockwise without crowding Join or another table when all labels fill', () => {
-    for (const [width, height] of [[140,90], [176,96], [176,113], [228,125], [295,162]]) {
+  it('keeps larger seat circles clear of Preview, Join and neighboring seats', () => {
+    for (const [width, height] of [[140,90], [165,95], [176,96], [176,113], [228,125], [295,162]]) {
+      const buttons = floorButtons(width);
+      const actionWidth = buttons.preview + buttons.gap + buttons.join;
+      expect(Math.min(buttons.preview, buttons.join)).toBeGreaterThanOrEqual(44);
       for (const count of [2,6,7,8,9]) {
         const seats = floorSeats(width, height, count);
         expect(seats).toHaveLength(count);
@@ -253,15 +256,14 @@ describe('panoramic floor and list', () => {
         expect(seats[0].y).toBeGreaterThan(height * 0.9);
         if (count > 2) expect(seats[1].x).toBeLessThan(width / 2);
         for (const [i, a] of seats.entries()) {
-          expect(a.x - a.width / 2).toBeGreaterThanOrEqual(-4.01);
-          expect(a.x + a.width / 2).toBeLessThanOrEqual(width + 4.01);
-          const gap = Math.max(
-            Math.abs(a.x - width / 2) - a.width / 2 - Math.min(28, width * 0.16),
-            Math.abs(a.y - height / 2) - a.height / 2 - 15,
-          );
-          expect(gap).toBeGreaterThan(3);
+          expect(a.diameter).toBeGreaterThanOrEqual(20);
+          expect(a.x - a.diameter / 2).toBeGreaterThanOrEqual(-4);
+          expect(a.x + a.diameter / 2).toBeLessThanOrEqual(width + 4);
+          const dx = Math.max(0, Math.abs(a.x - width / 2) - actionWidth / 2);
+          const dy = Math.max(0, Math.abs(a.y - height / 2) - 29 / 2);
+          expect(Math.hypot(dx, dy) - a.diameter / 2).toBeGreaterThan(1);
           for (const b of seats.slice(i + 1)) {
-            expect(Math.max(Math.abs(a.x - b.x) - a.width, Math.abs(a.y - b.y) - a.height)).toBeGreaterThan(1);
+            expect(Math.hypot(a.x - b.x, a.y - b.y) - a.diameter).toBeGreaterThan(4);
           }
         }
       }

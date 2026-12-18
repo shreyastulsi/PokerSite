@@ -2,9 +2,10 @@ import { useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { formatCents, type Friend, type TableSummary } from '@poker/protocol';
-import { occupancy, buyIn, gameName, floorSeats } from '@/lib/floor';
+import { occupancy, buyIn, gameName, floorSeats, floorButtons } from '@/lib/floor';
 import { stakeLabel } from '@/lib/lobby';
 import { useLiveTable } from '@/lib/liveTable';
+import { Icon } from './Icons';
 import { Avatar, Row } from './ui';
 import { room } from './FloorSurface';
 
@@ -34,8 +35,8 @@ export function Portraits({ friends, size }: { friends: Friend[]; size: number }
   );
 }
 
-// Keep the lobby quiet as turns change. Only public seat assignments and
-// stacks are displayed, with a fixed marker for friends.
+// Only a server-confirmed empty seat gets a plus. Reserved and away seats
+// stay occupied, and changing turns never changes the markers.
 export function FloorTable({
   table: t,
   art,
@@ -56,16 +57,12 @@ export function FloorTable({
   open: (t: TableSummary) => void;
 }) {
   const c = t.config;
-  const view = useLiveTable(t.id, visible);
-  const seats = view?.seats;
+  const seats = useLiveTable(t.id, visible)?.seats;
   const occupied = seats?.filter((s) => s.status !== 'empty').length ?? t.seated;
   const count = occupancy(occupied, c.seats);
   const pressStart = useRef<{ x: number; y: number } | null>(null);
-  const compact = c.seats >= 7 || height < 100;
+  const buttons = floorButtons(art);
   const positions = useMemo(() => floorSeats(art, height, c.seats), [art, height, c.seats]);
-  const players = seats
-    ?.filter((s) => s.user)
-    .map((s) => 'Seat ' + (s.seat + 1) + ', ' + s.user?.username + ', ' + formatCents(s.stack));
   const previewLabel = [
     'Preview ' + c.name,
     t.groupName,
@@ -76,11 +73,14 @@ export function FloorTable({
     c.bombPot.enabled && 'Bomb pots',
     c.straddle && 'Straddle',
     c.ante && formatCents(c.ante) + ' ante',
-    ...(players ?? []),
+    ...(seats ?? []).map(
+      (s) =>
+        'Seat ' + (s.seat + 1) + ', ' + (s.status === 'empty' ? 'open' : (s.user?.username ?? 'reserved')),
+    ),
   ]
     .filter(Boolean)
     .join(', ');
-  const action = mine ? 'Your seat' : 'Join';
+  const action = mine ? 'Return' : 'Join';
   // iOS can deliver only start and end on a fast flick.
   const startTap = ({ nativeEvent: e }: GestureResponderEvent) => {
     pressStart.current = { x: e.pageX, y: e.pageY };
@@ -94,12 +94,18 @@ export function FloorTable({
   return (
     <View
       testID={'table-card-' + t.id}
-      style={{ width: art, height, alignItems: 'center', justifyContent: 'center' }}
+      style={{
+        width: art,
+        height,
+        flexDirection: 'row',
+        gap: buttons.gap,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
       <Pressable
-        testID={'preview-' + t.id}
-        accessibilityRole="button"
-        accessibilityLabel={previewLabel}
+        accessible={false}
+        focusable={false}
         onPressIn={startTap}
         onPress={(e) => finishTap(e, preview)}
         style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressed]}
@@ -109,57 +115,47 @@ export function FloorTable({
         {seats?.map((s) => {
           const pos = positions[s.seat];
           if (!pos) return null;
-          const stack = formatCents(s.stack);
-          const friend = friends?.some((f) => f.user.id === s.user?.id);
-          const where = { left: pos.x, top: pos.y };
-          if (!s.user)
-            return (
-              <View
-                key={s.seat}
-                testID={'seat-' + t.id + '-' + s.seat}
-                style={[styles.empty, where, s.status !== 'empty' && styles.held]}
-              />
-            );
+          const available = s.status === 'empty';
+          const friend = !available && friends?.some((f) => f.user.id === s.user?.id);
+          const { x, y, diameter } = pos;
           return (
             <View
               key={s.seat}
               testID={'seat-' + t.id + '-' + s.seat}
               style={[
-                styles.player,
-                where,
-                {
-                  width: pos.width,
-                  height: pos.height,
-                  marginLeft: -pos.width / 2,
-                  marginTop: -pos.height / 2,
-                },
-                friend && styles.friend,
+                styles.seat,
+                { left: x - diameter / 2, top: y - diameter / 2, width: diameter, height: diameter },
+                available ? styles.empty : friend ? styles.friend : styles.taken,
               ]}
             >
-              <Text
-                style={[styles.name, compact && styles.small, friend && styles.friendText]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.88}
-                maxFontSizeMultiplier={1.1}
-              >
-                {s.user.username}
-              </Text>
-              <Text
-                style={[
-                  styles.stack,
-                  compact && styles.small,
-                  { fontSize: Math.min(compact ? 9 : 9.5, (pos.width - 6) / (0.68 * stack.length)) },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                maxFontSizeMultiplier={1.1}
-              >
-                {stack}
-              </Text>
+              <Icon
+                name={available ? 'plus' : 'me'}
+                color={available ? '#F0FAFF' : '#09223B'}
+                size={diameter - 6}
+                strokeWidth={available ? 2.7 : 2.3}
+              />
             </View>
           );
         })}
+      </Pressable>
+      <Pressable
+        testID={'preview-' + t.id}
+        accessibilityRole="button"
+        accessibilityLabel={previewLabel}
+        onPressIn={startTap}
+        onPress={(e) => finishTap(e, preview)}
+        style={({ pressed }) => [styles.action, { width: buttons.preview }, pressed && styles.pressed]}
+      >
+        <View style={[styles.pill, styles.preview]}>
+          <Text
+            maxFontSizeMultiplier={1.1}
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={[styles.label, art < 160 && styles.small, styles.previewText]}
+          >
+            Preview
+          </Text>
+        </View>
       </Pressable>
       {(mine || occupied < c.seats) && (
         <Pressable
@@ -168,16 +164,18 @@ export function FloorTable({
           accessibilityLabel={action + ', ' + c.name + ', ' + count + ', ' + buyIn(t) + ' buy-in'}
           onPressIn={startTap}
           onPress={(e) => finishTap(e, open)}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.action, { width: buttons.join }, pressed && styles.pressed]}
         >
-          <Text
-            maxFontSizeMultiplier={1.15}
-            adjustsFontSizeToFit
-            numberOfLines={1}
-            style={[styles.label, { width: Math.min(56, art * 0.32) }]}
-          >
-            {action}
-          </Text>
+          <View style={[styles.pill, styles.join]}>
+            <Text
+              maxFontSizeMultiplier={1.1}
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              style={[styles.label, (mine || art < 160) && styles.small, styles.joinText]}
+            >
+              {action}
+            </Text>
+          </View>
         </Pressable>
       )}
     </View>
@@ -196,56 +194,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B2437',
     boxShadow: room.night ? '0px 6px 10px 1px #02090F99' : '0px 6px 9px 1px #102E495C',
   },
-  empty: {
-    position: 'absolute',
-    width: 12,
-    height: 12,
-    marginLeft: -6,
-    marginTop: -6,
-    borderRadius: 6,
-    borderWidth: 1.25,
-    borderColor: room.night ? '#BADCED' : '#FFFFFF',
-    backgroundColor: room.night ? '#0A1E38' : '#246A94',
-    boxShadow: '0px 1px 3px #07152155',
-  },
-  held: { backgroundColor: room.muted },
-  player: {
+  seat: {
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 1,
-    borderRadius: 9,
-    borderColor: room.night ? '#6189BC' : '#598DAD',
-    borderWidth: 1,
-    backgroundColor: room.night ? '#09172E' : '#EDF8FF',
-    boxShadow: '0px 2px 4px #0618374A',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    boxShadow: '0px 1px 3px #07152155',
   },
-  name: { color: room.ink, fontWeight: '600', fontSize: 9.5, lineHeight: 11, letterSpacing: -0.12 },
-  stack: {
-    color: room.night ? '#BCE3FF' : '#114F71',
-    fontSize: 9.5,
-    fontWeight: '600',
-    lineHeight: 11,
-    fontVariant: ['tabular-nums'],
+  empty: { backgroundColor: '#0C223D', borderColor: '#C1E5F9' },
+  taken: { backgroundColor: '#D9F1FF', borderColor: '#143752' },
+  friend: { backgroundColor: '#FFDA93', borderColor: '#65471F' },
+  action: { height: 44, justifyContent: 'center' },
+  pill: { height: 29, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  preview: { backgroundColor: '#0A2343CC', borderColor: '#B9DFFF99' },
+  join: {
+    backgroundColor: room.night ? '#FFE1A9' : '#E4F6FF',
+    borderColor: room.night ? '#FFEBCA' : '#FFFFFF',
   },
-  small: { fontSize: 9, lineHeight: 10 },
-  friend: {
-    borderColor: room.night ? '#EEC384' : '#B8873F',
-    backgroundColor: room.night ? '#262330' : '#FFF0CF',
-  },
-  friendText: { color: room.night ? '#FFE1A8' : '#603B0F' },
-  action: { minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  label: {
-    color: room.night ? '#FFDF9E' : 'white',
-    fontWeight: '700',
-    fontSize: 14,
-    letterSpacing: 0.1,
-    paddingVertical: 5,
-    textAlign: 'center',
-    borderRadius: 15,
-    overflow: 'hidden',
-    backgroundColor: room.night ? '#081733BD' : '#06406DBD',
-    borderColor: room.night ? '#F6D39587' : '#DFFBFFAF',
-    borderWidth: 1,
-  },
+  label: { fontWeight: '700', fontSize: 12.5, letterSpacing: -0.2 },
+  small: { fontSize: 11 },
+  previewText: { color: '#F2FAFF' },
+  joinText: { color: '#0B243B' },
 });

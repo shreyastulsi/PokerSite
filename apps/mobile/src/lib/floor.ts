@@ -140,19 +140,18 @@ export function floorPages(group: FloorGroup, capacity = 3) {
 export function floorSeats(width: number, height: number, count: number) {
   // Use the art's aspect ratio even when a short screen compresses it.
   const rim = outline({ x: 10, y: 6, w: 156, h: 101 });
-  const dense = count >= 7;
-  const plateWidth = Math.min(dense ? 46 : 54, width * (dense ? 0.24 : 0.3));
-  const plateHeight = dense || height < 100 ? 24 : 28;
-  // Reserve a gutter between tables even if both outside seats fill up.
-  const edge = plateWidth / 2 - 4;
+  const diameter = Math.min(26, Math.round(width * 0.14), Math.round(height * 0.24));
   return Array.from({ length: count }, (_, i) => {
     const point = rim.at((0.5 + i / count) * rim.length);
-    // The four upper labels at a nine-handed table need equal spacing.
-    const top = count === 9 && i >= 3 && i <= 6;
-    const anchor = top ? (i - 2.5) / 4 : point.x / 176;
-    const x = Math.max(edge, Math.min(width - edge, anchor * width));
-    return { x, y: (point.y * height) / 113, width: plateWidth, height: plateHeight };
+    return { x: (point.x * width) / 176, y: (point.y * height) / 113, diameter };
   });
+}
+
+// Keep the actions inside the side seats on the narrowest nine-handed tables.
+export function floorButtons(width: number) {
+  const total = Math.min(122, Math.round(width * 0.7));
+  const join = Math.max(44, Math.round(total * 0.42));
+  return { preview: total - join - 4, gap: 4, join };
 }
 
 export function occupancy(seated: number, capacity: number) {
