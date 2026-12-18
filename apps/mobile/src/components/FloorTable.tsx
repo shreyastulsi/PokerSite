@@ -1,98 +1,49 @@
-import { memo, useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Image } from 'expo-image';
-import Svg, { Circle, G, Path } from 'react-native-svg';
 import { formatCents, type Friend, type TableSummary } from '@poker/protocol';
 import { availability, buyIn, gameName } from '@/lib/floor';
-import { stakeLabel } from '@/lib/lobby';
+import { seatsLabel, stakeLabel } from '@/lib/lobby';
 import { useStore } from '@/lib/store';
 import { hasCurrentView, subscribeTable } from '@/lib/socket';
-import { Avatar } from '@/components/ui';
-import { colors, themeName } from '@/theme';
-import { furniture } from './floorModels';
+import { Avatar, Row } from './ui';
+import { Icon } from './Icons';
+import { room } from './FloorSurface';
 
-const night = themeName === 'dark';
-function model(t: TableSummary, far: boolean) {
-  const models = furniture[night ? 'night' : 'day'][far ? 'far' : 'near'];
-  const { bigBlind, game, seats } = t.config;
-  const style =
-    bigBlind >= 1000
-      ? 'wine'
-      : game === 'PLO4'
-        ? 'plum'
-        : bigBlind >= 100
-          ? 'tide'
-          : bigBlind >= 20
-            ? 'lagoon'
-            : 'fern';
-  return models[style][seats === 2 || seats === 9 ? seats : 6];
+const model = room.night
+  ? require('../../assets/room/midnight.webp')
+  : require('../../assets/room/pearl.webp');
+
+export function Portraits({
+  friends,
+  size,
+  gold = false,
+}: {
+  friends: Friend[];
+  size: number;
+  gold?: boolean;
+}) {
+  return (
+    <Row gap={0}>
+      {friends.slice(0, 3).map(({ user }, i) => (
+        <View
+          key={user.id}
+          style={{
+            borderRadius: size,
+            borderWidth: gold ? 1.5 : 1,
+            borderColor: gold ? '#F5C975' : room.paper,
+            marginLeft: i ? -size * 0.27 : 0,
+          }}
+        >
+          <Avatar user={user} size={size - (gold ? 3 : 2)} />
+        </View>
+      ))}
+    </Row>
+  );
 }
 
-// Chair centres in the original 360-wide renders, clockwise from the near edge.
-const chairs: Record<number, number[][]> = {
-  2: [
-    [36, 76],
-    [323, 76],
-  ],
-  6: [
-    [119, 126],
-    [36, 76],
-    [119, 17],
-    [241, 17],
-    [323, 76],
-    [241, 126],
-  ],
-  9: [
-    [141, 132],
-    [54, 101],
-    [36, 53],
-    [96, 16],
-    [180, 13],
-    [264, 16],
-    [324, 53],
-    [306, 101],
-    [219, 132],
-  ],
-};
-const coats = ['#315678', '#98604B', '#316E79', '#544A76', '#995F38'];
-const Guest = memo(function Guest({
-  id,
-  size,
-  back,
-  flip,
-}: {
-  id: string;
-  size: number;
-  back: boolean;
-  flip: boolean;
-}) {
-  const seed = Array.from(id).reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
-  const jacket = coats[seed % coats.length];
-  const face = ['#BF805C', '#E9B58A', '#915B43', '#F1C8AD'][seed % 4];
-  return (
-    <Svg width={size} height={size} viewBox="0 0 32 32">
-      <G transform={flip ? 'translate(32 0) scale(-1 1)' : undefined}>
-        <Path fill="#112941" d="M1 28Q1 15 16 15T31 28Q16 34 1 28Z" />
-        <Path fill={jacket} d="M2 27Q3 17 16 17T30 27Q16 32 2 27Z" />
-        <Path fill="#D2E2E4" d="M7 18Q16 15 25 18Q21 25 11 23Z" />
-        <Circle cx="16" cy="13" r="8.7" fill={back ? '#3B3031' : face} />
-        {!back && (
-          <>
-            <Circle cx="15" cy="14" r="1" fill="#192638" />
-            <Circle cx="22" cy="14" r="1" fill="#192638" />
-            <Path d="M16 17q2 2 4 0" stroke="#6E4032" fill="none" strokeWidth="1.2" />
-          </>
-        )}
-        <Path fill={jacket} d="M6 11Q6 1 15 1Q25 1 26 11Z" />
-        <Path fill="#152E43" d="M5 9Q15 7 27 9V12Q16 10 5 12Z" />
-        <Path stroke="#E7BC78" strokeWidth="1.1" d="M6 9Q16 7 26 9" />
-      </G>
-    </Svg>
-  );
-});
-
-// Listen only while the column is visible. A new bet or card doesn't change
-// this primitive selector and therefore never animates or redraws a chair.
+// Only the six visible tables need subscriptions. Card and bet updates
+// leave the selected seat IDs unchanged and do not redraw the room.
 function useChairs(id: string, visible: boolean) {
   useEffect(() => (visible ? subscribeTable(id) : undefined), [id, visible]);
   const seats = useStore((s) =>
@@ -108,150 +59,221 @@ function useChairs(id: string, visible: boolean) {
 export function FloorTable({
   table: t,
   art,
-  far,
+  height,
   friends,
   visible,
   showName,
   showGame,
   mine,
   preview,
+  open,
 }: {
   table: TableSummary;
   art: number;
-  far: boolean;
+  height: number;
   friends?: Friend[];
   visible: boolean;
   showName: boolean;
   showGame: boolean;
   mine: boolean;
   preview: (t: TableSummary) => void;
+  open: (t: TableSummary) => void;
 }) {
   const c = t.config;
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const seats = useChairs(t.id, visible);
-  const open = Math.max(0, c.seats - (seats?.filter(Boolean).length ?? t.seated));
+  const free = Math.max(0, c.seats - (seats?.filter(Boolean).length ?? t.seated));
+  const here = friends?.filter((f) => !seats || seats.includes(f.user.id)) ?? [];
   const details = [
-    showGame ? (c.game === 'PLO4' ? 'PLO' : 'Hold’em') : '',
-    c.bombPot.enabled ? 'Bomb pots' : '',
-    c.straddle ? 'Straddle' : '',
-    c.ante ? formatCents(c.ante) + ' ante' : '',
-    c.seats === 2 ? 'Heads-up' : '',
+    c.bombPot.enabled && 'Bomb pots',
+    c.straddle && 'Straddle',
+    !!c.ante && formatCents(c.ante) + ' ante',
   ]
     .filter(Boolean)
-    .join(' / ');
-  const scale = art / 360;
-  const size = Math.max(16, Math.min(34, art * (c.seats === 9 ? 0.135 : 0.155)));
+    .join(' · ');
+  const format = showGame ? (c.game === 'PLO4' ? 'PLO · ' : 'Hold’em · ') : '';
+  const full = !mine && !free;
+  const action = mine ? 'Your seat' : full ? 'Full' : 'Join · ' + free + ' open';
+  const short = height < 98;
+  const rail = showName ? c.name : details;
+  const spec = format + seatsLabel(c.seats) + (showName && details ? ' · ' + details : '');
+  // iOS may deliver a flick as a start and end with no intermediate move.
+  const startTap = ({ nativeEvent: e }: GestureResponderEvent) => {
+    pressStart.current = { x: e.pageX, y: e.pageY };
+  };
+  const finishTap = ({ nativeEvent: e }: GestureResponderEvent, go: typeof preview) => {
+    const start = pressStart.current;
+    pressStart.current = null;
+    if (start && Math.hypot(e.pageX - start.x, e.pageY - start.y) > 12) return;
+    go(t);
+  };
   return (
-    <Pressable
-      testID={'table-card-' + t.id}
-      accessibilityRole="button"
-      accessibilityLabel={[
-        'Preview ' + c.name,
-        t.groupName,
-        stakeLabel(c),
-        gameName(t),
-        details,
-        availability({ ...t, seated: c.seats - open }),
-        buyIn(t) + ' buy-in',
-        mine ? 'Your seat' : '',
-        friends?.map((f) => f.user.displayName).join(', '),
-      ]
-        .filter(Boolean)
-        .join(', ')}
-      onPressIn={({ nativeEvent: e }) => {
-        pressStart.current = { x: e.pageX, y: e.pageY };
-      }}
-      onPress={({ nativeEvent: e }) => {
-        const start = pressStart.current;
-        pressStart.current = null;
-        if (start && Math.hypot(e.pageX - start.x, e.pageY - start.y) > 12) return;
-        preview(t);
-      }}
-      style={({ pressed }) => [styles.table, { opacity: pressed ? 0.74 : 1 }]}
-    >
-      <View style={{ width: art, height: art * 0.68 }}>
-        <Image source={model(t, far)} style={StyleSheet.absoluteFill} contentFit="contain" />
-        {seats?.map((id, i) => {
-          if (!id || id === 'reserved') return null;
-          const xy = chairs[c.seats]?.[i];
-          if (!xy) return null;
-          const [x, y] = xy;
-          const friend = friends?.find((f) => f.user.id === id);
-          const px = far ? 180 + (x - 180) * 0.94 : x;
-          const py = (far ? y * 0.82 + 15 : y) - (y > 95 ? 12 : 0) + (y < 35 ? 5 : 0);
-          return (
-            <View
-              key={i}
-              style={{
-                position: 'absolute',
-                left: px * scale - size / 2,
-                top: py * scale - size / 2,
-                width: size,
-                height: size,
-              }}
-            >
-              {friend ? (
-                <View style={styles.friend}>
-                  <Avatar user={friend.user} size={size - 3} />
-                </View>
-              ) : (
-                <Guest id={id} size={size} back={y > 95} flip={x > 180} />
-              )}
-            </View>
-          );
-        })}
-        <View style={[styles.rail, { top: art * (far ? 0.441 : 0.468) - 10 }]}>
+    <View style={{ width: art }}>
+      <Pressable
+        testID={'table-card-' + t.id}
+        accessibilityRole="button"
+        accessibilityLabel={[
+          'Preview ' + c.name,
+          t.groupName,
+          stakeLabel(c),
+          gameName(t),
+          details,
+          availability({ ...t, seated: c.seats - free }),
+          buyIn(t) + ' buy-in',
+          mine ? 'Your seat' : '',
+          here.map((f) => f.user.displayName).join(', '),
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        onPressIn={startTap}
+        onPress={(e) => finishTap(e, preview)}
+        style={({ pressed }) => [
+          { height, justifyContent: 'center', alignItems: 'center' },
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={styles.shadow} />
+        <Image source={model} style={StyleSheet.absoluteFill} contentFit="fill" />
+        {!!here.length && <View style={styles.gold} />}
+        <View style={[styles.felt, { top: height * 0.235, bottom: height * 0.195 }]}>
           <Text
+            style={[styles.price, { fontSize: short ? 17 : 21 }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
             maxFontSizeMultiplier={1.1}
-            style={[styles.open, { fontSize: art < 145 ? 10 : 11 }, open === 0 && !mine && styles.full]}
           >
-            {mine ? 'Your seat' : open ? open + ' open' : 'Full'}
+            {stakeLabel(c).replace('/', ' / ')}
+          </Text>
+          <Text
+            style={[styles.spec, { fontSize: short ? 11 : 12.5 }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={1.1}
+          >
+            {spec}
           </Text>
         </View>
-      </View>
-      {showName && (
-        <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-          {c.name}
-        </Text>
-      )}
-      {!!details && (
-        <Text
-          style={[styles.details, details.length > 20 && { fontSize: 10.5 }]}
-          maxFontSizeMultiplier={1.12}
-          adjustsFontSizeToFit
-          numberOfLines={2}
+        <View style={styles.rail}>
+          {!!here.length && (
+            <Portraits friends={rail ? here.slice(0, 1) : here} gold size={Math.min(32, height * 0.29)} />
+          )}
+          {!!rail && (
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={styles.flag}>
+              {rail}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+      <Row gap={3} style={{ height: 44 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={'Preview ' + c.name}
+          testID={'preview-' + t.id}
+          onPressIn={startTap}
+          onPress={(e) => finishTap(e, preview)}
+          style={({ pressed }) => [styles.action, { flex: 0.78 }, pressed && styles.pressed]}
         >
-          {details}
-        </Text>
-      )}
-    </Pressable>
+          {art >= 150 && <Icon name="eye" size={14} color={room.ink} />}
+          <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15} style={styles.label}>
+            Preview
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action + ', ' + c.name + ', ' + buyIn(t) + ' buy-in'}
+          testID={'join-' + t.id}
+          disabled={full}
+          onPressIn={startTap}
+          onPress={(e) => finishTap(e, open)}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <View style={[styles.join, full && styles.full]}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.15}
+              style={[styles.label, { color: full ? room.muted : room.contrast, fontWeight: '700' }]}
+            >
+              {action}
+            </Text>
+          </View>
+        </Pressable>
+      </Row>
+    </View>
   );
 }
+
 const styles = StyleSheet.create({
-  table: { alignItems: 'center', justifyContent: 'center', width: '100%', paddingTop: 10 },
-  rail: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  open: {
-    backgroundColor: '#0E3143',
-    color: '#F2FFF9',
-    borderColor: '#B2D9CE',
-    borderWidth: 1,
+  pressed: { opacity: 0.68 },
+  shadow: {
+    position: 'absolute',
+    left: '9%',
+    right: '9%',
+    height: '33%',
+    bottom: '9%',
+    borderRadius: 60,
+    backgroundColor: '#0B2437',
+    boxShadow: room.night ? '0px 9px 14px 3px #02090F' : '0px 8px 11px 3px #18324766',
+  },
+  gold: {
+    position: 'absolute',
+    left: '5.8%',
+    right: '5.8%',
+    top: '21.4%',
+    bottom: '19.2%',
+    borderRadius: 100,
+    borderWidth: 1.5,
+    borderColor: '#F8C56E',
+  },
+  felt: { position: 'absolute', width: '77%', alignItems: 'center', justifyContent: 'center', gap: 1 },
+  price: { color: '#FFF6DE', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', letterSpacing: -0.3 },
+  spec: { color: '#F7FBFF', fontWeight: '600' },
+  rail: {
+    position: 'absolute',
+    top: '-3%',
+    height: '25%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: '94%',
+    gap: 2,
+  },
+  flag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: room.ink,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    backgroundColor: room.paper,
     overflow: 'hidden',
     borderRadius: 9,
-    paddingHorizontal: 7,
-    lineHeight: 17,
-    fontWeight: '800',
+    borderColor: room.edge,
+    borderWidth: 1,
+    flexShrink: 1,
   },
-  full: { backgroundColor: '#425363', borderColor: '#8192A3' },
-  friend: {
-    borderColor: '#FFD178',
-    borderWidth: 1.5,
-    borderRadius: 40,
-    backgroundColor: '#153049',
-    shadowColor: '#F6BC47',
-    shadowOpacity: 0.6,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 0 },
+  action: {
+    height: 44,
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
   },
-  name: { fontWeight: '800', fontSize: 13, color: colors.text, maxWidth: '96%' },
-  details: { textAlign: 'center', color: colors.text, fontWeight: '600', fontSize: 12, maxWidth: '96%' },
+  join: {
+    width: '100%',
+    height: 33,
+    backgroundColor: room.accent,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+    boxShadow: '0px 2px 4px #0B28451F',
+  },
+  full: {
+    backgroundColor: 'transparent',
+    borderColor: room.muted,
+    borderWidth: StyleSheet.hairlineWidth,
+    boxShadow: 'none',
+  },
+  label: { fontSize: 12, letterSpacing: -0.15, fontWeight: '600', color: room.ink, flexShrink: 1 },
 });

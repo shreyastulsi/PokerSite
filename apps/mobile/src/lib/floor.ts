@@ -68,6 +68,8 @@ export function floorGroups(tables: TableSummary[]) {
         (a, b) =>
           a.config.minBuyIn - b.config.minBuyIn ||
           a.config.maxBuyIn - b.config.maxBuyIn ||
+          a.config.game.localeCompare(b.config.game) ||
+          a.config.seats - b.config.seats ||
           a.config.name.localeCompare(b.config.name) ||
           a.id.localeCompare(b.id),
       );
@@ -93,14 +95,34 @@ export type FloorGroup = ReturnType<typeof floorGroups>[number];
 
 // Each column belongs to one buy-in. The two columns on screen may
 // straddle a boundary, so they keep their own range labels.
-export function floorColumns(group: FloorGroup) {
+export function floorColumns(group: FloorGroup, rows = 3) {
   return group.ranges.flatMap((range) => {
     const columns = [];
-    for (let i = 0; i < range.games.length; i += 2) {
-      columns.push({ key: range.key + '/' + i, range: range.label, games: range.games.slice(i, i + 2) });
+    for (let i = 0; i < range.games.length; i += rows * 2) {
+      // Read each spread across, then down. A short final column can
+      // share the screen with the first column of the next buy-in.
+      const spread = range.games.slice(i, i + rows * 2);
+      const pair = spread.length > rows || (group.ranges.length === 1 && i === 0 && spread.length > 1);
+      for (let side = 0; side < (pair ? 2 : 1); side++) {
+        const games = pair ? spread.filter((_, n) => n % 2 === side) : spread;
+        columns.push({ key: range.key + '/' + (i + side), range: range.label, games });
+      }
     }
     return columns;
   });
+}
+
+const mountains: Record<string, string> = {
+  '5/10': 'Creek',
+  '10/20': 'Pines',
+  '25/50': 'Village',
+  '50/100': 'Lodge',
+  '100/200': 'Tree line',
+  '200/500': 'Glacier',
+  '500/1000': 'Summit',
+};
+export function mountainName(key: string) {
+  return mountains[key] ?? 'Custom blinds';
 }
 
 export function startingStake(groups: FloorGroup[], previous?: string | null) {
@@ -127,15 +149,18 @@ export function dragAxis(dx: number, dy: number) {
   return y > x * 1.3 ? 'vertical' : 'horizontal';
 }
 
+export function floorRows(height: number) {
+  return height < 300 ? 1 : height < 445 ? 2 : 3;
+}
+
 export function floorLayout(width: number, height: number, columns: number, rows: number, mixed: boolean) {
-  const compact = height < 430 || width < 355;
-  const controls = compact ? 62 : 78;
+  const controls = columns > 2 ? 36 : 0;
   const space = Math.max(0, height - controls);
-  const inset = columns > 2 ? Math.min(24, width * 0.061) : 6;
-  const column = (width - inset * 2) / Math.min(2, Math.max(1, columns));
-  const shore = Math.max(0, Math.min(width * 0.235, space * 0.21, 116));
-  const label = mixed ? 24 : 0;
-  const row = Math.max(0, (space - shore - label) / rows);
-  const art = Math.max(0, Math.min(column - 4, columns === 1 ? 315 : 280, (row - 42) / 0.68));
-  return { compact, controls, space, column, inset, shore, label, row, art };
+  const inset = Math.min(10, width * 0.02);
+  const column = (width - inset * 2) / (columns === 1 ? 1 : 2);
+  const label = mixed ? 21 : 0;
+  const row = Math.max(0, (space - label) / rows);
+  const art = Math.max(0, Math.min(column - 12, 295, (row - 44) / 0.46));
+  const artHeight = Math.max(0, Math.min(art * 0.65, row - 56));
+  return { controls, space, column, inset, label, row, art, artHeight };
 }

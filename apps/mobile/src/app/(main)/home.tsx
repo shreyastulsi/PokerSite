@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
 import type { Friend, TableSummary } from '@poker/protocol';
@@ -8,15 +8,18 @@ import { FloorDirectory } from '@/components/FloorDirectory';
 import { MyTableCard } from '@/components/TableCard';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
-import { Logo, LogoMark } from '@/components/Logo';
-import { WeatherThrough } from '@/components/Weather';
+import { LogoMark } from '@/components/Logo';
+import { Sheet } from '@/components/Sheet';
+import { Portraits } from '@/components/FloorTable';
+import { room } from '@/components/FloorSurface';
+import { playingFriends } from '@/lib/floor';
 import { getItem, setItem } from '@/lib/storage';
-import { Banner, Button, GlassFace, Row, Screen, Txt } from '@/components/ui';
+import { Banner, Button, Row, Screen } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLoad, usePoll } from '@/lib/hooks';
 import { useStore } from '@/lib/store';
 import { chooseTheme } from '@/lib/themeChoice';
-import { colors, radius, space, themeName } from '@/theme';
+import { colors, space, themeName } from '@/theme';
 
 export default function Home() {
   const me = useStore((s) => s.me);
@@ -41,6 +44,13 @@ export default function Home() {
   const myTables = useMemo(() => (mine.data ?? []).map((t) => t.id), [mine.data]);
   const { width, fontScale } = useWindowDimensions();
   const { invite, view } = useLocalSearchParams<{ invite?: string; view?: string }>();
+  const [views, setViews] = useState(false);
+  const [search, setSearch] = useState(false);
+  const players = useMemo(
+    () =>
+      playingFriends(friends.data ?? [], [...(tables.data ?? []), ...(mine.data ?? [])]).map((p) => p.friend),
+    [friends.data, tables.data, mine.data],
+  );
   const [menu, setMenu] = useState(false);
   const [preference, setPreference] = useState<'list' | 'floor'>();
   const key = 'floorView.' + me?.user.id;
@@ -94,37 +104,69 @@ export default function Home() {
   );
 
   const brand = (
-    <Row between>
-      {width < 380 || fontScale > 1.13 || me.balance >= 10000000 ? (
-        <LogoMark size={30} />
-      ) : (
-        <Logo size={29} />
-      )}
-      <Row gap={4}>
+    <Row between gap={2} style={{ paddingHorizontal: 10, height: 50 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Choose Floor or List view"
+        onPress={() => setViews(true)}
+        style={{ flexShrink: 1 }}
+      >
+        <Row gap={4} style={{ height: 44 }}>
+          <LogoMark size={24} />
+          {width >= 375 && fontScale <= 1.2 && (
+            <Text
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              style={{
+                fontWeight: '800',
+                color: room.ink,
+                fontSize: 15.5,
+                letterSpacing: -0.4,
+                flexShrink: 1,
+              }}
+            >
+              Polar Poker
+            </Text>
+          )}
+          <View style={{ transform: [{ rotate: '90deg' }] }}>
+            <Icon name="go" color={room.ink} size={12} />
+          </View>
+        </Row>
+      </Pressable>
+      <Row gap={0}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Friends and more"
+          accessibilityLabel={players.length + ' friends playing. Friends and more'}
           testID="lake-people"
-          hitSlop={6}
           onPress={() => setMenu(true)}
-          style={{ padding: 9, borderRadius: 19 }}
         >
-          <GlassFace />
-          <Icon name="social" color={colors.text} size={20} />
+          <Row gap={3} style={{ height: 44, minWidth: 38, justifyContent: 'center' }}>
+            {players.length ? (
+              <>
+                <Portraits friends={players} size={23} />
+                <Text
+                  maxFontSizeMultiplier={1.2}
+                  style={{ fontSize: 12, color: room.ink, fontWeight: '700' }}
+                >
+                  {players.length}
+                </Text>
+              </>
+            ) : (
+              <Icon name="social" color={room.ink} size={19} />
+            )}
+          </Row>
         </Pressable>
         {/* Day and night: one tap swaps the glacier for the northern lights and back. It shows where a tap takes you. */}
         <Pressable
           testID="theme-toggle"
           accessibilityRole="button"
           accessibilityLabel={themeName === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
-          hitSlop={6}
           onPress={() => void chooseTheme(themeName === 'dark' ? 'light' : 'dark')}
           style={({ pressed }) => [
             { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
             pressed && { transform: [{ scale: 0.94 }] },
           ]}
         >
-          <GlassFace />
           <Icon
             name={themeName === 'dark' ? 'sun' : 'moon'}
             color={colors.text}
@@ -133,27 +175,24 @@ export default function Home() {
           />
         </Pressable>
         <Pressable
+          testID="open-search"
+          accessibilityRole="button"
+          accessibilityLabel="Search tables"
+          onPress={() => setSearch(true)}
+          style={{ width: 34, height: 44, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Icon name="search" color={room.ink} size={18} />
+        </Pressable>
+        <Pressable
           testID="balance-pill"
           accessibilityRole="button"
           accessibilityLabel={`Balance ${formatCents(me.balance)}`}
           onPress={() => router.replace('/wallet')}
-          style={({ pressed }) => [
-            {
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              borderRadius: radius.pill,
-              paddingLeft: 10,
-              paddingRight: 12,
-              minHeight: 38,
-            },
-            pressed && { transform: [{ scale: 0.97 }] },
-          ]}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: 4 }}
         >
-          <GlassFace />
           {/* A chip, in the colour money always has. */}
           <View>
-            <Svg width={20} height={20} viewBox="0 0 20 20">
+            <Svg width={18} height={18} viewBox="0 0 20 20">
               <Circle cx={10} cy={10} r={9} fill={colors.table.chip} />
               <Circle
                 cx={10}
@@ -167,16 +206,42 @@ export default function Home() {
               <Circle cx={10} cy={10} r={3.8} fill="none" stroke={colors.card.face} strokeWidth={1.2} />
             </Svg>
           </View>
-          <Txt style={{ fontWeight: '800', color: themeName === 'dark' ? colors.positive : colors.text }}>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={{ maxWidth: 95, fontSize: 12.5, fontWeight: '700', color: room.ink }}
+          >
             {formatCents(me.balance)}
-          </Txt>
+          </Text>
         </Pressable>
       </Row>
     </Row>
   );
   return (
-    <Screen scroll={false} padded={false} backdrop={<WeatherThrough />}>
-      <View style={{ paddingHorizontal: 14, paddingVertical: 9 }}>{brand}</View>
+    <Screen
+      scroll={false}
+      padded={false}
+      backdrop={<View style={[StyleSheet.absoluteFill, { backgroundColor: room.paper }]} />}
+    >
+      <Sheet visible={views} title="Browse tables" onClose={() => setViews(false)}>
+        <Row>
+          {(['floor', 'list'] as const).map((mode) => (
+            <Button
+              key={mode}
+              testID={'tables-' + mode}
+              icon={mode === 'floor' ? 'play' : 'menu'}
+              label={mode === 'floor' ? 'Floor' : 'List'}
+              kind={mode === layout ? 'primary' : 'secondary'}
+              style={{ flex: 1 }}
+              onPress={() => {
+                setViews(false);
+                changeView(mode);
+              }}
+            />
+          ))}
+        </Row>
+      </Sheet>
       {me.restrictions.suspended || !me.eligibility.canPlay ? (
         <View style={{ marginHorizontal: space.md }}>
           {me.restrictions.suspended ? (
@@ -196,7 +261,10 @@ export default function Home() {
 
       <FloorDirectory
         layout={layout}
-        change={changeView}
+        header={brand}
+        search={search}
+        stopSearch={() => setSearch(false)}
+        openPeople={() => setMenu(true)}
         me={me}
         invite={invite}
         clearInvite={() => router.setParams({ invite: '' })}

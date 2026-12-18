@@ -13,14 +13,10 @@ import {
 } from 'react-native';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
-import { FloorSurface } from './FloorSurface';
+import { FloorSurface, room } from './FloorSurface';
 import { FloorTable } from './FloorTable';
-import { dragAxis, floorColumns, floorLayout, type FloorGroup } from '@/lib/floor';
-import { colors, themeName } from '@/theme';
-import { alpha } from '@/lib/colorMix';
-
+import { dragAxis, floorColumns, floorLayout, floorRows, type FloorGroup } from '@/lib/floor';
 const native = Platform.OS !== 'web';
-const stakeColor = themeName === 'dark' ? colors.positive : colors.accent;
 const limit = (n: number, max: number) => Math.max(0, Math.min(max, n));
 export type FloorActions = {
   groups: FloorGroup[];
@@ -39,56 +35,53 @@ export type FloorActions = {
 type Props = FloorActions & {
   level: string;
   visit: (key: string) => void;
-  choose: () => void;
+  onRange: (price: string) => void;
 };
-export function FloorBar({ choose, children }: { choose: () => void; children?: React.ReactNode }) {
-  return (
-    <View style={styles.rail}>
-      {children ?? (
-        <Pressable testID="jump-stakes" accessibilityRole="button" style={styles.plaque} onPress={choose}>
-          <Text style={styles.stakes}>Choose stakes ⌄</Text>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-function Arrow({
-  vertical = false,
-  back = false,
-  disabled = false,
-  press,
+
+function Pager({
   group,
+  position,
+  last,
+  step,
 }: {
-  vertical?: boolean;
-  back?: boolean;
-  disabled?: boolean;
-  press: () => void;
   group: string;
+  position: number;
+  last: number;
+  step: (by: number) => void;
 }) {
-  const name = vertical ? (back ? 'Lower stakes' : 'Higher stakes') : back ? 'Previous games' : 'Next games';
-  return (
-    <Pressable
-      testID={vertical ? name : (back ? 'previous-games-' : 'next-games-') + group}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      disabled={disabled}
-      accessibilityState={{ disabled }}
-      onPress={press}
-      style={({ pressed }) => [
-        styles.arrow,
-        !vertical && [styles.edge, back ? { left: 0 } : { right: 0 }],
-        { opacity: disabled ? 0.25 : pressed ? 0.6 : 1 },
-      ]}
-    >
-      <View
-        style={[
-          !vertical && styles.arrowDisc,
-          { transform: [{ rotate: vertical ? (back ? '90deg' : '-90deg') : back ? '180deg' : '0deg' }] },
+  const arrow = (back: boolean) => {
+    const disabled = back ? position === 0 : position === last;
+    return (
+      <Pressable
+        testID={(back ? 'previous-games-' : 'next-games-') + group}
+        accessibilityRole="button"
+        accessibilityLabel={back ? 'Previous games' : 'Next games'}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
+        onPress={() => step(back ? -1 : 1)}
+        style={({ pressed }) => [
+          styles.arrow,
+          { opacity: disabled ? 0.24 : pressed ? 0.5 : 1, transform: [{ rotate: back ? '180deg' : '0deg' }] },
         ]}
       >
-        <Icon name="go" size={vertical ? 23 : 17} color={stakeColor} strokeWidth={2.5} />
-      </View>
-    </Pressable>
+        <Icon name="go" color={room.ink} size={15} />
+      </Pressable>
+    );
+  };
+  return (
+    <View style={styles.pager}>
+      {arrow(true)}
+      {last < 9 ? (
+        Array.from({ length: last + 1 }, (_, i) => (
+          <View key={i} style={[styles.dot, i === position && { width: 13, backgroundColor: room.accent }]} />
+        ))
+      ) : (
+        <Text style={styles.range}>
+          {position + 1} / {last + 1}
+        </Text>
+      )}
+      {arrow(false)}
+    </View>
   );
 }
 
@@ -111,11 +104,12 @@ function Terrace({
   position: number;
   delta: number;
 }) {
-  const cols = floorColumns(group);
+  const capacity = floorRows(height);
+  const cols = floorColumns(group, capacity);
   const mixed = group.ranges.length > 1;
   const split = mixed && cols[position]?.range !== cols[position + 1]?.range;
-  const rows = cols.some((col) => col.games.length === 2) ? 2 : 1;
-  const { column, inset, art, row, shore, space, label } = floorLayout(
+  const rows = Math.max(...cols.map((c) => c.games.length));
+  const { column, inset, art, artHeight, row, space, label } = floorLayout(
     width,
     height,
     cols.length,
@@ -129,7 +123,6 @@ function Terrace({
     extrapolate: 'clamp',
   });
   const fade = phase.interpolate({ inputRange: [-1, -0.65, 0, 0.65, 1], outputRange: [0, 0.32, 1, 0.32, 0] });
-  const drift = active ? Animated.multiply(offset, 1 / Math.max(1, cols.length - 2)) : undefined;
   return (
     <Animated.View
       testID={'stake-' + group.key}
@@ -138,22 +131,14 @@ function Terrace({
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
       style={[StyleSheet.absoluteFill, { opacity: fade }]}
     >
-      <FloorSurface
-        width={width}
-        height={height}
-        shore={shore}
-        blind={group.blinds.bigBlind}
-        drift={drift}
-        rise={phase}
-      />
       <View style={{ height: space, overflow: 'hidden' }}>
         <Animated.View
           testID={'games-' + group.key}
           style={{
             position: 'absolute',
-            top: shore,
+            top: 0,
             left: inset,
-            height: space - shore,
+            height: space,
             width: column * cols.length,
             flexDirection: 'row',
             transform: [
@@ -163,12 +148,13 @@ function Terrace({
           }}
         >
           {cols.map((col, i) => {
+            if (i < position - 2 || i > position + 3) return null;
             const visible = active && i >= position && i < position + 2;
             const boundary = i > 0 && col.range !== cols[i - 1].range;
             return (
               <View
                 key={col.key}
-                style={{ width: column, alignItems: 'center' }}
+                style={{ position: 'absolute', left: i * column, width: column, alignItems: 'center' }}
                 accessibilityElementsHidden={!visible}
                 importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
               >
@@ -178,8 +164,7 @@ function Terrace({
                     {col.range} buy-in
                   </Text>
                 )}
-                {col.games.map((t, r) => {
-                  const far = rows === 2 && r === 0;
+                {col.games.map((t) => {
                   return (
                     <View
                       key={t.id}
@@ -187,8 +172,9 @@ function Terrace({
                     >
                       <FloorTable
                         table={t}
-                        far={far}
-                        art={far ? art * 0.95 : art}
+                        height={artHeight}
+                        art={art}
+                        open={actions.open}
                         visible={visible && actions.active}
                         mine={actions.mine.has(t.id)}
                         preview={actions.preview}
@@ -235,15 +221,10 @@ function Mountain(props: Props & { width: number; height: number }) {
     groups.findIndex((g) => g.key === level),
   );
   const group = groups[index];
-  const columns = floorColumns(group);
+  const capacity = floorRows(height);
+  const columns = floorColumns(group, capacity);
   const last = Math.max(0, columns.length - 2);
-  const { column, controls, space, shore } = floorLayout(
-    width,
-    height,
-    columns.length,
-    2,
-    group.ranges.length > 1,
-  );
+  const { column, space } = floorLayout(width, height, columns.length, capacity, group.ranges.length > 1);
   const [positions, setPositions] = useState<Record<string, { first: number; focusRight: boolean }>>({});
   const position = limit(positions[group.key]?.first ?? 0, last);
   const [offset] = useState(() => new Animated.Value(0));
@@ -257,6 +238,8 @@ function Mountain(props: Props & { width: number; height: number }) {
   // Across a buy-in boundary both columns are labelled. Keep the bar
   // on the range we moved toward, including when we revisit this stake.
   const focused = side && positions[group.key]?.focusRight ? side : price;
+  const { onRange } = props;
+  useLayoutEffect(() => onRange(focused), [focused, onRange]);
   const prev = index > 0;
   const next = index < groups.length - 1;
   useLayoutEffect(() => {
@@ -379,6 +362,7 @@ function Mountain(props: Props & { width: number; height: number }) {
           style={[styles.field, { height: height }, !native && ({ touchAction: 'none' } as ViewStyle)]}
           {...pan.panHandlers}
         >
+          <FloorSurface />
           {groups.map(
             (g, i) =>
               Math.abs(i - index) <= 1 && (
@@ -391,52 +375,21 @@ function Mountain(props: Props & { width: number; height: number }) {
                   rise={rise}
                   offset={offset}
                   delta={i - index}
-                  position={limit(positions[g.key]?.first ?? 0, Math.max(0, floorColumns(g).length - 2))}
+                  position={limit(
+                    positions[g.key]?.first ?? 0,
+                    Math.max(0, floorColumns(g, capacity).length - 2),
+                  )}
                 />
               ),
           )}
-          <View
-            pointerEvents="box-none"
-            style={{ position: 'absolute', left: 0, right: 0, height: 44, top: (space + shore) / 2 - 21 }}
-          >
-            {position > 0 && <Arrow back group={group.key} press={() => settle('horizontal', -1)} />}
-            {position < last && <Arrow group={group.key} press={() => settle('horizontal', 1)} />}
-          </View>
-        </View>
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: controls,
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-        >
-          <FloorBar choose={props.choose}>
-            <Arrow back vertical group={group.key} disabled={!prev} press={() => settle('vertical', -1)} />
-            <Pressable
-              accessibilityRole="button"
-              testID={'plaque-' + group.key}
-              onPress={props.choose}
-              accessibilityLabel={group.title + ', ' + focused + ' buy-in. Choose stakes'}
-              style={styles.plaque}
-            >
-              <View style={styles.price}>
-                <Text maxFontSizeMultiplier={1.16} style={styles.stakes}>
-                  {group.title}
-                </Text>
-                <View style={{ transform: [{ rotate: '90deg' }] }}>
-                  <Icon name="go" color={stakeColor} size={14} />
-                </View>
-              </View>
-              <Text style={styles.detail} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}>
-                {focused} buy-in
-              </Text>
-            </Pressable>
-            <Arrow vertical group={group.key} disabled={!next} press={() => settle('vertical', 1)} />
-          </FloorBar>
+          {last > 0 && (
+            <Pager
+              group={group.key}
+              position={position}
+              last={last}
+              step={(by) => settle('horizontal', by)}
+            />
+          )}
         </View>
       </View>
     </>
@@ -459,33 +412,20 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 8,
     width: 1,
-    backgroundColor: alpha(stakeColor, 0.26),
+    backgroundColor: room.edge,
   },
-  range: { fontSize: 12, fontWeight: '700', color: stakeColor, textAlign: 'center', lineHeight: 23 },
-  arrow: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  edge: { position: 'absolute', width: 35, height: 44 },
-  arrowDisc: {
-    backgroundColor: alpha(colors.surface, 0.94),
-    borderRadius: 14,
-    width: 26,
-    height: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rail: {
+  range: { fontSize: 12, fontWeight: '700', color: room.ink, textAlign: 'center', lineHeight: 21 },
+  pager: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 36,
     flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
-    alignSelf: 'center',
-    width: '78%',
-    maxWidth: 385,
-    minHeight: 54,
-    borderWidth: 1,
-    borderColor: alpha(stakeColor, 0.24),
-    borderRadius: 24,
-    backgroundColor: alpha(colors.surface, 0.89),
+    gap: 5,
   },
-  plaque: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
-  price: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stakes: { color: stakeColor, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  detail: { color: colors.textDim, fontSize: 12, fontWeight: '600' },
+  arrow: { width: 48, height: 36, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: room.muted, opacity: 0.75 },
 });
