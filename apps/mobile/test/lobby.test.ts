@@ -1,4 +1,4 @@
-import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorColumns, floorLayout, floorRows, startingStake, nearestStake, dragAxis } from '../src/lib/floor';
+import { availability, formatLabel, playingFriends, floorNumbers, floorGroups, floorPages, floorSeats, occupancy, floorLayout, floorRows, startingStake, nearestStake, dragAxis } from '../src/lib/floor';
 import { describe, expect, it } from 'vitest';
 import type { Friend, FriendTable, TableSummary } from '@poker/protocol';
 import { NO_FILTERS, activeFilterCount, activeFriends, filterTables, friendStatus, friendTables, friendsByTable, sortFriends, stakeKey, friendGrid, friendsShown } from '../src/lib/lobby';
@@ -155,7 +155,7 @@ describe('panoramic floor and list', () => {
     expect(games[0]).toBe(duel);
   });
 
-  it('groups equal blind levels by numeric minimum and maximum and never mixes them in a column', () => {
+  it('groups equal blind levels by numeric minimum and maximum and never mixes them on a page', () => {
     const game = (id: string, minBuyIn: number, maxBuyIn: number) => {
       const t = table(id, { sb: 100, bb: 200 });
       return { ...t, config: { ...t.config, minBuyIn, maxBuyIn } };
@@ -166,7 +166,7 @@ describe('panoramic floor and list', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].title).toBe('$1/$2');
     expect(groups[0].ranges.map(r => r.label)).toEqual(['$40–$100', '$80–$200', '$80–$400', '$200–$600']);
-    expect(floorColumns(groups[0]).map(page => ids(page.games))).toEqual([['A', 'B'], ['Mid'], ['Standard'], ['Deep']]);
+    expect(floorPages(groups[0]).map(page => ids(page.rows.flatMap(r => r.games)))).toEqual([['A', 'B'], ['Mid'], ['Standard'], ['Deep']]);
     expect(floorGroups(games.slice(0,1))[0].ranges[0].label).toBe('$200–$600');
   });
 
@@ -195,39 +195,87 @@ describe('panoramic floor and list', () => {
     expect(availability(duel, true)).toBe('Table full');
   });
 
-  it('keeps overflow at the same stake without duplicating or dropping a game', () => {
+  it('paginates a room without dropping or duplicating games', () => {
     for (const count of [1, 2, 3, 4, 5, 6, 8, 9, 41]) {
       const tables = Array.from({ length: count }, (_, i) => table('Game ' + i));
       const [group, higher] = floorGroups([...tables, omaha]);
-      const columns = floorColumns(group);
-      expect(columns).toHaveLength(count === 2 || count === 3 ? 2 : Math.ceil(count / 3));
-      expect(columns.every(p => p.games.length <= 3 && p.games.length > 0)).toBe(true);
-      expect(ids(columns.flatMap(p => p.games)).sort()).toEqual(ids(group.games).sort());
-      expect(new Set(columns.map(p => p.key)).size).toBe(columns.length);
-      expect(floorColumns(higher)[0].games).toEqual([omaha]);
+      for (const capacity of [1, 2, 3]) {
+        const pages = floorPages(group, capacity);
+        expect(pages).toHaveLength(Math.ceil(count / (capacity * 2)));
+        expect(pages.every(p => p.rows.length <= capacity && p.rows.length > 0)).toBe(true);
+        expect(ids(pages.flatMap(p => p.rows.flatMap(r => r.games))).sort()).toEqual(ids(group.games).sort());
+        expect(new Set(pages.map(p => p.key)).size).toBe(pages.length);
+      }
+      expect(floorPages(higher)[0].rows[0].games).toEqual([omaha]);
     }
   });
 
-  it('keeps the shared label correct when one range spans multiple columns', () => {
+  it('only puts games matching the header buy-in on each page', () => {
     const games = Array.from({ length: 7 }, (_, i) => table('Game ' + i));
     games[5].config.minBuyIn = games[6].config.minBuyIn = 500;
-    const columns = floorColumns(floorGroups(games)[0]);
-    expect(columns.map(p => [p.range, p.games.length])).toEqual([['$4–$20', 3], ['$4–$20', 2], ['$5–$20', 2]]);
+    const pages = floorPages(floorGroups(games)[0]);
+    expect(pages.map(p => [p.range, p.rows.flatMap(r => r.games).length])).toEqual([['$4–$20', 5], ['$5–$20', 2]]);
   });
 
-  it('pairs similar games across the room before starting a new row', () => {
+  it('groups by game alone and shows the actual capacity on each felt', () => {
     const games = [table('A',{game:'PLO4'}), table('B',{seats:9}), table('C'),
-      table('D',{game:'PLO4'}), table('E'), table('F',{seats:9})];
-    expect(floorColumns(floorGroups(games)[0]).map(c => ids(c.games))).toEqual([['C','B','A'],['E','F','D']]);
+      table('D',{game:'PLO4'}), table('E',{seats:7}), table('F',{seats:8})];
+    const [page] = floorPages(floorGroups(games)[0]);
+    expect(page.rows.map(r => r.key)).toEqual(['NLH', 'NLH', 'PLO4']);
+    expect(page.rows.map(r => ids(r.games))).toEqual([['C','E'],['F','B'],['A','D']]);
+    expect(occupancy(3, 7)).toBe('3/7 full');
+    expect(occupancy(8, 8)).toBe('8/8 full');
+    expect(occupancy(0, 2)).toBe('0/2 full');
   });
 
-  it('reserves space for actions and fits the rows on common phones', () => {
+  it('fits odd groups on the same page and keeps three of each format in columns', () => {
+    for (const n of [1, 3, 5]) {
+      const games = Array.from({ length: 6 }, (_, i) => table('Table ' + i, {game: i < n ? 'NLH' : 'PLO4'}));
+      const pages = floorPages(floorGroups(games)[0]);
+      expect(pages).toHaveLength(1);
+      const { rows } = pages[0];
+      expect(ids(rows.flatMap(row => row.games)).sort()).toEqual(ids(games));
+      expect(rows.at(-1)?.key).toBe('split');
+      if (n === 3) {
+        expect(rows.map(row => ids(row.games))).toEqual([
+          ['Table 0', 'Table 3'], ['Table 1', 'Table 4'], ['Table 2', 'Table 5'],
+        ]);
+      }
+    }
+  });
+
+  it('anchors every seat clockwise without crowding Join or another table when all labels fill', () => {
+    for (const [width, height] of [[140,90], [176,96], [176,113], [228,125], [295,162]]) {
+      for (const count of [2,6,7,8,9]) {
+        const seats = floorSeats(width, height, count);
+        expect(seats).toHaveLength(count);
+        expect(seats[0].x).toBeCloseTo(width / 2);
+        expect(seats[0].y).toBeGreaterThan(height * 0.9);
+        if (count > 2) expect(seats[1].x).toBeLessThan(width / 2);
+        for (const [i, a] of seats.entries()) {
+          expect(a.x - a.width / 2).toBeGreaterThanOrEqual(-4.01);
+          expect(a.x + a.width / 2).toBeLessThanOrEqual(width + 4.01);
+          const gap = Math.max(
+            Math.abs(a.x - width / 2) - a.width / 2 - Math.min(28, width * 0.16),
+            Math.abs(a.y - height / 2) - a.height / 2 - 15,
+          );
+          expect(gap).toBeGreaterThan(3);
+          for (const b of seats.slice(i + 1)) {
+            expect(Math.max(Math.abs(a.x - b.x) - a.width, Math.abs(a.y - b.y) - a.height)).toBeGreaterThan(1);
+          }
+        }
+      }
+    }
+  });
+
+  it('fits grouped tables and their actions on common phones', () => {
     for (const [width,height] of [[320,330],[375,455],[390,604],[430,735]]) {
       for (const count of [1,2,3,4]) {
-        const plan = floorLayout(width,height,count,floorRows(height),true);
-        expect(plan.artHeight + 44).toBeLessThanOrEqual(plan.row);
+        const plan = floorLayout(width,height,count,floorRows(height));
+        expect(plan.artHeight + 42).toBeLessThanOrEqual(plan.row);
+        expect(plan.artHeight).toBeGreaterThanOrEqual(90);
         expect(plan.space + plan.controls).toBe(height);
-        expect(plan.column * (count === 1 ? 1 : 2)).toBeLessThanOrEqual(width);
+        expect(plan.art*2 + plan.gap + 2*plan.inset).toBeLessThanOrEqual(width);
       }
     }
   });

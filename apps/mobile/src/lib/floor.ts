@@ -1,4 +1,5 @@
 import { formatCents, type Friend, type TableSummary } from '@poker/protocol';
+import { outline } from './tableShape';
 import { friendTables, sortFriends, stakeKey, stakeLabel } from './lobby';
 
 export function buyIn(t: TableSummary) {
@@ -93,36 +94,69 @@ export function floorGroups(tables: TableSummary[]) {
 }
 export type FloorGroup = ReturnType<typeof floorGroups>[number];
 
-// Each column belongs to one buy-in. The two columns on screen may
-// straddle a boundary, so they keep their own range labels.
-export function floorColumns(group: FloorGroup, rows = 3) {
+// Each page has one buy-in, so its header always describes every visible game.
+// Deal out a pair from each format before repeating a group on the same page.
+export function floorPages(group: FloorGroup, capacity = 3) {
   return group.ranges.flatMap((range) => {
-    const columns = [];
-    for (let i = 0; i < range.games.length; i += rows * 2) {
-      // Read each spread across, then down. A short final column can
-      // share the screen with the first column of the next buy-in.
-      const spread = range.games.slice(i, i + rows * 2);
-      const pair = spread.length > rows || (group.ranges.length === 1 && i === 0 && spread.length > 1);
-      for (let side = 0; side < (pair ? 2 : 1); side++) {
-        const games = pair ? spread.filter((_, n) => n % 2 === side) : spread;
-        columns.push({ key: range.key + '/' + (i + side), range: range.label, games });
+    const buckets = new Map<string, TableSummary[]>();
+    for (const t of range.games) {
+      const key = t.config.game;
+      const games = buckets.get(key) ?? [];
+      games.push(t);
+      buckets.set(key, games);
+    }
+    const pairs = [];
+    for (const [key, tables] of buckets) {
+      for (let i = 0; i < tables.length; i += 2) {
+        pairs.push({ key, index: i, games: tables.slice(i, i + 2) });
       }
     }
-    return columns;
+    // Keep singleton rows for the end where possible. Never sort by live occupancy.
+    pairs.sort((a, b) => b.games.length - a.games.length || a.index - b.index);
+    // Two odd groups can otherwise push one table onto a page by itself.
+    // Give the last pair separate column headings when sharing that row.
+    const left = pairs.at(-2);
+    const right = pairs.at(-1);
+    if (left?.games.length === 1 && right?.games.length === 1 && (pairs.length - 1) % capacity === 0) {
+      pairs.splice(-2, 2, { key: 'split', index: left.index, games: [...left.games, ...right.games] });
+    }
+    const pages = [];
+    for (let i = 0; i < pairs.length; i += capacity) {
+      const rows = pairs.slice(i, i + capacity).sort((a, b) => a.key.localeCompare(b.key));
+      // With three of each, keep each format in its own column throughout.
+      if (rows.length === 3 && rows[2].key === 'split' && rows[0].key !== rows[1].key) {
+        const [a, b] = rows;
+        rows[0] = { ...a, key: 'split', games: [a.games[0], b.games[0]] };
+        rows[1] = { ...b, key: 'split', games: [a.games[1], b.games[1]] };
+      }
+      pages.push({ key: range.key + '/' + i, range: range.label, rows });
+    }
+    return pages;
   });
 }
 
-const mountains: Record<string, string> = {
-  '5/10': 'Creek',
-  '10/20': 'Pines',
-  '25/50': 'Village',
-  '50/100': 'Lodge',
-  '100/200': 'Tree line',
-  '200/500': 'Glacier',
-  '500/1000': 'Summit',
-};
-export function mountainName(key: string) {
-  return mountains[key] ?? 'Custom blinds';
+// Spectator orientation, as in Felt: seat zero at the bottom, then clockwise.
+// Anchor markers by seat number, including the gaps between occupied seats.
+export function floorSeats(width: number, height: number, count: number) {
+  // Use the art's aspect ratio even when a short screen compresses it.
+  const rim = outline({ x: 10, y: 6, w: 156, h: 101 });
+  const dense = count >= 7;
+  const plateWidth = Math.min(dense ? 46 : 54, width * (dense ? 0.24 : 0.3));
+  const plateHeight = dense || height < 100 ? 24 : 28;
+  // Reserve a gutter between tables even if both outside seats fill up.
+  const edge = plateWidth / 2 - 4;
+  return Array.from({ length: count }, (_, i) => {
+    const point = rim.at((0.5 + i / count) * rim.length);
+    // The four upper labels at a nine-handed table need equal spacing.
+    const top = count === 9 && i >= 3 && i <= 6;
+    const anchor = top ? (i - 2.5) / 4 : point.x / 176;
+    const x = Math.max(edge, Math.min(width - edge, anchor * width));
+    return { x, y: (point.y * height) / 113, width: plateWidth, height: plateHeight };
+  });
+}
+
+export function occupancy(seated: number, capacity: number) {
+  return Math.max(0, Math.min(seated, capacity)) + '/' + capacity + ' full';
 }
 
 export function startingStake(groups: FloorGroup[], previous?: string | null) {
@@ -150,17 +184,16 @@ export function dragAxis(dx: number, dy: number) {
 }
 
 export function floorRows(height: number) {
-  return height < 300 ? 1 : height < 445 ? 2 : 3;
+  return height < 312 ? 1 : height < 450 ? 2 : 3;
 }
 
-export function floorLayout(width: number, height: number, columns: number, rows: number, mixed: boolean) {
-  const controls = columns > 2 ? 36 : 0;
+export function floorLayout(width: number, height: number, pages: number, rows: number) {
+  const controls = pages > 1 ? 36 : 0;
   const space = Math.max(0, height - controls);
-  const inset = Math.min(10, width * 0.02);
-  const column = (width - inset * 2) / (columns === 1 ? 1 : 2);
-  const label = mixed ? 21 : 0;
-  const row = Math.max(0, (space - label) / rows);
-  const art = Math.max(0, Math.min(column - 12, 295, (row - 44) / 0.46));
-  const artHeight = Math.max(0, Math.min(art * 0.65, row - 56));
-  return { controls, space, column, inset, label, row, art, artHeight };
+  const row = Math.min(space / rows, 240);
+  const inset = Math.min(16, width * 0.04);
+  const gap = Math.min(18, width * 0.045);
+  const art = Math.min(212, (width - 2 * inset - gap) / 2);
+  const artHeight = Math.max(0, Math.min(Math.round(art * 0.64), row - 42));
+  return { controls, space, row, inset, gap, art, artHeight };
 }

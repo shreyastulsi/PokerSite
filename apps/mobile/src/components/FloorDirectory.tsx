@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Text, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import type { Friend, GroupSummary, Me, TableSummary } from '@poker/protocol';
-import { api } from '@/lib/api';
+import type { Friend, Me, TableSummary } from '@poker/protocol';
 import { getItem } from '@/lib/storage';
-import { useLoad } from '@/lib/hooks';
 import { Icon } from '@/components/Icons';
 import { Sheet } from '@/components/Sheet';
 import { PokerFloor, type FloorActions } from '@/components/PokerFloor';
@@ -29,7 +27,6 @@ import {
   availability,
   buyIn,
   floorGroups,
-  mountainName,
   type FloorGroup,
   floorNumbers,
   startingStake,
@@ -299,7 +296,9 @@ function StakesGrid({
             ]}
           >
             <Text style={[styles.seats, { color }]}>
-              {mountainName(level.key)}
+              {level.ranges.length === 1
+                ? level.ranges[0].label + ' buy-in'
+                : level.ranges.length + ' buy-in ranges'}
               {active ? ' ✓' : ''}
             </Text>
             <Text
@@ -409,13 +408,9 @@ export function FloorDirectory(props: Props) {
     setFriendFilter({ game: null, openOnly: false });
     if (invite) props.clearInvite();
   };
-  const memberships = useLoad(() => api<{ mine: GroupSummary[] }>('GET', '/groups'), [me.user.id]);
   const actions = {
     showGame: filters.game === null,
     active: props.active && !sheet && !props.people && !watch && !invite,
-    showName: (t: TableSummary) =>
-      !!filters.query.trim() ||
-      !!memberships.data?.mine.some((g) => g.id === t.groupId && g.privacy === 'private'),
     groups,
     friendsAt,
     numbers,
@@ -476,14 +471,14 @@ export function FloorDirectory(props: Props) {
           detail={inList ? 'Jump to blinds' : price ? price + ' buy-in' : 'Choose stakes'}
           choose={choose}
         />
+        <FloorControls
+          filters={filters}
+          change={controls.change}
+          filterCount={activeFilterCount({ ...filters, friendsOnly: false, openOnly: false })}
+          playing={playingFriends(props.friends, matches).length}
+          more={() => setSheet('filter')}
+        />
       </View>
-      <FloorControls
-        filters={filters}
-        change={controls.change}
-        filterCount={activeFilterCount({ ...filters, friendsOnly: false })}
-        playing={playingFriends(props.friends, matches).length}
-        more={() => setSheet('filter')}
-      />
       {props.error ? (
         <Banner tone="negative" text={props.error} action={{ label: 'Retry', onPress: props.retry }} />
       ) : null}

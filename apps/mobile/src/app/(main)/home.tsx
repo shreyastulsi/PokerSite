@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { Friend, TableSummary } from '@poker/protocol';
 import { formatCents } from '@poker/protocol';
 import { FloorDirectory } from '@/components/FloorDirectory';
 import { MyTableCard } from '@/components/TableCard';
 import { FriendsStrip } from '@/components/FriendsStrip';
 import { Icon } from '@/components/Icons';
-import { LogoMark } from '@/components/Logo';
 import { Sheet } from '@/components/Sheet';
-import { Portraits } from '@/components/FloorTable';
 import { room } from '@/components/FloorSurface';
 import { playingFriends } from '@/lib/floor';
 import { getItem, setItem } from '@/lib/storage';
@@ -105,7 +103,7 @@ export default function Home() {
 
   const compact = width < 375 || fontScale > 1.2;
   const brand = (
-    <Row between gap={2} style={{ paddingHorizontal: 10, height: 50 }}>
+    <Row between gap={2} style={{ paddingHorizontal: compact ? 10 : 16, height: 50 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Choose Floor or List view"
@@ -113,13 +111,18 @@ export default function Home() {
         style={{ flexShrink: 1 }}
       >
         <Row gap={4} style={{ height: 44 }}>
-          <LogoMark size={24} />
+          <Svg viewBox="0 0 32 22" width={26} height={20}>
+            <Path
+              d="M0 20 12 1l5 8 4-6 11 17H15l-3-5h5L12 7 4 20Zm19-8 3 5h4l-5-8Z"
+              fill={room.night ? room.gold : room.ink}
+            />
+          </Svg>
           {width >= 350 && (
             <Text
               adjustsFontSizeToFit
               numberOfLines={1}
               style={{
-                fontWeight: '800',
+                fontWeight: '700',
                 color: room.ink,
                 fontSize: 15.5,
                 letterSpacing: -0.4,
@@ -144,7 +147,7 @@ export default function Home() {
           <Row gap={3} style={{ height: 44, minWidth: 38, justifyContent: 'center' }}>
             {players.length ? (
               <>
-                <Portraits friends={compact ? players.slice(0, 1) : players} size={22} />
+                <Icon name="social" color={room.ink} size={17} />
                 <Text
                   maxFontSizeMultiplier={1.2}
                   style={{ fontSize: 12, color: room.ink, fontWeight: '700' }}
@@ -168,12 +171,7 @@ export default function Home() {
             pressed && { transform: [{ scale: 0.94 }] },
           ]}
         >
-          <Icon
-            name={themeName === 'dark' ? 'sun' : 'moon'}
-            color={colors.text}
-            size={18}
-            strokeWidth={2.2}
-          />
+          <Icon name={themeName === 'dark' ? 'sun' : 'moon'} color={room.ink} size={18} strokeWidth={2.2} />
         </Pressable>
         <Pressable
           testID="open-search"

@@ -13,7 +13,7 @@ type TabProps = {
   underline?: boolean;
 };
 export function FloorTab({ selected, label, onPress, testID, underline }: TabProps) {
-  const color = selected && !underline ? room.contrast : room.ink;
+  const color = selected ? (underline ? (room.night ? room.gold : room.ink) : room.contrast) : room.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,7 +23,7 @@ export function FloorTab({ selected, label, onPress, testID, underline }: TabPro
       style={({ pressed }) => [
         styles.tab,
         {
-          flex: label === 'All' ? 0.75 : 1,
+          flex: label === 'Hold’em' ? 1.55 : 1,
           height: underline ? 46 : 36,
           backgroundColor: selected && !underline ? room.accent : 'transparent',
           opacity: pressed ? 0.7 : 1,
@@ -116,8 +116,9 @@ export function FloorControls({
   more: () => void;
 }) {
   const friendsColor = filters.friendsOnly ? room.contrast : room.ink;
+  const openColor = filters.openOnly ? room.contrast : room.ink;
   return (
-    <Row gap={4} style={styles.panel}>
+    <Row gap={3} style={styles.panel}>
       <Formats prefix="format-" game={filters.game} change={change} />
       <Pressable
         testID="friends-filter"
@@ -135,7 +136,26 @@ export function FloorControls({
             adjustsFontSizeToFit
             style={[styles.chip, { color: friendsColor }]}
           >
-            Friends {playing}
+            Friends
+          </Text>
+        </Row>
+      </Pressable>
+      <Pressable
+        testID="open-seats-filter"
+        accessibilityRole="button"
+        accessibilityState={{ selected: filters.openOnly }}
+        accessibilityLabel="Open seats"
+        onPress={() => change({ openOnly: !filters.openOnly })}
+        style={({ pressed }) => [styles.tool, pressed && { opacity: 0.65 }]}
+      >
+        <Row style={[styles.friends, filters.openOnly && { backgroundColor: room.accent }]}>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[styles.chip, { color: openColor }]}
+          >
+            Open seats
           </Text>
         </Row>
       </Pressable>
@@ -159,22 +179,23 @@ export function FloorControls({
 
 const styles = StyleSheet.create({
   panel: {
-    paddingHorizontal: 8,
-    backgroundColor: room.paper,
+    marginHorizontal: 12,
+    paddingHorizontal: 5,
+    borderRadius: 15,
+    backgroundColor: room.night ? '#12283CD9' : '#DFEDF6C9',
     borderColor: room.edge,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   indicator: {
     position: 'absolute',
-    bottom: 0,
+    bottom: 3,
     width: 31,
-    height: 3,
+    height: 2,
     borderRadius: 2,
-    backgroundColor: room.accent,
+    backgroundColor: room.night ? room.gold : room.ink,
   },
-  tool: { height: 46, minWidth: 42, alignItems: 'center', justifyContent: 'center', maxWidth: '34%' },
-  friends: { minHeight: 32, paddingHorizontal: 11, borderRadius: 17 },
+  tool: { height: 46, minWidth: 34, alignItems: 'center', justifyContent: 'center', maxWidth: '24%' },
+  friends: { minHeight: 32, paddingHorizontal: 7, borderRadius: 17, borderWidth: 1, borderColor: room.edge },
   count: {
     position: 'absolute',
     right: 0,
@@ -198,8 +219,8 @@ const styles = StyleSheet.create({
     paddingBottom: 5,
   },
   price: {
-    fontSize: 24,
-    fontWeight: '800',
+    fontSize: 26,
+    fontWeight: '700',
     color: room.night ? room.gold : room.ink,
     letterSpacing: -0.5,
     flexShrink: 1,
@@ -214,5 +235,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 3,
   },
-  chip: { fontSize: 13, color: room.ink, fontWeight: '600', flexShrink: 1 },
+  chip: { fontSize: 12.5, color: room.ink, fontWeight: '600', flexShrink: 1 },
 });

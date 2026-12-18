@@ -15,13 +15,12 @@ import type { Friend, TableSummary } from '@poker/protocol';
 import { Icon } from '@/components/Icons';
 import { FloorSurface, room } from './FloorSurface';
 import { FloorTable } from './FloorTable';
-import { dragAxis, floorColumns, floorLayout, floorRows, type FloorGroup } from '@/lib/floor';
+import { dragAxis, floorPages, floorLayout, floorRows, type FloorGroup } from '@/lib/floor';
 const native = Platform.OS !== 'web';
 const limit = (n: number, max: number) => Math.max(0, Math.min(max, n));
 export type FloorActions = {
   groups: FloorGroup[];
   showGame: boolean;
-  showName: (t: TableSummary) => boolean;
   active: boolean;
   mine: Set<string>;
   numbers: Map<string, string>;
@@ -104,18 +103,7 @@ function Terrace({
   position: number;
   delta: number;
 }) {
-  const capacity = floorRows(height);
-  const cols = floorColumns(group, capacity);
-  const mixed = group.ranges.length > 1;
-  const split = mixed && cols[position]?.range !== cols[position + 1]?.range;
-  const rows = Math.max(...cols.map((c) => c.games.length));
-  const { column, inset, art, artHeight, row, space, label } = floorLayout(
-    width,
-    height,
-    cols.length,
-    rows,
-    split,
-  );
+  const pages = floorPages(group, floorRows(height));
   const active = delta === 0;
   const phase = rise.interpolate({
     inputRange: [delta - 1, delta, delta + 1],
@@ -131,71 +119,84 @@ function Terrace({
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
       style={[StyleSheet.absoluteFill, { opacity: fade }]}
     >
-      <View style={{ height: space, overflow: 'hidden' }}>
-        <Animated.View
-          testID={'games-' + group.key}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: inset,
-            height: space,
-            width: column * cols.length,
-            flexDirection: 'row',
-            transform: [
-              { translateX: active ? Animated.multiply(offset, -column) : -position * column },
-              { translateY: Animated.multiply(phase, -space * 0.68) },
-            ],
-          }}
-        >
-          {cols.map((col, i) => {
-            if (i < position - 2 || i > position + 3) return null;
-            const visible = active && i >= position && i < position + 2;
-            const boundary = i > 0 && col.range !== cols[i - 1].range;
-            return (
-              <View
-                key={col.key}
-                style={{ position: 'absolute', left: i * column, width: column, alignItems: 'center' }}
-                accessibilityElementsHidden={!visible}
-                importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
-              >
-                {boundary && <View style={styles.boundary} />}
-                {split && (
-                  <Text
-                    maxFontSizeMultiplier={1.15}
-                    style={[
-                      styles.range,
-                      { height: label, backgroundColor: room.paper, borderRadius: 10, paddingHorizontal: 7 },
-                    ]}
-                  >
-                    {col.range} buy-in
-                  </Text>
-                )}
-                {col.games.map((t) => {
-                  return (
-                    <View
-                      key={t.id}
-                      style={{ height: row, width: column, alignItems: 'center', justifyContent: 'center' }}
-                    >
-                      <FloorTable
-                        table={t}
-                        height={artHeight}
-                        art={art}
-                        open={actions.open}
-                        visible={visible && actions.active}
-                        mine={actions.mine.has(t.id)}
-                        preview={actions.preview}
-                        showName={actions.showName(t)}
-                        showGame={actions.showGame}
-                        friends={actions.friendsAt.get(t.id)}
-                      />
+      <Animated.View
+        testID={'games-' + group.key}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width,
+          height,
+          transform: [
+            { translateX: active ? Animated.multiply(offset, -width) : -position * width },
+            { translateY: Animated.multiply(phase, -height * 0.68) },
+          ],
+        }}
+      >
+        {pages.map((page, i) => {
+          const visible = active && i === position;
+          if (Math.abs(i - position) > (active ? 1 : 0)) return null;
+          const plan = floorLayout(width, height, pages.length, page.rows.length);
+          return (
+            <View
+              key={page.key}
+              style={{
+                position: 'absolute',
+                left: i * width,
+                width,
+                height: plan.space,
+                justifyContent: 'center',
+                paddingHorizontal: plan.inset,
+              }}
+              pointerEvents={visible ? 'auto' : 'none'}
+              accessibilityElementsHidden={!visible}
+              importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+            >
+              {page.rows.map(({ games, key }, r) => {
+                const titles = key === 'split' ? games : games.slice(0, 1);
+                const previous = page.rows[r - 1];
+                const showFormat = actions.showGame && key !== previous?.key;
+                const solo = games.length === 1 && page.rows.length < 3;
+                const art = solo
+                  ? Math.min(width - 2 * plan.inset, page.rows.length === 1 ? 295 : 228)
+                  : plan.art;
+                const artHeight = solo ? Math.min(art * 0.55, plan.row - 42) : plan.artHeight;
+                return (
+                  <View key={games[0].id} style={{ height: plan.row, justifyContent: 'center' }}>
+                    {showFormat && (
+                      <View style={{ flexDirection: 'row', gap: plan.gap }}>
+                        {titles.map(({ config }) => (
+                          <View key={config.game} style={styles.heading}>
+                            <Text maxFontSizeMultiplier={1.25} style={styles.format}>
+                              {config.game === 'PLO4' ? 'PLO' : 'Hold’em'}
+                            </Text>
+                            <View style={styles.line} />
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: plan.gap }}>
+                      {games.map((t) => (
+                        <FloorTable
+                          key={t.id}
+                          table={t}
+                          height={artHeight}
+                          art={art}
+                          open={actions.open}
+                          visible={visible && actions.active}
+                          mine={actions.mine.has(t.id)}
+                          preview={actions.preview}
+                          friends={actions.friendsAt.get(t.id)}
+                        />
+                      ))}
                     </View>
-                  );
-                })}
-              </View>
-            );
-          })}
-        </Animated.View>
-      </View>
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })}
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -228,22 +229,18 @@ function Mountain(props: Props & { width: number; height: number }) {
   );
   const group = groups[index];
   const capacity = floorRows(height);
-  const columns = floorColumns(group, capacity);
-  const last = Math.max(0, columns.length - 2);
-  const { column, space } = floorLayout(width, height, columns.length, capacity, group.ranges.length > 1);
-  const [positions, setPositions] = useState<Record<string, { first: number; focusRight: boolean }>>({});
-  const position = limit(positions[group.key]?.first ?? 0, last);
+  const pages = floorPages(group, capacity);
+  const last = pages.length - 1;
+  const { space } = floorLayout(width, height, pages.length, capacity);
+  const [positions, setPositions] = useState<Record<string, number>>({});
+  const position = limit(positions[group.key] ?? 0, last);
   const [offset] = useState(() => new Animated.Value(0));
   const [rise] = useState(() => new Animated.Value(0));
   const drag = useRef<'horizontal' | 'vertical' | null>(null);
   const moving = useRef(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef<React.ComponentRef<typeof View>>(null);
-  const price = columns[position].range;
-  const side = columns[position + 1]?.range;
-  // Across a buy-in boundary both columns are labelled. Keep the bar
-  // on the range we moved toward, including when we revisit this stake.
-  const focused = side && positions[group.key]?.focusRight ? side : price;
+  const focused = pages[position].range;
   const { onRange } = props;
   useLayoutEffect(() => onRange(focused), [focused, onRange]);
   const prev = index > 0;
@@ -270,8 +267,7 @@ function Mountain(props: Props & { width: number; height: number }) {
     const done = () => {
       moving.current = false;
       if (climb && to) visit(groups[index + to].key);
-      if (!climb && to !== position)
-        setPositions((p) => ({ ...p, [group.key]: { first: to, focusRight: to > position } }));
+      if (!climb && to !== position) setPositions((p) => ({ ...p, [group.key]: to }));
     };
     if (!animate) {
       value.setValue(to);
@@ -297,9 +293,8 @@ function Mountain(props: Props & { width: number; height: number }) {
       settle(axis, enough ? -Math.sign(dy) : 0);
     }
     if (axis === 'horizontal') {
-      const n = Math.round(Math.abs(dx) / column);
-      const enough = Math.abs(dx) > column * 0.23 || Math.abs(vx) > 0.38;
-      settle(axis, enough ? -Math.sign(dx) * Math.max(1, n) : 0);
+      const enough = Math.abs(dx) > width * 0.2 || Math.abs(vx) > 0.38;
+      settle(axis, enough ? -Math.sign(dx) : 0);
     }
   }
   // One responder owns both directions. The initial intent stays locked
@@ -320,7 +315,7 @@ function Mountain(props: Props & { width: number; height: number }) {
         if (!animate) return;
         if (drag.current === 'vertical')
           rise.setValue(Math.max(prev ? -1 : 0, Math.min(next ? 1 : 0, -g.dy / (space * 0.78))));
-        if (drag.current === 'horizontal') offset.setValue(limit(position - g.dx / column, last));
+        if (drag.current === 'horizontal') offset.setValue(limit(position - g.dx / width, last));
       },
       onPanResponderRelease: (_, g) => {
         finishDrag(g.dx, g.dy, g.vx, g.vy);
@@ -381,10 +376,7 @@ function Mountain(props: Props & { width: number; height: number }) {
                   rise={rise}
                   offset={offset}
                   delta={i - index}
-                  position={limit(
-                    positions[g.key]?.first ?? 0,
-                    Math.max(0, floorColumns(g, capacity).length - 2),
-                  )}
+                  position={limit(positions[g.key] ?? 0, floorPages(g, capacity).length - 1)}
                 />
               ),
           )}
@@ -412,14 +404,17 @@ export function PokerFloor(props: Props) {
 const styles = StyleSheet.create({
   frame: { flex: 1, overflow: 'hidden' },
   field: { overflow: 'hidden' },
-  boundary: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 8,
-    width: 1,
-    backgroundColor: room.edge,
+  heading: {
+    flex: 1,
+    height: 22,
+    marginBottom: 13,
+    paddingHorizontal: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
+  format: { fontSize: 16, fontWeight: '600', letterSpacing: -0.35, color: room.ink },
+  line: { height: 1, flex: 1, backgroundColor: room.ink, opacity: 0.2 },
   range: { fontSize: 12, fontWeight: '700', color: room.ink, textAlign: 'center', lineHeight: 21 },
   pager: {
     position: 'absolute',
