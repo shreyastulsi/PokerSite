@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Image } from 'expo-image';
+import Svg, { Path } from 'react-native-svg';
 import { formatCents, type Friend, type TableSummary } from '@poker/protocol';
 import { occupancy, buyIn, gameName, floorSeats, floorButtons } from '@/lib/floor';
 import { stakeLabel } from '@/lib/lobby';
@@ -60,6 +61,7 @@ export function FloorTable({
   const seats = useLiveTable(t.id, visible)?.seats;
   const occupied = seats?.filter((s) => s.status !== 'empty').length ?? t.seated;
   const count = occupancy(occupied, c.seats);
+  const spokenCount = occupied + ' of ' + c.seats + ' seats occupied';
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const buttons = floorButtons(art);
   const positions = useMemo(() => floorSeats(art, height, c.seats), [art, height, c.seats]);
@@ -68,7 +70,7 @@ export function FloorTable({
     t.groupName,
     stakeLabel(c),
     gameName(t),
-    count,
+    spokenCount,
     buyIn(t) + ' buy-in',
     c.bombPot.enabled && 'Bomb pots',
     c.straddle && 'Straddle',
@@ -97,8 +99,6 @@ export function FloorTable({
       style={{
         width: art,
         height,
-        flexDirection: 'row',
-        gap: buttons.gap,
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -138,44 +138,54 @@ export function FloorTable({
           );
         })}
       </Pressable>
+      <Text
+        testID={'occupancy-' + t.id}
+        accessible={false}
+        pointerEvents="none"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={1.1}
+        style={[styles.count, { fontSize: buttons.icon, width: buttons.offset * 2 - buttons.icon - 8 }]}
+      >
+        {count}
+      </Text>
       <Pressable
         testID={'preview-' + t.id}
         accessibilityRole="button"
         accessibilityLabel={previewLabel}
         onPressIn={startTap}
         onPress={(e) => finishTap(e, preview)}
-        style={({ pressed }) => [styles.action, { width: buttons.preview }, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.action,
+          { left: art / 2 - buttons.offset - buttons.target / 2, width: buttons.target },
+          pressed && styles.pressed,
+        ]}
       >
-        <View style={[styles.pill, styles.preview]}>
-          <Text
-            maxFontSizeMultiplier={1.1}
-            adjustsFontSizeToFit
-            numberOfLines={1}
-            style={[styles.label, art < 160 && styles.small, styles.previewText]}
-          >
-            Preview
-          </Text>
-        </View>
+        <Icon name="eye" size={buttons.icon} color="#D5EEFF" />
       </Pressable>
       {(mine || occupied < c.seats) && (
         <Pressable
           testID={'join-' + t.id}
           accessibilityRole="button"
-          accessibilityLabel={action + ', ' + c.name + ', ' + count + ', ' + buyIn(t) + ' buy-in'}
+          accessibilityLabel={action + ', ' + c.name + ', ' + spokenCount + ', ' + buyIn(t) + ' buy-in'}
           onPressIn={startTap}
           onPress={(e) => finishTap(e, open)}
-          style={({ pressed }) => [styles.action, { width: buttons.join }, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.action,
+            { right: art / 2 - buttons.offset - buttons.target / 2, width: buttons.target },
+            pressed && styles.pressed,
+          ]}
         >
-          <View style={[styles.pill, styles.join]}>
-            <Text
-              maxFontSizeMultiplier={1.1}
-              adjustsFontSizeToFit
-              numberOfLines={1}
-              style={[styles.label, (mine || art < 160) && styles.small, styles.joinText]}
-            >
-              {action}
-            </Text>
-          </View>
+          <Svg width={buttons.icon} height={buttons.icon} viewBox="0 0 24 24">
+            <Path
+              d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"
+              fill="none"
+              stroke="#FFE0A2"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </Svg>
         </Pressable>
       )}
     </View>
@@ -205,15 +215,12 @@ const styles = StyleSheet.create({
   empty: { backgroundColor: '#0C223D', borderColor: '#C1E5F9' },
   taken: { backgroundColor: '#D9F1FF', borderColor: '#143752' },
   friend: { backgroundColor: '#FFDA93', borderColor: '#65471F' },
-  action: { height: 44, justifyContent: 'center' },
-  pill: { height: 29, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  preview: { backgroundColor: '#0A2343CC', borderColor: '#B9DFFF99' },
-  join: {
-    backgroundColor: room.night ? '#FFE1A9' : '#E4F6FF',
-    borderColor: room.night ? '#FFEBCA' : '#FFFFFF',
+  action: { position: 'absolute', height: 44, justifyContent: 'center', alignItems: 'center' },
+  count: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+    letterSpacing: -0.5,
   },
-  label: { fontWeight: '700', fontSize: 12.5, letterSpacing: -0.2 },
-  small: { fontSize: 11 },
-  previewText: { color: '#F2FAFF' },
-  joinText: { color: '#0B243B' },
 });

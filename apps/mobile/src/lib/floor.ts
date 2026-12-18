@@ -149,13 +149,13 @@ export function floorSeats(width: number, height: number, count: number) {
 
 // Keep the actions inside the side seats on the narrowest nine-handed tables.
 export function floorButtons(width: number) {
-  const total = Math.min(122, Math.round(width * 0.7));
-  const join = Math.max(44, Math.round(total * 0.42));
-  return { preview: total - join - 4, gap: 4, join };
+  const offset = Math.min(47, Math.round(width * 0.24));
+  const icon = Math.min(24, Math.round(width * 0.125));
+  return { offset, icon, target: 44 };
 }
 
 export function occupancy(seated: number, capacity: number) {
-  return Math.max(0, Math.min(seated, capacity)) + '/' + capacity + ' full';
+  return Math.max(0, Math.min(seated, capacity)) + '/' + capacity;
 }
 
 export function startingStake(groups: FloorGroup[], previous?: string | null) {

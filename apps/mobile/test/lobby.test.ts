@@ -223,9 +223,9 @@ describe('panoramic floor and list', () => {
     const [page] = floorPages(floorGroups(games)[0]);
     expect(page.rows.map(r => r.key)).toEqual(['NLH', 'NLH', 'PLO4']);
     expect(page.rows.map(r => ids(r.games))).toEqual([['C','E'],['F','B'],['A','D']]);
-    expect(occupancy(3, 7)).toBe('3/7 full');
-    expect(occupancy(8, 8)).toBe('8/8 full');
-    expect(occupancy(0, 2)).toBe('0/2 full');
+    expect(occupancy(6, 7)).toBe('6/7');
+    expect(occupancy(8, 8)).toBe('8/8');
+    expect(occupancy(0, 2)).toBe('0/2');
   });
 
   it('fits odd groups on the same page and keeps three of each format in columns', () => {
@@ -247,8 +247,9 @@ describe('panoramic floor and list', () => {
   it('keeps larger seat circles clear of Preview, Join and neighboring seats', () => {
     for (const [width, height] of [[140,90], [165,95], [176,96], [176,113], [228,125], [295,162]]) {
       const buttons = floorButtons(width);
-      const actionWidth = buttons.preview + buttons.gap + buttons.join;
-      expect(Math.min(buttons.preview, buttons.join)).toBeGreaterThanOrEqual(44);
+      const actionWidth = 2 * buttons.offset + buttons.icon;
+      expect(buttons.target).toBeGreaterThanOrEqual(44);
+      expect(buttons.offset * 2).toBeGreaterThan(buttons.target);
       for (const count of [2,6,7,8,9]) {
         const seats = floorSeats(width, height, count);
         expect(seats).toHaveLength(count);
@@ -260,7 +261,7 @@ describe('panoramic floor and list', () => {
           expect(a.x - a.diameter / 2).toBeGreaterThanOrEqual(-4);
           expect(a.x + a.diameter / 2).toBeLessThanOrEqual(width + 4);
           const dx = Math.max(0, Math.abs(a.x - width / 2) - actionWidth / 2);
-          const dy = Math.max(0, Math.abs(a.y - height / 2) - 29 / 2);
+          const dy = Math.max(0, Math.abs(a.y - height / 2) - buttons.icon / 2);
           expect(Math.hypot(dx, dy) - a.diameter / 2).toBeGreaterThan(1);
           for (const b of seats.slice(i + 1)) {
             expect(Math.hypot(a.x - b.x, a.y - b.y) - a.diameter).toBeGreaterThan(4);
