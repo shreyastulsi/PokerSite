@@ -104,18 +104,36 @@ export default function Home() {
   );
 
   const compact = width < 375 || fontScale > 1.2;
-  const brand = (stakes: React.ReactNode) => (
-    <Row gap={4} style={{ paddingHorizontal: 10, height: 62 }}>
+  const brand = (
+    <Row between gap={2} style={{ paddingHorizontal: 10, height: 50 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Choose Floor or List view"
         onPress={() => setViews(true)}
-        style={{ minHeight: 44, minWidth: 32, alignItems: 'center', justifyContent: 'center' }}
-        hitSlop={{ left: 8 }}
+        style={{ flexShrink: 1 }}
       >
-        <LogoMark size={29} />
+        <Row gap={4} style={{ height: 44 }}>
+          <LogoMark size={24} />
+          {width >= 350 && (
+            <Text
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              style={{
+                fontWeight: '800',
+                color: room.ink,
+                fontSize: 15.5,
+                letterSpacing: -0.4,
+                flexShrink: 1,
+              }}
+            >
+              Polar Poker
+            </Text>
+          )}
+          <View style={{ transform: [{ rotate: '90deg' }] }}>
+            <Icon name="go" color={room.ink} size={12} />
+          </View>
+        </Row>
       </Pressable>
-      {stakes}
       <Row gap={0}>
         <Pressable
           accessibilityRole="button"

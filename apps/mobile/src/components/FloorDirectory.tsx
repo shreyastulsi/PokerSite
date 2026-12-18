@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icons';
 import { Sheet } from '@/components/Sheet';
 import { PokerFloor, type FloorActions } from '@/components/PokerFloor';
 import { FilterChoices, useLobbyFilters } from '@/components/TableBrowser';
-import { room } from './FloorSurface';
+import { RidgeBackdrop, room } from './FloorSurface';
 import { Portraits } from './FloorTable';
 import { StakeButton, FloorControls, Formats, FloorTab } from './FloorControls';
 import { GamePreview } from '@/components/TableCard';
@@ -140,7 +140,7 @@ interface Props {
   closePeople: () => void;
   more: React.ReactNode;
   layout: Layout;
-  header: (stakes: React.ReactNode) => React.ReactNode;
+  header: React.ReactNode;
   search: boolean;
   stopSearch: () => void;
   openPeople: () => void;
@@ -436,45 +436,47 @@ export function FloorDirectory(props: Props) {
   const previewing = !!(invite || watch);
   return (
     <>
-      {props.search ? (
-        <Row style={{ height: 62, paddingHorizontal: 12 }}>
-          <Icon name="search" color={room.muted} size={18} />
-          <TextInput
-            autoFocus
-            testID="table-search"
-            accessibilityLabel="Search tables, groups or friends"
-            value={filters.query}
-            onChangeText={(query) => controls.change({ query })}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="Search tables, groups or friends"
-            placeholderTextColor={room.muted}
-            style={styles.input}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            testID="search-close"
-            hitSlop={8}
-            onPress={() => {
-              controls.change({ query: '' });
-              Keyboard.dismiss();
-              props.stopSearch();
-            }}
-          >
-            <Txt variant="small">Cancel</Txt>
-          </Pressable>
-        </Row>
-      ) : (
-        props.header(
-          <StakeButton
-            level={current}
-            title={inList ? 'Stakes' : currentTitle}
-            detail={inList ? 'Jump to blinds' : price ? price + ' buy-in' : 'Choose stakes'}
-            choose={choose}
-          />,
-        )
-      )}
+      <View>
+        <RidgeBackdrop level={current} animate={animate && actions.active} />
+        {props.search ? (
+          <Row style={{ height: 50, paddingHorizontal: 12, backgroundColor: room.paper }}>
+            <Icon name="search" color={room.muted} size={18} />
+            <TextInput
+              autoFocus
+              testID="table-search"
+              accessibilityLabel="Search tables, groups or friends"
+              value={filters.query}
+              onChangeText={(query) => controls.change({ query })}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="Search tables, groups or friends"
+              placeholderTextColor={room.muted}
+              style={styles.input}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              testID="search-close"
+              hitSlop={8}
+              onPress={() => {
+                controls.change({ query: '' });
+                Keyboard.dismiss();
+                props.stopSearch();
+              }}
+            >
+              <Txt variant="small">Cancel</Txt>
+            </Pressable>
+          </Row>
+        ) : (
+          props.header
+        )}
+        <StakeButton
+          level={current}
+          title={inList ? 'Stakes' : currentTitle}
+          detail={inList ? 'Jump to blinds' : price ? price + ' buy-in' : 'Choose stakes'}
+          choose={choose}
+        />
+      </View>
       <FloorControls
         filters={filters}
         change={controls.change}

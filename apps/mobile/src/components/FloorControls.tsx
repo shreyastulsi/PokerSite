@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LobbyFilters } from '@/lib/lobby';
-import { Sheet } from './Sheet';
 import { Icon } from './Icons';
 import { room } from './FloorSurface';
 import { Row } from './ui';
@@ -11,11 +10,10 @@ type TabProps = {
   label: string;
   onPress: () => void;
   testID?: string;
-  dropdown?: boolean;
-  icon?: 'social' | 'filter';
+  underline?: boolean;
 };
-export function FloorTab({ selected, label, onPress, testID, dropdown, icon }: TabProps) {
-  const color = selected ? room.contrast : room.ink;
+export function FloorTab({ selected, label, onPress, testID, underline }: TabProps) {
+  const color = selected && !underline ? room.contrast : room.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -25,13 +23,13 @@ export function FloorTab({ selected, label, onPress, testID, dropdown, icon }: T
       style={({ pressed }) => [
         styles.tab,
         {
-          flex: label === 'All' ? 0.68 : 1,
-          backgroundColor: selected ? room.accent : 'transparent',
+          flex: label === 'All' ? 0.75 : 1,
+          height: underline ? 46 : 36,
+          backgroundColor: selected && !underline ? room.accent : 'transparent',
           opacity: pressed ? 0.7 : 1,
         },
       ]}
     >
-      {icon && <Icon name={icon} size={14} color={color} />}
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -40,11 +38,7 @@ export function FloorTab({ selected, label, onPress, testID, dropdown, icon }: T
       >
         {label}
       </Text>
-      {dropdown && (
-        <View style={{ transform: [{ rotate: '90deg' }] }}>
-          <Icon name="go" size={12} color={color} />
-        </View>
-      )}
+      {underline && selected && <View style={styles.indicator} />}
     </Pressable>
   );
 }
@@ -57,9 +51,10 @@ type FormatsProps = {
 };
 export function Formats({ game, change, children, prefix }: FormatsProps) {
   return (
-    <Row gap={2} style={children ? styles.segment : undefined}>
+    <Row gap={2} style={children ? styles.segment : { flex: 1 }}>
       {([null, 'NLH', 'PLO4'] as const).map((g) => (
         <FloorTab
+          underline={!children}
           key={g ?? 'all'}
           selected={game === g}
           label={g === 'NLH' ? 'Hold’em' : g ? 'PLO' : 'All'}
@@ -120,66 +115,98 @@ export function FloorControls({
   playing: number;
   more: () => void;
 }) {
-  const [showFormats, setShowFormats] = useState(false);
+  const friendsColor = filters.friendsOnly ? room.contrast : room.ink;
   return (
-    <Row gap={2} style={styles.panel}>
-      <FloorTab
-        dropdown
-        selected={!!filters.game}
-        testID="choose-format"
-        label={filters.game === 'PLO4' ? 'PLO' : filters.game === 'NLH' ? 'Hold’em' : 'All games'}
-        onPress={() => setShowFormats(true)}
-      />
-      <FloorTab
-        selected={filters.friendsOnly}
+    <Row gap={4} style={styles.panel}>
+      <Formats prefix="format-" game={filters.game} change={change} />
+      <Pressable
         testID="friends-filter"
-        icon="social"
-        label={'Friends ' + playing}
+        accessibilityRole="button"
+        accessibilityState={{ selected: filters.friendsOnly }}
+        accessibilityLabel={'Only tables with friends, ' + playing + ' friends playing'}
         onPress={() => change({ friendsOnly: !filters.friendsOnly })}
-      />
-      <FloorTab
-        selected={!!filterCount}
+        style={({ pressed }) => [styles.tool, pressed && { opacity: 0.65 }]}
+      >
+        <Row gap={4} style={[styles.friends, filters.friendsOnly && { backgroundColor: room.accent }]}>
+          <Icon name="social" size={15} color={friendsColor} />
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[styles.chip, { color: friendsColor }]}
+          >
+            Friends {playing}
+          </Text>
+        </Row>
+      </Pressable>
+      <Pressable
         testID="filters-toggle"
-        icon="filter"
-        label={'Filters' + (filterCount ? ' ' + filterCount : '')}
+        accessibilityRole="button"
+        accessibilityLabel={'Filters, ' + filterCount + ' active'}
         onPress={more}
-      />
-      <Sheet title="Game type" visible={showFormats} onClose={() => setShowFormats(false)}>
-        <Formats
-          prefix="format-"
-          game={filters.game}
-          change={(patch) => {
-            change(patch);
-            setShowFormats(false);
-          }}
-        />
-      </Sheet>
+        style={({ pressed }) => [styles.tool, pressed && { opacity: 0.65 }]}
+      >
+        <Icon name="filter" size={19} color={room.ink} />
+        {filterCount > 0 && (
+          <Text style={styles.count} maxFontSizeMultiplier={1.1}>
+            {filterCount}
+          </Text>
+        )}
+      </Pressable>
     </Row>
   );
 }
 
 const styles = StyleSheet.create({
   panel: {
-    marginHorizontal: 12,
-    marginBottom: 9,
-    padding: 3,
-    borderRadius: 14,
-    backgroundColor: room.pale,
+    paddingHorizontal: 8,
+    backgroundColor: room.paper,
     borderColor: room.edge,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  stakes: { flex: 1, minWidth: 0, minHeight: 46, justifyContent: 'center', alignItems: 'flex-start', gap: 3 },
+  indicator: {
+    position: 'absolute',
+    bottom: 0,
+    width: 31,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: room.accent,
+  },
+  tool: { height: 46, minWidth: 42, alignItems: 'center', justifyContent: 'center', maxWidth: '34%' },
+  friends: { minHeight: 32, paddingHorizontal: 11, borderRadius: 17 },
+  count: {
+    position: 'absolute',
+    right: 0,
+    top: 4,
+    minWidth: 15,
+    textAlign: 'center',
+    fontSize: 10,
+    fontWeight: '700',
+    color: room.contrast,
+    backgroundColor: room.accent,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  stakes: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 18,
+    minHeight: 72,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 4,
+    paddingBottom: 5,
+  },
   price: {
-    fontSize: 17,
+    fontSize: 24,
     fontWeight: '800',
     color: room.night ? room.gold : room.ink,
     letterSpacing: -0.5,
     flexShrink: 1,
   },
-  detail: { fontSize: 11, color: room.muted, fontWeight: '600' },
+  detail: { fontSize: 12.5, color: room.muted, fontWeight: '600' },
   segment: { padding: 4, borderRadius: 15, backgroundColor: room.pale, marginBottom: 14 },
   tab: {
-    height: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -187,5 +214,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 3,
   },
-  chip: { fontSize: 12.5, color: room.ink, fontWeight: '600', flexShrink: 1 },
+  chip: { fontSize: 13, color: room.ink, fontWeight: '600', flexShrink: 1 },
 });
